@@ -105,7 +105,7 @@ docker compose exec app python manage.py createsuperuser   # 첫 관리자
 
 HANA 연결 확인: `docker compose exec app python manage.py check_hana`
 
-백업: `crontab -e`에 `30 2 * * * /opt/new-scm/docker/backup.sh` (14일 보관, `BACKUP_REMOTE_DIR`을 주면 NAS에도 복사)
+백업: `crontab -e`에 `30 2 * * * BACKUP_DIR=/srv/scm/backups /srv/scm/app/docker/backup.sh` (14일 보관, `BACKUP_REMOTE_DIR`을 주면 NAS에도 복사)
 
 ## 아직 남은 일
 

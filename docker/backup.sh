@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 매일 밤 자체 DB 백업 (crontab 예: 30 2 * * * /opt/new-scm/docker/backup.sh)
+# 매일 밤 자체 DB 백업 (crontab 예: 30 2 * * * BACKUP_DIR=/srv/scm/backups /srv/scm/app/docker/backup.sh)
 # 14일치 보관. 서버 밖(NAS 등) 복사는 BACKUP_REMOTE_DIR을 설정하면 함께 함.
 set -euo pipefail
 cd "$(dirname "$0")/.."
