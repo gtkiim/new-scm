@@ -1,5 +1,11 @@
 # SCM_DOMAIN 에 실제 주소를 넣으면 Caddy가 HTTPS 인증서를 자동으로 받고 갱신합니다.
-# 사내 시험 단계(외부 주소 없음)에는 SCM_DOMAIN=localhost 로 두면 자체 인증서로 HTTPS가 열립니다.
+# 사내 시험 단계(외부 주소 없음)에는 SCM_DOMAIN=서버 IP(예: 192.168.0.148)로 두면 자체 인증서로 HTTPS가 열립니다.
+# 이때 브라우저에 '안전하지 않음' 경고가 한 번 뜨며, 도메인을 붙이면 정식 인증서로 바뀝니다.
+{
+	# IP 주소로 접속하면 브라우저가 서버 이름(SNI)을 보내지 않으므로 기본 인증서를 지정
+	default_sni {$SCM_DOMAIN}
+}
+
 {$SCM_DOMAIN} {
 	encode gzip
 	header {
