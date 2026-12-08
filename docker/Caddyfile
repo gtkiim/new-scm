@@ -1,0 +1,12 @@
+# SCM_DOMAIN 에 실제 주소를 넣으면 Caddy가 HTTPS 인증서를 자동으로 받고 갱신합니다.
+# 사내 시험 단계(외부 주소 없음)에는 SCM_DOMAIN=localhost 로 두면 자체 인증서로 HTTPS가 열립니다.
+{$SCM_DOMAIN} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	reverse_proxy app:8000
+}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}연동 상태{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h2 style="margin:0">SAP 연동 상태</h2>
+  <form method="post" action="{% url 'dashboard:sync_now' %}" style="margin:0">{% csrf_token %}<button type="submit">지금 동기화</button></form>
+</div>
+<p class="muted">읽는 곳: <strong>{% if source == "mock" %}테스트 데이터 (개발용){% else %}SAP HANA (읽기 전용){% endif %}</strong> · {{ interval }}분마다 자동 실행</p>
+{% if fails >= 3 %}<div class="notice bad">{{ fails }}번 연속 실패했습니다. 아래 오류 내용을 확인해 주세요.</div>{% endif %}
+<div class="overflow"><table class="striped">
+  <thead><tr><th>시작</th><th>걸린 시간</th><th>결과</th><th>읽은 건수</th><th>오류</th></tr></thead>
+  <tbody>
+  {% for r in runs %}
+  <tr>
+    <td>{{ r.started_at|date:"m-d H:i:s" }}{% if r.full %} <span class="badge">전체</span>{% endif %}</td>
+    <td>{% if r.finished_at %}{{ r.finished_at|timeuntil:r.started_at|default:"1초 미만" }}{% endif %}</td>
+    <td>{% if r.success %}<span class="badge ok">성공</span>{% else %}<span class="badge bad">실패</span>{% endif %}</td>
+    <td><small>{% for k, v in r.counts.items %}{{ k }} {{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</small></td>
+    <td><small>{{ r.error|truncatechars:200 }}</small></td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="muted">아직 동기화한 적이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

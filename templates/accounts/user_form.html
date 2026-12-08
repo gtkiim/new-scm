@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h2>{{ title }}</h2>
+<div class="grid">
+<form method="post">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for field in form %}
+    {% if field.name == "is_active" %}
+      <label>{{ field }} {{ field.label }}</label>
+    {% else %}
+      <label>{{ field.label }} {{ field }}</label>
+      {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+    {% endif %}
+    {{ field.errors }}
+  {% endfor %}
+  <button type="submit">저장</button>
+  {% if not target %}<p class="muted"><small>저장하면 임시 비밀번호가 한 번만 표시됩니다. 사용자는 첫 로그인 때 비밀번호를 바꿔야 합니다.</small></p>{% endif %}
+</form>
+{% if target %}
+<div>
+  <article>
+    <header>계정 관리</header>
+    {% if is_locked %}
+      <p><span class="badge bad">잠김</span> 비밀번호 실패로 잠겨 있습니다.</p>
+      <form method="post" action="{% url 'accounts:user_unlock' target.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button type="submit">잠금 풀기</button></form>
+    {% endif %}
+    <form method="post" action="{% url 'accounts:user_reset_password' target.pk %}" onsubmit="return confirm('임시 비밀번호를 새로 만들까요? 지금 비밀번호는 더 이상 쓸 수 없습니다.')">
+      {% csrf_token %}<button type="submit" class="secondary">비밀번호 초기화</button>
+    </form>
+  </article>
+  <h4>최근 로그인 기록</h4>
+  <table class="striped"><tbody>
+    {% for e in recent %}<tr><td>{{ e.at|date:"m-d H:i" }}</td><td>{{ e.get_kind_display }}</td><td>{{ e.ip|default:"" }}</td></tr>
+    {% empty %}<tr><td class="muted">기록 없음</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+</div>
+{% endblock %}

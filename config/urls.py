@@ -1,0 +1,14 @@
+from django.contrib import admin
+from django.urls import include, path
+
+from dashboard.views import healthz
+
+admin.site.site_header = "새 SCM 관리 (비상용)"
+
+urlpatterns = [
+    path("", include("dashboard.urls")),
+    path("accounts/", include("accounts.urls")),
+    path("orders/", include("orders.urls")),
+    path("django-admin/", admin.site.urls),
+    path("healthz", healthz),
+]

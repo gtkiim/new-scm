@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}발주 목록{% endblock %}
+{% block content %}
+<h2>발주 목록</h2>
+<form method="get" class="filters" id="po-filter"
+      hx-get="{% url 'orders:po_list' %}" hx-target="#po-results" hx-push-url="true"
+      hx-trigger="change, submit, keyup changed delay:400ms from:input[name=q]">
+  {% for field in form %}
+    {% if field.is_hidden %}{{ field }}{% else %}<label>{{ field.label }} {{ field }}</label>{% endif %}
+  {% endfor %}
+  <div style="display:flex;gap:.5rem">
+    <button type="submit" class="secondary">찾기</button>
+    <a href="{% url 'orders:po_list' %}" role="button" class="secondary outline">초기화</a>
+  </div>
+</form>
+<div id="po-results">{% include "orders/_po_table.html" %}</div>
+{% endblock %}

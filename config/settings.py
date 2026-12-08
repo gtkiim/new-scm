@@ -1,0 +1,210 @@
+"""새 SCM 설정.
+
+모든 비밀 정보와 환경별 값은 환경 변수(.env)에서 읽습니다. 코드에 비밀번호를 적지 않습니다.
+"""
+
+import os
+from datetime import timedelta
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env(name, default=None):
+    return os.environ.get(name, default)
+
+
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def env_list(name, default=""):
+    return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
+
+
+DEBUG = env_bool("DJANGO_DEBUG", False)
+SECRET_KEY = env("DJANGO_SECRET_KEY") or ("dev-only-insecure-key" if DEBUG else None)
+if not SECRET_KEY:
+    raise RuntimeError("DJANGO_SECRET_KEY 환경 변수가 필요합니다.")
+
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.humanize",
+    "axes",
+    "accounts",
+    "sap",
+    "orders",
+    "dashboard",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "accounts.middleware.PasswordChangeRequiredMiddleware",
+    # axes는 반드시 마지막
+    "axes.middleware.AxesMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "sap.context_processors.sync_status",
+                "accounts.context_processors.site",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env("POSTGRES_DB", "scm"),
+        "USER": env("POSTGRES_USER", "scm"),
+        "PASSWORD": env("POSTGRES_PASSWORD", "scm"),
+        "HOST": env("POSTGRES_HOST", "localhost"),
+        "PORT": env("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+AUTH_USER_MODEL = "accounts.User"
+
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+# ── 비밀번호 규칙 ─────────────────────────────────────────────
+PASSWORD_MIN_LENGTH = int(env("PASSWORD_MIN_LENGTH", "10"))
+PASSWORD_HISTORY_COUNT = int(env("PASSWORD_HISTORY_COUNT", "3"))
+# 0이면 만료 없음
+PASSWORD_MAX_AGE_DAYS = int(env("PASSWORD_MAX_AGE_DAYS", "180"))
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": PASSWORD_MIN_LENGTH},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "accounts.validators.CharacterClassValidator"},
+    {"NAME": "accounts.validators.PasswordHistoryValidator"},
+]
+
+# ── 로그인 잠금 (django-axes) ─────────────────────────────────
+AXES_FAILURE_LIMIT = int(env("LOGIN_FAILURE_LIMIT", "5"))
+AXES_COOLOFF_TIME = timedelta(minutes=int(env("LOGIN_LOCK_MINUTES", "30")))
+# 계정(아이디) 기준 잠금. 사내 사용자는 같은 공인 IP를 쓰므로 IP 기준 잠금은 하지 않음
+AXES_LOCKOUT_PARAMETERS = ["username"]
+SILENCED_SYSTEM_CHECKS = ["axes.W006"]
+AXES_RESET_ON_SUCCESS = True
+AXES_LOCKOUT_TEMPLATE = "accounts/locked.html"
+AXES_IPWARE_PROXY_COUNT = int(env("AXES_PROXY_COUNT", "1" if not DEBUG else "0"))
+AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
+AXES_VERBOSE = False
+
+# ── 세션 ──────────────────────────────────────────────────────
+SESSION_COOKIE_AGE = int(env("SESSION_IDLE_MINUTES", "30")) * 60
+SESSION_SAVE_EVERY_REQUEST = True  # 마지막 동작 기준으로 30분
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "dashboard:home"
+LOGOUT_REDIRECT_URL = "accounts:login"
+
+# ── HTTPS (운영) ──────────────────────────────────────────────
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", True)
+    SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "31536000"))
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+
+LANGUAGE_CODE = "ko-kr"
+TIME_ZONE = "Asia/Seoul"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        if not DEBUG
+        else "django.contrib.staticfiles.storage.StaticFilesStorage"
+    },
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ── SAP 연동 ─────────────────────────────────────────────────
+# mock: 테스트 데이터 파일 / hana: 실제 HANA (읽기 전용)
+SAP_SOURCE = env("SAP_SOURCE", "mock")
+SAP_MOCK_DATA_PATH = Path(env("SAP_MOCK_DATA_PATH", str(BASE_DIR / "var" / "mock_sap.json")))
+SAP_INITIAL_DAYS = int(env("SAP_INITIAL_DAYS", "365"))
+SAP_SYNC_INTERVAL_SECONDS = int(env("SAP_SYNC_INTERVAL_SECONDS", "300"))
+SAP_SYNC_ALERT_FAILURES = 3
+HANA = {
+    "HOST": env("HANA_HOST", ""),
+    "PORT": int(env("HANA_PORT", "30015")),
+    "USER": env("HANA_USER", ""),
+    "PASSWORD": env("HANA_PASSWORD", ""),
+    "SCHEMA": env("HANA_SCHEMA", ""),
+    "ENCRYPT": env_bool("HANA_ENCRYPT", True),
+    "SSL_VALIDATE_CERTIFICATE": env_bool("HANA_SSL_VALIDATE", False),
+}
+# OCRD.GroupCode 중 '생산업체'로 볼 그룹 (실제 값은 HANA 연결 후 확인)
+SAP_PRODUCER_GROUP_CODES = [int(x) for x in env_list("SAP_PRODUCER_GROUP_CODES", "102")]
+# 작업지시(OWOR)에서 생산업체 거래처코드를 담은 열 (실제 열 이름은 HANA 연결 후 확인)
+SAP_WORK_ORDER_VENDOR_FIELD = env("SAP_WORK_ORDER_VENDOR_FIELD", "U_Vendor")
+# 품목 규격을 담은 열
+SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "U_Spec")
+
+# 화면 상단 '시범 운영' 안내
+SHOW_PILOT_BANNER = env_bool("SHOW_PILOT_BANNER", True)
+# 확인 안 된 발주를 '지연'으로 보는 기준 일수
+UNCONFIRMED_ALERT_DAYS = 3
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+}

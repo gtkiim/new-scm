@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}사용자 관리{% endblock %}
+{% block content %}
+<div class="toolbar"><h2 style="margin:0">사용자 관리</h2><a href="{% url 'accounts:user_create' %}" role="button">계정 만들기</a></div>
+<form method="get" class="filters">
+  <label>검색 <input name="q" value="{{ q }}" placeholder="아이디, 이름, 회사명"></label>
+  <label>역할 <select name="role"><option value="">전체</option>{% for v, l in roles %}<option value="{{ v }}" {% if v == role %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <button type="submit" class="secondary">찾기</button>
+</form>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>아이디</th><th>이름</th><th>역할</th><th>거래처</th><th>상태</th><th class="hide-sm">마지막 로그인</th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td><a href="{% url 'accounts:user_edit' u.pk %}">{{ u.username }}</a></td>
+      <td>{{ u.get_name }}</td>
+      <td>{{ u.get_role_display }}</td>
+      <td>{% for p in u.partners.all %}{{ p.card_name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">-</span>{% endfor %}</td>
+      <td>
+        {% if not u.is_active %}<span class="badge muted">사용 중지</span>
+        {% elif u.username in locked %}<span class="badge bad">잠김</span>
+        {% elif u.must_change_password %}<span class="badge warn">비밀번호 변경 대기</span>
+        {% else %}<span class="badge ok">사용</span>{% endif %}
+      </td>
+      <td class="hide-sm">{{ u.last_login|date:"Y-m-d H:i"|default:"-" }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">계정이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}새 SCM{% endblock %} · 새 SCM</title>
+  <link rel="stylesheet" href="{% static 'vendor/pico.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+{% if SHOW_PILOT_BANNER %}<div class="pilot">시범 운영 중입니다. 파일럿 기간에는 기존 SCM의 발주 확인이 공식 기록입니다.</div>{% endif %}
+{% if user.is_authenticated %}
+<header class="top">
+  <nav class="container">
+    <ul>
+      <li><a href="{% url 'dashboard:home' %}" class="brand">새 SCM</a></li>
+      {% if user.is_purchaser or user.is_supplier %}<li><a href="{% url 'orders:po_list' %}">발주</a></li>{% endif %}
+      {% if user.is_purchaser or user.is_producer %}<li><a href="{% url 'orders:wo_list' %}">작업지시</a></li>{% endif %}
+      {% if user.is_scm_admin %}
+        <li><a href="{% url 'accounts:user_list' %}">사용자</a></li>
+        <li><a href="{% url 'accounts:login_history' %}">접속 기록</a></li>
+        <li><a href="{% url 'dashboard:sync_status' %}">연동 상태</a></li>
+      {% endif %}
+    </ul>
+    <ul>
+      <li class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}">
+        {% if SAP_SYNCED_AT %}SAP 기준 {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}
+        {% if SAP_SYNC_FAILING %} · 연동 오류{% endif %}
+      </li>
+      <li>
+        <details class="dropdown">
+          <summary>{{ user.get_name }}</summary>
+          <ul dir="rtl">
+            <li><a href="{% url 'accounts:password_change' %}">비밀번호 변경</a></li>
+            <li><form method="post" action="{% url 'accounts:logout' %}" style="margin:0">{% csrf_token %}<button type="submit" class="secondary outline" style="width:100%">로그아웃</button></form></li>
+          </ul>
+        </details>
+      </li>
+    </ul>
+  </nav>
+</header>
+{% endif %}
+<main class="container">
+  {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

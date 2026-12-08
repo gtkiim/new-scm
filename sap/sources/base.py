@@ -1,0 +1,45 @@
+"""SAP에서 데이터를 읽는 창구.
+
+모든 구현은 SAP Business One 표준 테이블의 열 이름 그대로 dict를 돌려줍니다.
+(예: {"DocEntry": 123, "CardCode": "V0001", "DocDate": date(...), ...})
+그래서 테스트 데이터(mock)와 실제 HANA가 같은 변환 코드(mapping.py)를 씁니다.
+
+읽기만 합니다. 어떤 구현도 SAP에 쓰면 안 됩니다.
+"""
+
+from abc import ABC, abstractmethod
+from datetime import date
+from typing import Iterable
+
+
+class SapSource(ABC):
+    name = "base"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        pass
+
+    @abstractmethod
+    def partners(self, updated_since: date | None) -> Iterable[dict]:
+        """OCRD (공급·생산 거래처, CardType='S')"""
+
+    @abstractmethod
+    def items(self, updated_since: date | None) -> Iterable[dict]:
+        """OITM"""
+
+    @abstractmethod
+    def purchase_orders(self, updated_since: date | None, doc_date_from: date) -> Iterable[dict]:
+        """OPOR 머리. updated_since가 없으면 doc_date_from 이후 전체."""
+
+    @abstractmethod
+    def purchase_order_lines(self, doc_entries: list[int]) -> Iterable[dict]:
+        """POR1 줄"""
+
+    @abstractmethod
+    def work_orders(self, updated_since: date | None, due_date_from: date) -> Iterable[dict]:
+        """OWOR"""

@@ -1,0 +1,100 @@
+# 새 SCM (1단계)
+
+협력사 발주 조회·확인용 새 SCM입니다. 기존 SCM(hypt-scm.co.kr)과 함께 돌리며, SAP Business One(HANA)에서는 **읽기만** 합니다.
+
+- 설계서: 「새 SCM 1단계 설계서」(Claude 프로젝트 문서)
+- 구성: Python 3.12 · Django 5.2 LTS · PostgreSQL 17 · HTMX · Pico CSS · Docker Compose · Caddy(HTTPS)
+
+## 1단계에 들어 있는 것
+
+| 구분 | 내용 |
+| --- | --- |
+| 로그인 보안 | 비밀번호 10자 이상 + 영문·숫자·특수문자, 흔한 비밀번호·아이디와 비슷한 비밀번호 금지, 최근 3개 재사용 금지, 180일마다 변경, 첫 로그인 때 강제 변경 |
+| 잠금 | 5회 연속 실패 시 30분 잠금 (django-axes). 시스템관리자가 즉시 해제 |
+| 기록 | 로그인 성공·실패·잠김·로그아웃 이력, 발주 확인·계정 변경 등 주요 동작 기록. 대시보드에 '지난 로그인 시각·IP, 그 뒤 실패 횟수' 표시 |
+| 세션 | 30분 동안 동작이 없으면 로그아웃 |
+| 대시보드 | 역할별 카드(공급업체·구매관리자·생산업체·시스템관리자). 카드를 누르면 걸러진 목록으로 이동 |
+| 발주 | 목록(검색·필터·엑셀), 상세, 공급업체 확인, 구매관리자 확인 취소(사유 필수), SAP에서 바뀌면 '재확인 필요' + 바뀐 내용 표시 |
+| 작업지시 | 생산업체·구매관리자 목록 조회 |
+| 관리 | 사용자 관리(임시 비밀번호 발급, 거래처 연결, 잠금 해제), 접속 기록, SAP 연동 상태 |
+| 데이터 범위 | 공급업체·생산업체는 연결된 거래처 데이터만 서버에서 꺼냄 (다른 회사 발주 주소를 직접 쳐도 '없음') |
+
+OTP(2단계 인증)는 1단계에서 뺐습니다.
+
+## 폴더 구조
+
+```
+accounts/   사용자, 비밀번호 규칙, 로그인 이력, 사용자 관리 화면
+sap/        SAP 복사본 표, 동기화(sync.py), 읽기 창구(sources/: mock, hana)
+orders/     발주 확인 기록, 발주·작업지시 화면
+dashboard/  역할별 대시보드, 연동 상태 화면
+templates/  화면
+tests/      자동 테스트
+docker/     Caddy 설정, 백업 스크립트
+```
+
+## SAP 연동 구조
+
+```
+SAP HANA (읽기 전용) ──► sources/hana.py ─┐
+                                           ├─► mapping.py ─► sync.py ─► 자체 DB 복사본 표
+테스트 데이터 JSON  ──► sources/mock.py ──┘
+```
+
+두 창구 모두 SAP 표준 열 이름(OCRD, OITM, OPOR, POR1, OWOR) 그대로 돌려주므로, 서버가 준비되면 `.env`에서 `SAP_SOURCE=hana`로 바꾸기만 하면 됩니다.
+
+- 처음: 최근 365일 발주 전체 복사
+- 이후: 5분마다 SAP 수정일(UpdateDate) 기준으로 바뀐 문서만
+- 실패해도 화면은 마지막 복사본으로 계속 열리고, 3번 연속 실패하면 관리자 대시보드에 빨간 표시
+
+HANA 연결 후 확인할 것 (`.env`에서 바꿈):
+
+- `SAP_PRODUCER_GROUP_CODES`: OCRD.GroupCode 중 생산업체 그룹
+- `SAP_WORK_ORDER_VENDOR_FIELD`: OWOR에서 생산업체 거래처코드가 든 열
+- `SAP_ITEM_SPEC_FIELD`: OITM 규격 열
+- OWOR에 UpdateDate 열이 있는지
+
+## 개발 환경에서 돌리기 (서버 없이)
+
+PostgreSQL이 설치된 PC에서:
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+export DJANGO_DEBUG=1            # 개발 모드
+createdb scm                     # 또는 POSTGRES_* 환경 변수로 기존 DB 지정
+
+python manage.py migrate
+python manage.py mock_sap generate   # SAP 모양 테스트 데이터 만들기
+python manage.py sync_sap            # 테스트 데이터 → 자체 DB 복사
+python manage.py seed_demo           # 역할별 데모 계정 (비밀번호 Demo!2026scm)
+python manage.py runserver
+```
+
+데모 계정: `admin`(시스템관리자), `buyer`(구매관리자), `supplier1`(공급업체), `producer1`(생산업체)
+
+SAP에서 발주가 바뀐 상황 흉내: `python manage.py mock_sap simulate` 후 `python manage.py sync_sap`
+
+테스트: `pytest`
+
+## 서버에 설치하기 (Ubuntu 24.04 + Docker)
+
+```bash
+git clone https://github.com/gtkiim/new-scm.git /opt/new-scm && cd /opt/new-scm
+cp .env.example .env && nano .env     # 비밀번호, 주소, HANA 정보 입력
+docker compose up -d --build
+docker compose exec app python manage.py createsuperuser   # 첫 관리자
+```
+
+그 다음 관리자 계정은 `/django-admin/`에서 역할을 `시스템관리자`로 바꾼 뒤, 나머지 계정은 새 SCM의 '사용자' 화면에서 만듭니다.
+
+HANA 연결 확인: `docker compose exec app python manage.py check_hana`
+
+백업: `crontab -e`에 `30 2 * * * /opt/new-scm/docker/backup.sh` (14일 보관, `BACKUP_REMOTE_DIR`을 주면 NAS에도 복사)
+
+## 아직 남은 일
+
+- [ ] 서버 준비 후 Docker로 실제 설치·HTTPS 확인 (Docker 구성은 서버에서 처음 검증)
+- [ ] HANA 접속 정보 받아 `check_hana` → 실제 데이터로 동기화 검증
+- [ ] 위 'HANA 연결 후 확인할 것' 4가지 값 맞추기
+- [ ] 파일럿 협력사 계정 만들기

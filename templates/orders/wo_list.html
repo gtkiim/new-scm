@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}작업지시{% endblock %}
+{% block content %}
+<h2>작업지시 목록</h2>
+<form method="get" class="filters">
+  <input type="hidden" name="f" value="{{ f }}">
+  <label>작업지시번호·품목 <input name="q" value="{{ q }}"></label>
+  <label>상태 <select name="status"><option value="">전체</option>{% for v, l in statuses %}<option value="{{ v }}" {% if v == status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <button type="submit" class="secondary">찾기</button>
+</form>
+<p class="muted">{{ page.paginator.count }}건{% if f %} · <a href="{% url 'orders:wo_list' %}">조건 지우기</a>{% endif %}</p>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>작업지시번호</th>{% if user.is_purchaser %}<th>생산업체</th>{% endif %}<th>품목</th><th class="num">지시 수량</th><th class="num">완료</th><th>시작일</th><th>납기일</th><th>상태</th></tr></thead>
+  <tbody>
+  {% for w in page %}
+  <tr>
+    <td>{{ w.doc_num }}</td>{% if user.is_purchaser %}<td>{{ w.partner.card_name|default:"-" }}</td>{% endif %}
+    <td>{{ w.item_name }} <small class="muted">{{ w.item_code }}</small></td>
+    <td class="num">{{ w.planned_qty|floatformat:-2|intcomma }}</td><td class="num">{{ w.completed_qty|floatformat:-2|intcomma }}</td>
+    <td>{{ w.start_date|date:"Y-m-d" }}</td>
+    <td>{{ w.due_date|date:"Y-m-d" }}{% if w.due_date < today and w.status in "planned released" %} <span class="badge bad">지연</span>{% endif %}</td>
+    <td><span class="badge {% if w.status == 'released' %}ok{% elif w.status == 'planned' %}{% else %}muted{% endif %}">{{ w.get_status_display }}</span></td>
+  </tr>
+  {% empty %}<tr><td colspan="8" class="muted">작업지시가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "_pagination.html" %}
+{% endblock %}

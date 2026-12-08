@@ -1,0 +1,1 @@
+{% if po.status != "open" and po.confirm_status != "confirmed" %}<span class="badge muted">-</span>{% elif po.confirm_status == "confirmed" %}<span class="badge ok">확인</span>{% elif po.confirm_status == "needs_reconfirm" %}<span class="badge bad">재확인 필요</span>{% else %}<span class="badge warn">미확인</span>{% endif %}

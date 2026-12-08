@@ -1,0 +1,25 @@
+{% load humanize %}
+<div class="toolbar">
+  <span class="muted">{{ total|intcomma }}건{% if form.f.value %} · <strong>{% for v, l in form.fields.f.choices %}{% if v == form.f.value %}{{ l }}{% endif %}{% endfor %}</strong> <a href="{% url 'orders:po_list' %}">조건 지우기</a>{% endif %}</span>
+  <a href="{% url 'orders:po_export' %}?{{ querystring }}" role="button" class="outline">엑셀 내려받기</a>
+</div>
+<div class="overflow"><table class="striped">
+  <thead><tr>
+    <th>발주번호</th>{% if user.is_purchaser %}<th>거래처</th>{% endif %}<th>발주일</th><th>납기일</th>
+    <th class="num hide-sm">합계(원)</th><th>SAP</th><th>확인</th>
+  </tr></thead>
+  <tbody>
+  {% for po in page %}
+    <tr>
+      <td><a href="{% url 'orders:po_detail' po.doc_entry %}">{{ po.doc_num }}</a></td>
+      {% if user.is_purchaser %}<td>{{ po.partner.card_name }}</td>{% endif %}
+      <td>{{ po.doc_date|date:"Y-m-d" }}</td>
+      <td>{{ po.doc_due_date|date:"Y-m-d" }}</td>
+      <td class="num hide-sm">{{ po.doc_total|floatformat:0|intcomma }}</td>
+      <td><span class="badge {% if po.status == 'open' %}{% else %}muted{% endif %}">{{ po.get_status_display }}</span></td>
+      <td>{% include "orders/_confirm_badge.html" %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="muted">조건에 맞는 발주가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "_pagination.html" %}

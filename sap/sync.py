@@ -1,0 +1,137 @@
+"""SAP → 새 SCM 복사본 동기화.
+
+- 처음: 최근 SAP_INITIAL_DAYS(기본 365일) 발주 전체
+- 그 뒤: 표마다 마지막으로 본 SAP 수정일 이후 바뀐 문서만 (같은 날짜는 겹쳐 읽고 덮어씀)
+- 발주가 바뀌면 확인 기록과 비교해 '재확인 필요'로 바꿈 (orders.services)
+"""
+
+import logging
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from . import mapping
+from .models import BusinessPartner, Item, PurchaseOrder, PurchaseOrderLine, SyncRun, SyncWatermark, WorkOrder
+from .sources import get_source
+
+log = logging.getLogger(__name__)
+
+
+def _watermark(entity):
+    wm = SyncWatermark.objects.filter(entity=entity).first()
+    return wm.value if wm else None
+
+
+def _bump(entity, values):
+    values = [v for v in values if v]
+    if not values:
+        return
+    newest = max(values)
+    current = _watermark(entity)
+    if current is None or newest > current:
+        SyncWatermark.objects.update_or_create(entity=entity, defaults={"value": newest})
+
+
+def _since(entity, full):
+    if full:
+        return None
+    wm = _watermark(entity)
+    return timezone.localtime(wm).date() if wm else None
+
+
+def _ensure_partner(code):
+    """발주에 나온 거래처가 아직 복사되지 않았으면 자리만 만들어 둠."""
+    BusinessPartner.objects.get_or_create(card_code=code, defaults={"card_name": code})
+
+
+def run_sync(source=None, full=False):
+    """동기화 1회 실행. SyncRun을 돌려줌. 실패해도 예외를 밖으로 던지지 않음."""
+    run = SyncRun.objects.create(started_at=timezone.now(), source=source.name if source else settings.SAP_SOURCE)
+    counts = {}
+    own_source = source is None
+    try:
+        if own_source:
+            source = get_source()
+        run.full = full or _watermark("OPOR") is None
+        today = timezone.localdate()
+        initial_from = today - timedelta(days=settings.SAP_INITIAL_DAYS)
+
+        with transaction.atomic():
+            # 거래처
+            rows = list(source.partners(_since("OCRD", full)))
+            for r in rows:
+                code, fields = mapping.partner_fields(r)
+                BusinessPartner.objects.update_or_create(card_code=code, defaults=fields)
+            counts["거래처"] = len(rows)
+            _bump("OCRD", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in rows])
+
+            # 품목
+            rows = list(source.items(_since("OITM", full)))
+            for r in rows:
+                code, fields = mapping.item_fields(r)
+                Item.objects.update_or_create(item_code=code, defaults=fields)
+            counts["품목"] = len(rows)
+            _bump("OITM", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in rows])
+
+            # 발주 머리 + 줄
+            headers = list(source.purchase_orders(_since("OPOR", full), initial_from))
+            entries = [int(r["DocEntry"]) for r in headers]
+            lines_by_doc = {}
+            if entries:
+                for ln in source.purchase_order_lines(entries):
+                    lines_by_doc.setdefault(int(ln["DocEntry"]), []).append(ln)
+            changed_pos = []
+            for r in headers:
+                entry, fields = mapping.po_fields(r)
+                _ensure_partner(fields["partner_id"])
+                po, _ = PurchaseOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
+                PurchaseOrderLine.objects.filter(po=po).delete()
+                PurchaseOrderLine.objects.bulk_create(
+                    [PurchaseOrderLine(po=po, **mapping.po_line_fields(ln)) for ln in lines_by_doc.get(entry, [])]
+                )
+                changed_pos.append(po)
+            counts["발주"] = len(headers)
+            counts["발주 줄"] = sum(len(v) for v in lines_by_doc.values())
+            _bump("OPOR", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in headers])
+
+            # 작업지시
+            rows = list(source.work_orders(_since("OWOR", full), initial_from))
+            for r in rows:
+                entry, fields = mapping.wo_fields(r)
+                if fields["partner_id"]:
+                    _ensure_partner(fields["partner_id"])
+                WorkOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
+            counts["작업지시"] = len(rows)
+            _bump("OWOR", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in rows])
+
+            # 확인 후 바뀐 발주 → 재확인 필요
+            from orders.services import flag_changed_orders
+
+            counts["재확인 필요로 바뀐 발주"] = flag_changed_orders(changed_pos)
+
+        run.success = True
+    except Exception as exc:
+        log.exception("SAP 동기화 실패")
+        run.error = f"{type(exc).__name__}: {exc}"
+    finally:
+        if own_source and source is not None:
+            source.close()
+        run.counts = counts
+        run.finished_at = timezone.now()
+        run.save()
+    return run
+
+
+def last_success():
+    return SyncRun.objects.filter(success=True).order_by("-started_at").first()
+
+
+def consecutive_failures():
+    n = 0
+    for ok in SyncRun.objects.order_by("-started_at").values_list("success", flat=True)[:20]:
+        if ok:
+            break
+        n += 1
+    return n

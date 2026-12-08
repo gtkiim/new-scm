@@ -1,0 +1,128 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import connection
+from django.db.models import Count, Q
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from accounts.models import LoginEvent, Role, User
+from accounts.permissions import role_required
+from accounts.utils import log_activity
+from accounts.views import locked_usernames
+from orders import services
+from sap.models import PurchaseOrder, SyncRun, WorkOrder
+from sap.sync import consecutive_failures, last_success, run_sync
+
+
+def _last_login_info(user):
+    """'지난 로그인' 안내: 직전 성공 로그인과 그 이후 실패 횟수."""
+    successes = list(LoginEvent.objects.filter(user=user, kind=LoginEvent.Kind.SUCCESS).order_by("-at")[:2])
+    if len(successes) < 2:
+        return None
+    current, previous = successes
+    failed = LoginEvent.objects.filter(
+        username=user.username, kind=LoginEvent.Kind.FAILED, at__gt=previous.at, at__lt=current.at
+    ).count()
+    return {"at": previous.at, "ip": previous.ip, "failed": failed}
+
+
+def _po_cards(qs, today, purchaser=False):
+    start, end = services.week_range(today)
+    open_qs = qs.filter(status=PurchaseOrder.Status.OPEN)
+    cards = [
+        {"label": "확인이 필요한 발주", "value": services.confirm_state_filter(qs, "todo").count(), "f": "todo", "tone": "warn"},
+        {"label": "이번 주 납기", "value": open_qs.filter(doc_due_date__range=(start, end)).count(), "f": "due_week"},
+        {"label": "납기 지난 미납", "value": open_qs.filter(doc_due_date__lt=today, lines__open_qty__gt=0).distinct().count(),
+         "f": "overdue", "tone": "bad"},
+    ]
+    if purchaser:
+        cards.append({
+            "label": f"{settings.UNCONFIRMED_ALERT_DAYS}일 넘게 확인 안 된 발주",
+            "value": services.confirm_state_filter(qs, "todo").filter(
+                doc_date__lte=today - timedelta(days=settings.UNCONFIRMED_ALERT_DAYS)).count(),
+            "f": "stale", "tone": "bad",
+        })
+    else:
+        cards.append({"label": "최근 7일 새 발주", "value": qs.filter(doc_date__gte=today - timedelta(days=7)).count(), "f": "new7"})
+    return cards
+
+
+@login_required
+def home(request):
+    user = request.user
+    today = timezone.localdate()
+    ctx = {"last_login": _last_login_info(user), "today": today}
+
+    if user.role in (Role.SUPPLIER, Role.PURCHASER):
+        qs = services.scoped_orders(user)
+        ctx["po_cards"] = _po_cards(qs, today, purchaser=user.is_purchaser)
+        if user.is_purchaser:
+            todo = services.confirm_state_filter(qs, "todo")
+            ctx["by_partner"] = (
+                todo.values("partner_id", "partner__card_name").annotate(n=Count("doc_entry")).order_by("-n")[:15]
+            )
+        else:
+            ctx["recent"] = services.with_confirm_state(services.confirm_state_filter(qs, "todo")).order_by("doc_due_date")[:8]
+
+    if user.role in (Role.PRODUCER, Role.PURCHASER):
+        wo = WorkOrder.objects.all()
+        if user.is_producer:
+            wo = wo.filter(partner_id__in=user.partner_codes)
+        active = wo.filter(status__in=[WorkOrder.Status.PLANNED, WorkOrder.Status.RELEASED])
+        start, end = services.week_range(today)
+        ctx["wo_cards"] = [
+            {"label": "진행 중 작업지시", "value": active.count(), "f": "active"},
+            {"label": "이번 주 납기", "value": active.filter(due_date__range=(start, end)).count(), "f": "due_week"},
+            {"label": "납기 지난 작업지시", "value": active.filter(due_date__lt=today).count(), "f": "overdue", "tone": "bad"},
+        ]
+
+    if user.is_scm_admin:
+        start_of_day = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
+        last = last_success()
+        fails = consecutive_failures()
+        ctx["admin_cards"] = [
+            {"label": "오늘 로그인", "value": LoginEvent.objects.filter(kind="success", at__gte=start_of_day).count(),
+             "url": "accounts:login_history"},
+            {"label": "오늘 로그인 실패", "value": LoginEvent.objects.filter(kind="failed", at__gte=start_of_day).count(),
+             "url": "accounts:login_history", "tone": "warn"},
+            {"label": "잠긴 계정", "value": len(locked_usernames()), "url": "accounts:user_list", "tone": "bad"},
+            {"label": "비밀번호 변경 대기 계정", "value": User.objects.filter(is_active=True, must_change_password=True).count(),
+             "url": "accounts:user_list"},
+        ]
+        ctx["sync"] = {"last": last, "fails": fails, "alert": fails >= settings.SAP_SYNC_ALERT_FAILURES}
+    return render(request, "dashboard/home.html", ctx)
+
+
+@role_required(Role.ADMIN)
+def sync_status(request):
+    runs = SyncRun.objects.all()[:50]
+    return render(request, "dashboard/sync_status.html", {
+        "runs": runs, "fails": consecutive_failures(), "source": settings.SAP_SOURCE,
+        "interval": settings.SAP_SYNC_INTERVAL_SECONDS // 60,
+    })
+
+
+@require_POST
+@role_required(Role.ADMIN)
+def sync_now(request):
+    run = run_sync(full=bool(request.POST.get("full")))
+    log_activity(request, "sync_now", "SAP 동기화", success=run.success)
+    if run.success:
+        messages.success(request, "동기화를 마쳤습니다.")
+    else:
+        messages.error(request, f"동기화 실패: {run.error}")
+    return redirect("dashboard:sync_status")
+
+
+def healthz(request):
+    try:
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+        return JsonResponse({"ok": True})
+    except Exception:
+        return JsonResponse({"ok": False}, status=503)

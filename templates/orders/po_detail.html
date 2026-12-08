@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}발주 {{ po.doc_num }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'orders:po_list' %}">← 발주 목록</a></p>
+<div class="toolbar">
+  <h2 style="margin:0">발주 {{ po.doc_num }}</h2>
+  <div>
+    <span class="badge {% if po.status != 'open' %}muted{% endif %}">SAP {{ po.get_status_display }}</span>
+    {% if current and current.status == "confirmed" %}<span class="badge ok">확인 {{ current.confirmed_at|date:"m-d H:i" }}</span>
+    {% elif current and current.status == "needs_reconfirm" %}<span class="badge bad">변경됨, 재확인 필요</span>
+    {% elif po.status == "open" %}<span class="badge warn">미확인</span>{% endif %}
+  </div>
+</div>
+
+{% if diff %}
+<div class="notice bad"><strong>확인한 뒤 SAP에서 발주 내용이 바뀌었습니다.</strong> 바뀐 내용을 보고 다시 확인해 주세요.
+  <ul style="margin:.4rem 0 0">{% for d in diff %}<li>{{ d }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<article>
+  <dl class="meta">
+    <dt>거래처</dt><dd>{{ po.partner.card_name }} ({{ po.partner_id }})</dd>
+    <dt>발주일</dt><dd>{{ po.doc_date|date:"Y-m-d" }}</dd>
+    <dt>납기일</dt><dd>{{ po.doc_due_date|date:"Y-m-d" }}</dd>
+    <dt>합계금액</dt><dd>{{ po.doc_total|floatformat:0|intcomma }} {{ po.currency }} <small class="muted">(부가세 포함)</small></dd>
+    {% if po.buyer_name %}<dt>구매담당</dt><dd>{{ po.buyer_name }}</dd>{% endif %}
+    {% if po.comments %}<dt>비고</dt><dd>{{ po.comments|linebreaksbr }}</dd>{% endif %}
+  </dl>
+</article>
+
+<h4>품목</h4>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>줄</th><th>품목코드</th><th>품목명</th><th class="num">수량</th><th class="num">미납 잔량</th><th class="num">단가</th><th class="num">금액</th><th>납기</th></tr></thead>
+  <tbody>
+  {% for ln in lines %}
+  <tr>
+    <td>{{ ln.line_num|add:1 }}</td><td>{{ ln.item_code }}</td><td>{{ ln.description }}</td>
+    <td class="num">{{ ln.quantity|floatformat:-2|intcomma }} {{ ln.unit }}</td>
+    <td class="num">{{ ln.open_qty|floatformat:-2|intcomma }}</td>
+    <td class="num">{{ ln.price|floatformat:-2|intcomma }}</td>
+    <td class="num">{{ ln.line_total|floatformat:0|intcomma }}</td>
+    <td>{{ ln.ship_date|date:"Y-m-d" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if can_confirm %}
+<form method="post" action="{% url 'orders:po_confirm' po.doc_entry %}">
+  {% csrf_token %}
+  <button type="submit">{% if current and current.status == "needs_reconfirm" %}바뀐 내용 확인{% else %}발주 확인{% endif %}</button>
+  <small class="muted">확인하면 확인한 사람, 시각, 접속 IP가 기록됩니다.</small>
+</form>
+{% endif %}
+
+{% if can_cancel %}
+<details>
+  <summary class="secondary">확인 취소 (구매관리자)</summary>
+  <form method="post" action="{% url 'orders:po_cancel' po.doc_entry %}">
+    {% csrf_token %}
+    <label>{{ cancel_form.reason.label }} {{ cancel_form.reason }}</label>
+    <button type="submit" class="secondary">확인 취소</button>
+  </form>
+</details>
+{% endif %}
+
+<h4>확인 이력</h4>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>확인 시각</th><th>확인한 사람</th><th>IP</th><th>상태</th><th>비고</th></tr></thead>
+  <tbody>
+  {% for c in history %}
+  <tr>
+    <td>{{ c.confirmed_at|date:"Y-m-d H:i" }}</td><td>{{ c.confirmed_by.get_name }}</td><td>{{ c.confirmed_ip|default:"" }}</td>
+    <td>{% if c.status == "confirmed" and not c.is_current %}이전 확인{% else %}{{ c.get_status_display }}{% endif %}</td>
+    <td>{% if c.status == "canceled" %}{{ c.canceled_by.get_name }} · {{ c.canceled_at|date:"m-d H:i" }} · {{ c.cancel_reason }}{% elif c.changed_at %}변경 감지 {{ c.changed_at|date:"m-d H:i" }}{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="muted">아직 확인하지 않았습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

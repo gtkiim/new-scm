@@ -1,0 +1,195 @@
+"""SAP Business One 모양의 테스트 데이터 만들기.
+
+실제 회사 데이터가 아닌 가짜 데이터입니다. 열 이름과 값 형식은 SAP B1 표준(OCRD, OITM, OPOR, POR1, OWOR)을 따릅니다.
+"""
+
+import json
+import random
+from datetime import date, timedelta
+from pathlib import Path
+
+SUPPLIERS = [
+    "대성정밀", "한빛전자부품", "세진금속", "우리포장", "동아케미칼", "삼우플라스틱", "신영인쇄",
+    "태광산업자재", "미래소재", "정우테크", "하나라벨", "성원물산",
+]
+PRODUCERS = ["청솔생산", "백두가공", "한결OEM", "새봄제조"]
+
+ITEM_GROUPS = [
+    ("RM", "원료", ["정제수", "글리세린", "에탄올", "구연산", "히알루론산", "판테놀", "향료A", "향료B", "색소 적색", "색소 청색"], "KG"),
+    ("PK", "포장재", ["용기 100ml", "용기 250ml", "펌프캡", "스크류캡", "단상자 소", "단상자 대", "아웃박스", "튜브 50ml"], "EA"),
+    ("LB", "라벨", ["전면라벨 A", "후면라벨 A", "전면라벨 B", "후면라벨 B", "바코드 스티커"], "EA"),
+    ("SB", "반제품", ["로션 벌크", "토너 벌크", "크림 벌크", "세럼 벌크"], "KG"),
+]
+FG = ["수분 로션 250ml", "약산성 토너 200ml", "보습 크림 50ml", "비타민 세럼 30ml", "선크림 50ml", "클렌징폼 150ml"]
+BUYERS = ["김구매", "이자재", "박조달"]
+
+
+def _iso(d):
+    return d.isoformat() if d else None
+
+
+def generate(today: date | None = None, seed: int = 42) -> dict:
+    rnd = random.Random(seed)
+    today = today or date.today()
+    start = today - timedelta(days=400)
+
+    ocrd = []
+    for i, name in enumerate(SUPPLIERS):
+        ocrd.append({
+            "CardCode": f"V{1001 + i}", "CardName": f"(주){name}", "CardType": "S", "GroupCode": 101,
+            "validFor": "Y", "frozenFor": "N", "Phone1": f"031-{rnd.randint(200, 999)}-{rnd.randint(1000, 9999)}",
+            "UpdateDate": _iso(start), "UpdateTS": 90000,
+        })
+    for i, name in enumerate(PRODUCERS):
+        ocrd.append({
+            "CardCode": f"P{2001 + i}", "CardName": f"(주){name}", "CardType": "S", "GroupCode": 102,
+            "validFor": "Y", "frozenFor": "N", "Phone1": f"043-{rnd.randint(200, 999)}-{rnd.randint(1000, 9999)}",
+            "UpdateDate": _iso(start), "UpdateTS": 90000,
+        })
+    # 고객(CardType C)도 섞어 둠: 동기화에서 걸러져야 함
+    ocrd.append({"CardCode": "C0001", "CardName": "(주)고객상사", "CardType": "C", "GroupCode": 100,
+                 "validFor": "Y", "frozenFor": "N", "UpdateDate": _iso(start), "UpdateTS": 90000})
+
+    oitm = []
+    items_by_group = {}
+    for prefix, gname, names, unit in ITEM_GROUPS:
+        for j, n in enumerate(names):
+            code = f"{prefix}-{10001 + j}"
+            spec = {"RM": "25kg/drum", "PK": "PP 백색", "LB": "아트지 90x60", "SB": "1000kg/IBC"}[prefix]
+            oitm.append({"ItemCode": code, "ItemName": n, "BuyUnitMsr": unit, "U_Spec": spec,
+                         "validFor": "Y", "frozenFor": "N", "UpdateDate": _iso(start), "UpdateTS": 90000})
+            items_by_group.setdefault(prefix, []).append((code, n, unit))
+    for j, n in enumerate(FG):
+        oitm.append({"ItemCode": f"FG-{20001 + j}", "ItemName": n, "BuyUnitMsr": "EA", "U_Spec": "",
+                     "validFor": "Y", "frozenFor": "N", "UpdateDate": _iso(start), "UpdateTS": 90000})
+
+    # 공급업체마다 주로 납품하는 품목 그룹
+    supplier_groups = {}
+    groups = list(items_by_group)
+    for i, name in enumerate(SUPPLIERS):
+        supplier_groups[f"V{1001 + i}"] = groups[i % len(groups)]
+
+    opor, por1 = [], []
+    entry, docnum = 3000, 26000
+    day = today - timedelta(days=380)
+    while day <= today:
+        for _ in range(rnd.choice([0, 1, 1, 2, 2, 3] if (today - day).days < 60 else [0, 0, 1, 1, 1, 2])):
+            if day.weekday() >= 5:
+                continue
+            entry += 1
+            docnum += 1
+            card = rnd.choice(list(supplier_groups))
+            age = (today - day).days
+            due = day + timedelta(days=rnd.choice([7, 10, 14, 14, 21, 30]))
+            canceled = rnd.random() < 0.03
+            # 오래된 발주는 대부분 마감
+            closed = not canceled and (due < today - timedelta(days=10) and rnd.random() < 0.95 or age > 120)
+            lines_total = 0
+            n_lines = rnd.randint(1, 5)
+            picks = rnd.sample(items_by_group[supplier_groups[card]], k=min(n_lines, len(items_by_group[supplier_groups[card]])))
+            for ln, (code, name, unit) in enumerate(picks):
+                qty = rnd.choice([100, 200, 300, 500, 1000, 2000, 5000]) if unit == "EA" else rnd.choice([25, 50, 100, 200, 500])
+                price = rnd.choice([120, 250, 380, 450, 900, 1500]) if unit == "EA" else rnd.choice([3200, 4800, 8500, 12000, 25000])
+                if closed or canceled:
+                    open_qty = 0 if closed else qty
+                elif due < today:
+                    open_qty = rnd.choice([qty, qty, qty // 2])
+                else:
+                    open_qty = qty
+                total = qty * price
+                lines_total += total
+                por1.append({
+                    "DocEntry": entry, "LineNum": ln, "ItemCode": code, "Dscription": name, "Quantity": qty,
+                    "OpenQty": open_qty, "Price": price, "LineTotal": total, "unitMsr": unit,
+                    "ShipDate": _iso(due), "LineStatus": "C" if closed else "O",
+                })
+            opor.append({
+                "DocEntry": entry, "DocNum": docnum, "CardCode": card,
+                "CardName": next(c["CardName"] for c in ocrd if c["CardCode"] == card),
+                "DocDate": _iso(day), "DocDueDate": _iso(due), "DocStatus": "C" if (closed or canceled) else "O",
+                "CANCELED": "Y" if canceled else "N", "DocTotal": round(lines_total * 1.1), "DocCur": "KRW",
+                "SlpName": rnd.choice(BUYERS), "Comments": "",
+                "UpdateDate": _iso(min(today, due if closed else day)), "UpdateTS": rnd.randint(80000, 175959),
+            })
+        day += timedelta(days=1)
+
+    owor = []
+    wentry, wnum = 7000, 52000
+    for k in range(45):
+        wentry += 1
+        wnum += 1
+        startd = today - timedelta(days=rnd.randint(-10, 120))
+        due = startd + timedelta(days=rnd.choice([7, 14, 21]))
+        planned = rnd.choice([1000, 2000, 3000, 5000, 10000])
+        if due < today - timedelta(days=7) and rnd.random() < 0.85:
+            status, done = "L", planned
+        elif startd > today:
+            status, done = "P", 0
+        else:
+            status, done = "R", rnd.choice([0, planned // 4, planned // 2])
+        fg = rnd.randrange(len(FG))
+        owor.append({
+            "DocEntry": wentry, "DocNum": wnum, "ItemCode": f"FG-{20001 + fg}", "ProdName": FG[fg],
+            "PlannedQty": planned, "CmpltQty": done, "StartDate": _iso(startd), "DueDate": _iso(due),
+            "Status": status, "U_Vendor": f"P{2001 + k % len(PRODUCERS)}",
+            "UpdateDate": _iso(min(today, startd)), "UpdateTS": 100000,
+        })
+
+    return {"_meta": {"generated_for": _iso(today), "seed": seed, "note": "가짜 테스트 데이터"},
+            "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OWOR": owor}
+
+
+def simulate_changes(data: dict, today: date | None = None, seed: int | None = None) -> list[str]:
+    """SAP에서 일어날 법한 변경을 흉내 냄: 수량 변경, 새 발주, 입고로 마감."""
+    rnd = random.Random(seed)
+    today = today or date.today()
+    ts = rnd.randint(80000, 175959)
+    notes = []
+    open_pos = [p for p in data["OPOR"] if p["DocStatus"] == "O" and p["CANCELED"] == "N"]
+
+    if open_pos:
+        po = rnd.choice(open_pos)
+        lines = [ln for ln in data["POR1"] if ln["DocEntry"] == po["DocEntry"]]
+        ln = rnd.choice(lines)
+        old = ln["Quantity"]
+        ln["Quantity"] = old + (100 if ln["unitMsr"] == "EA" else 25)
+        ln["OpenQty"] = ln["OpenQty"] + (ln["Quantity"] - old)
+        ln["LineTotal"] = ln["Quantity"] * ln["Price"]
+        po["DocTotal"] = round(sum(x["LineTotal"] for x in lines) * 1.1)
+        po["UpdateDate"], po["UpdateTS"] = today.isoformat(), ts
+        notes.append(f"발주 {po['DocNum']} 줄 {ln['LineNum']} 수량 {old} → {ln['Quantity']}")
+
+    if len(open_pos) > 1:
+        po = rnd.choice(open_pos)
+        po["DocStatus"] = "C"
+        po["UpdateDate"], po["UpdateTS"] = today.isoformat(), ts
+        for ln in data["POR1"]:
+            if ln["DocEntry"] == po["DocEntry"]:
+                ln["OpenQty"], ln["LineStatus"] = 0, "C"
+        notes.append(f"발주 {po['DocNum']} 입고 완료로 마감")
+
+    src = rnd.choice(data["OPOR"])
+    new_entry = max(p["DocEntry"] for p in data["OPOR"]) + 1
+    new_num = max(p["DocNum"] for p in data["OPOR"]) + 1
+    due = today + timedelta(days=14)
+    src_lines = [ln for ln in data["POR1"] if ln["DocEntry"] == src["DocEntry"]]
+    total = 0
+    for ln in src_lines:
+        new = dict(ln, DocEntry=new_entry, OpenQty=ln["Quantity"], ShipDate=due.isoformat(), LineStatus="O")
+        total += new["LineTotal"]
+        data["POR1"].append(new)
+    data["OPOR"].append(dict(src, DocEntry=new_entry, DocNum=new_num, DocDate=today.isoformat(),
+                             DocDueDate=due.isoformat(), DocStatus="O", CANCELED="N",
+                             DocTotal=round(total * 1.1), UpdateDate=today.isoformat(), UpdateTS=ts))
+    notes.append(f"새 발주 {new_num} ({src['CardName']})")
+    return notes
+
+
+def save(data: dict, path: Path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def load(path: Path) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
