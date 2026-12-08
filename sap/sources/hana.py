@@ -3,10 +3,12 @@
 서버와 접속 정보가 준비되면 .env에 SAP_SOURCE=hana 와 HANA_* 값을 넣으면 됩니다.
 'python manage.py check_hana'로 접속과 테이블 조회 권한을 먼저 확인하세요.
 
-주의: 실제 회사 DB에서 확인해야 할 열
-- OITM 규격 열 (SAP_ITEM_SPEC_FIELD, 기본 U_Spec)
-- OWOR 외주업체(생산) 거래처 열 (SAP_WORK_ORDER_VENDOR_FIELD, 기본 U_Vendor)
-- OWOR 수정일 열 (버전에 따라 없을 수 있음 → 이 경우 매번 납기 기준 범위를 다시 읽음)
+회사 DB(스키마 HYPT08)에서 확인한 내용
+- OWOR.CardCode는 고객이고, 외주업체 거래처코드는 UDF U_OSBPCD에 있음 (SAP_WORK_ORDER_VENDOR_FIELD)
+  → 외주업체가 지정된 작업지시만 읽음
+- OITM에는 따로 규격 열이 없고 규격이 ItemName 안에 들어 있음 → SAP_ITEM_SPEC_FIELD는 비워 둠
+- OWOR에 UpdateDate가 있어 바뀐 것만 읽을 수 있음
+- OWOR의 SCM 관련 UDF(SCM전송여부, SCM상태)는 기존 SCM이 쓰는 값. 새 SCM은 읽기만 하므로 건드리지 않음
 """
 
 import re
@@ -83,7 +85,7 @@ class HanaSource(SapSource):
         return list(self._query(sql, params))
 
     def items(self, updated_since):
-        spec = q(settings.SAP_ITEM_SPEC_FIELD)
+        spec = q(settings.SAP_ITEM_SPEC_FIELD) if settings.SAP_ITEM_SPEC_FIELD else "''"
         sql = (
             f'SELECT "ItemCode","ItemName","BuyUnitMsr","validFor","frozenFor",{spec} AS "U_Spec",'
             f'"UpdateDate","UpdateTS" FROM {self.t("OITM")}'
@@ -130,11 +132,12 @@ class HanaSource(SapSource):
             f'SELECT "DocEntry","DocNum","ItemCode","ProdName","PlannedQty","CmpltQty","StartDate","DueDate",'
             f'"Status",{vendor} AS "U_Vendor","UpdateDate" FROM {self.t("OWOR")} '
         )
+        sql += f"WHERE {vendor} IS NOT NULL AND {vendor} <> '' "
         if updated_since:
-            sql += 'WHERE "UpdateDate" >= ?'
+            sql += 'AND "UpdateDate" >= ?'
             params = (updated_since,)
         else:
-            sql += 'WHERE "DueDate" >= ?'
+            sql += 'AND "DueDate" >= ?'
             params = (due_date_from,)
         return list(self._query(sql, params))
 

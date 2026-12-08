@@ -201,10 +201,10 @@ HANA = {
     "ENCRYPT": env_bool("HANA_ENCRYPT", True),
     "SSL_VALIDATE_CERTIFICATE": env_bool("HANA_SSL_VALIDATE", False),
 }
-# 작업지시(OWOR)에서 외주업체 거래처코드를 담은 열 (실제 열 이름은 HANA 연결 후 확인)
-SAP_WORK_ORDER_VENDOR_FIELD = env("SAP_WORK_ORDER_VENDOR_FIELD", "U_Vendor")
-# 품목 규격을 담은 열
-SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "U_Spec")
+# 작업지시(OWOR)에서 외주업체 거래처코드를 담은 열. OWOR.CardCode는 고객이라 쓰지 않음 (HYPT08에서 확인)
+SAP_WORK_ORDER_VENDOR_FIELD = env("SAP_WORK_ORDER_VENDOR_FIELD", "U_OSBPCD")
+# 품목 규격 열. 회사 DB에는 따로 없고 품목명에 들어 있어 기본은 빈 값
+SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "")
 
 # 화면 상단 '시범 운영' 안내
 SHOW_PILOT_BANNER = env_bool("SHOW_PILOT_BANNER", True)

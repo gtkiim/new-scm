@@ -50,11 +50,14 @@ SAP HANA (읽기 전용) ──► sources/hana.py ─┐
 - 이후: 5분마다 SAP 수정일(UpdateDate) 기준으로 바뀐 문서만
 - 실패해도 화면은 마지막 복사본으로 계속 열리고, 3번 연속 실패하면 관리자 대시보드에 빨간 표시
 
-HANA 연결 후 확인할 것 (`.env`에서 바꿈):
+회사 HANA에서 확인한 내용 (2026-12-08, 읽기 전용 접속 시험):
 
-- `SAP_WORK_ORDER_VENDOR_FIELD`: OWOR에서 외주업체 거래처코드가 든 열
-- `SAP_ITEM_SPEC_FIELD`: OITM 규격 열
-- OWOR에 UpdateDate 열이 있는지
+- 회사 스키마는 `HYPT08`이고 OCRD, OITM, OPOR/POR1, OPDN/PDN1, OWOR 모두 읽을 수 있습니다.
+- 작업지시의 외주업체는 `OWOR.U_OSBPCD`입니다. `OWOR.CardCode`는 고객이라 쓰지 않습니다. 외주업체가 지정된 작업지시만 가져오며, 지금 SAP에는 385건뿐이고 가장 최근이 2024년 8월입니다.
+- OITM에는 규격 열이 따로 없고 품목명(ItemName)에 들어 있어 `SAP_ITEM_SPEC_FIELD`는 비워 둡니다.
+- OWOR에 UpdateDate가 있어 바뀐 작업지시만 읽습니다.
+- OWOR에 기존 SCM이 쓰는 UDF(SCM전송여부, SCM상태)가 있습니다. 새 SCM은 SAP를 읽기만 하므로 이 값을 바꾸지 않습니다. 기존 SCM을 끄기 전에 이 값을 누가 대신 쓸지 정해야 합니다.
+- 접속 정보는 `.env`에만 두고 저장소에 올리지 않습니다.
 
 ## 개발 환경에서 돌리기 (서버 없이)
 
