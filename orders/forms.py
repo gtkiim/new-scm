@@ -36,7 +36,7 @@ class PoFilterForm(forms.Form):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         if user is not None and user.is_purchaser:
-            self.fields["partner"].queryset = BusinessPartner.objects.filter(kind=BusinessPartner.Kind.SUPPLIER)
+            self.fields["partner"].queryset = BusinessPartner.objects.filter(purchase_orders__isnull=False).distinct()
         else:
             del self.fields["partner"]
 

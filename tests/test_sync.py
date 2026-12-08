@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 def test_initial_sync_copies_only_suppliers_and_recent_orders(synced):
     assert not BusinessPartner.objects.filter(card_code="C0001").exists()  # 고객은 제외
-    assert BusinessPartner.objects.filter(kind="producer").count() == 4
+    assert BusinessPartner.objects.count() == 16
     data = mock_data.load(synced)
     assert 0 < PurchaseOrder.objects.count() <= len(data["OPOR"])
     po = PurchaseOrder.objects.filter(status="open").first()

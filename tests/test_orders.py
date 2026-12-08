@@ -90,8 +90,24 @@ def test_work_orders_scope(client, login, users):
     resp = client.get(reverse("orders:wo_list"))
     assert {w.partner_id for w in resp.context["page"]} <= set(users["prod"].partner_codes)
     assert resp.context["page"].paginator.count == WorkOrder.objects.filter(partner__in=users["prod"].partners.all()).count()
-    # 생산업체는 발주를 볼 수 없음
-    assert client.get(reverse("orders:po_list")).status_code == 403
+    # 작업지시만 받는 외주업체도 발주 화면은 열리지만 자기 발주(0건)만 보임
+    resp = client.get(reverse("orders:po_list"))
+    assert resp.status_code == 200 and resp.context["total"] == 0
+
+
+def test_vendor_doing_both_sees_po_and_work_orders(client, login, users):
+    login(users["sup1"])
+    assert client.get(reverse("orders:po_list")).context["total"] > 0
+    wo = client.get(reverse("orders:wo_list"))
+    assert wo.context["page"].paginator.count > 0
+    assert {w.partner_id for w in wo.context["page"]} == {"V1009"}
+    body = client.get(reverse("dashboard:home")).content.decode()
+    assert "최근 7일 새 발주" in body and "진행 중 작업지시" in body
+
+
+def test_po_only_vendor_has_no_work_order_cards(client, login, users):
+    login(users["sup2"])
+    assert "진행 중 작업지시" not in client.get(reverse("dashboard:home")).content.decode()
 
 
 @pytest.mark.parametrize("who", ["admin", "buyer", "sup1", "prod"])

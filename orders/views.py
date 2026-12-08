@@ -68,7 +68,7 @@ def filtered_orders(request):
     return form, services.with_confirm_state(qs).order_by("-doc_date", "-doc_num")
 
 
-@role_required(Role.PURCHASER, Role.SUPPLIER)
+@role_required(Role.PURCHASER, Role.VENDOR)
 def po_list(request):
     form, qs = filtered_orders(request)
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
@@ -83,7 +83,7 @@ def po_list(request):
 STATUS_LABEL = dict(services.PoConfirmation.Status.choices)
 
 
-@role_required(Role.PURCHASER, Role.SUPPLIER)
+@role_required(Role.PURCHASER, Role.VENDOR)
 def po_export(request):
     from openpyxl import Workbook
     from openpyxl.styles import Font
@@ -127,7 +127,7 @@ def _get_po(request, doc_entry):
         raise Http404
 
 
-@role_required(Role.PURCHASER, Role.SUPPLIER)
+@role_required(Role.PURCHASER, Role.VENDOR)
 def po_detail(request, doc_entry):
     po = _get_po(request, doc_entry)
     current = services.current_confirmation(po)
@@ -147,7 +147,7 @@ def po_detail(request, doc_entry):
 
 
 @require_POST
-@role_required(Role.SUPPLIER)
+@role_required(Role.VENDOR)
 def po_confirm(request, doc_entry):
     po = _get_po(request, doc_entry)
     if not services.can_confirm(request.user, po):
@@ -172,10 +172,10 @@ def po_cancel(request, doc_entry):
     return redirect("orders:po_detail", doc_entry=po.doc_entry)
 
 
-@role_required(Role.PURCHASER, Role.PRODUCER)
+@role_required(Role.PURCHASER, Role.VENDOR)
 def wo_list(request):
     qs = WorkOrder.objects.select_related("partner")
-    if request.user.is_producer:
+    if request.user.is_vendor:
         qs = qs.filter(partner_id__in=request.user.partner_codes)
     today = timezone.localdate()
     f = request.GET.get("f", "")

@@ -15,8 +15,8 @@
   <nav class="container">
     <ul>
       <li><a href="{% url 'dashboard:home' %}" class="brand">새 SCM</a></li>
-      {% if user.is_purchaser or user.is_supplier %}<li><a href="{% url 'orders:po_list' %}">발주</a></li>{% endif %}
-      {% if user.is_purchaser or user.is_producer %}<li><a href="{% url 'orders:wo_list' %}">작업지시</a></li>{% endif %}
+      {% if user.is_purchaser or user.is_vendor %}<li><a href="{% url 'orders:po_list' %}">발주</a></li>{% endif %}
+      {% if user.is_purchaser or user.is_vendor %}<li><a href="{% url 'orders:wo_list' %}">작업지시</a></li>{% endif %}
       {% if user.is_scm_admin %}
         <li><a href="{% url 'accounts:user_list' %}">사용자</a></li>
         <li><a href="{% url 'accounts:login_history' %}">접속 기록</a></li>

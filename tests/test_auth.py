@@ -33,7 +33,7 @@ def test_failed_login_recorded_without_revealing_user(client):
 
 
 def test_lockout_after_five_failures(client):
-    make_user("lee", Role.SUPPLIER)
+    make_user("lee", Role.VENDOR)
     for _ in range(5):
         post_login(client, "lee", "wrong-password")
     # 맞는 비밀번호여도 잠김
@@ -45,7 +45,7 @@ def test_lockout_after_five_failures(client):
 
 def test_admin_unlock(client, login):
     admin = make_user("root", Role.ADMIN)
-    make_user("park", Role.SUPPLIER)
+    make_user("park", Role.VENDOR)
     for _ in range(5):
         post_login(client, "park", "nope")
     login(admin)
@@ -70,7 +70,7 @@ def test_password_rejects_similar_to_username():
 
 
 def test_first_login_forces_password_change_and_history(client):
-    u = make_user("jung", Role.SUPPLIER)
+    u = make_user("jung", Role.VENDOR)
     u.must_change_password = True
     u.save()
     post_login(client, "jung", PW)
@@ -105,7 +105,7 @@ def test_session_idle_timeout_setting(settings):
 
 
 def test_non_admin_cannot_manage_users(client, login):
-    login(make_user("s", Role.SUPPLIER))
+    login(make_user("s", Role.VENDOR))
     assert client.get(reverse("accounts:user_list")).status_code == 403
     assert client.get(reverse("accounts:login_history")).status_code == 403
 
@@ -115,7 +115,7 @@ def test_admin_creates_supplier_with_temp_password(client, login, users):
     partner = users["sup1"].partners.first()
     resp = client.post(reverse("accounts:user_create"), {
         "username": "new@vendor.co.kr", "display_name": "신규", "email": "new@vendor.co.kr", "phone": "",
-        "role": Role.SUPPLIER, "partners": [partner.pk], "is_active": "on",
+        "role": Role.VENDOR, "partners": [partner.pk], "is_active": "on",
     })
     assert resp.status_code == 200
     pw = resp.context["password"]
@@ -127,7 +127,7 @@ def test_admin_creates_supplier_with_temp_password(client, login, users):
 def test_supplier_account_needs_partner_and_no_bizno(client, login, users):
     login(users["admin"])
     resp = client.post(reverse("accounts:user_create"), {
-        "username": "1234567890", "role": Role.SUPPLIER, "is_active": "on",
+        "username": "1234567890", "role": Role.VENDOR, "is_active": "on",
     })
     form = resp.context["form"]
     assert "partners" in form.errors and "username" in form.errors

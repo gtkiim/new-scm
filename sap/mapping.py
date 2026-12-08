@@ -3,10 +3,9 @@
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from django.conf import settings
 from django.utils import timezone
 
-from .models import BusinessPartner, PurchaseOrder, WorkOrder
+from .models import PurchaseOrder, WorkOrder
 
 
 def _dec(v):
@@ -42,14 +41,8 @@ def _yes(v):
 
 def partner_fields(r):
     group = r.get("GroupCode")
-    kind = (
-        BusinessPartner.Kind.PRODUCER
-        if group is not None and int(group) in settings.SAP_PRODUCER_GROUP_CODES
-        else BusinessPartner.Kind.SUPPLIER
-    )
     return r["CardCode"], {
         "card_name": r.get("CardName") or r["CardCode"],
-        "kind": kind,
         "group_code": group,
         "active": not _yes(r.get("frozenFor")) and r.get("validFor", "Y") != "N",
         "phone": r.get("Phone1") or "",

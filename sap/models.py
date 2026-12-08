@@ -6,13 +6,8 @@ from django.db import models
 
 
 class BusinessPartner(models.Model):
-    class Kind(models.TextChoices):
-        SUPPLIER = "supplier", "공급업체"
-        PRODUCER = "producer", "생산업체"
-
     card_code = models.CharField("거래처코드", max_length=50, primary_key=True)  # OCRD.CardCode
     card_name = models.CharField("회사명", max_length=200)  # OCRD.CardName
-    kind = models.CharField("구분", max_length=10, choices=Kind.choices, default=Kind.SUPPLIER)
     group_code = models.IntegerField("SAP 그룹", null=True, blank=True)  # OCRD.GroupCode
     active = models.BooleanField("사용", default=True)  # OCRD.validFor / frozenFor
     phone = models.CharField(max_length=50, blank=True)

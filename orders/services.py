@@ -14,11 +14,11 @@ UNCONFIRMED = "unconfirmed"
 
 
 def scoped_orders(user):
-    """역할에 맞는 발주만. 공급업체는 서버에서부터 자기 회사 발주만 꺼냄."""
+    """역할에 맞는 발주만. 외주업체는 서버에서부터 자기 회사 발주만 꺼냄."""
     qs = PurchaseOrder.objects.select_related("partner")
     if user.role == Role.PURCHASER:
         return qs
-    if user.role == Role.SUPPLIER:
+    if user.role == Role.VENDOR:
         return qs.filter(partner_id__in=user.partner_codes)
     return qs.none()
 
@@ -57,7 +57,7 @@ def current_confirmation(po):
 
 
 def can_confirm(user, po):
-    if user.role != Role.SUPPLIER or po.partner_id not in user.partner_codes:
+    if user.role != Role.VENDOR or po.partner_id not in user.partner_codes:
         return False
     if po.status != PurchaseOrder.Status.OPEN:
         return False

@@ -8,11 +8,14 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
-SUPPLIERS = [
+# 외주업체(협력사). 앞 12곳은 발주를 받고, 뒤 8곳은 작업지시를 받음 → 9~12번째 4곳은 둘 다 받음
+VENDORS = [
     "대성정밀", "한빛전자부품", "세진금속", "우리포장", "동아케미칼", "삼우플라스틱", "신영인쇄",
     "태광산업자재", "미래소재", "정우테크", "하나라벨", "성원물산",
+    "청솔생산", "백두가공", "한결OEM", "새봄제조",
 ]
-PRODUCERS = ["청솔생산", "백두가공", "한결OEM", "새봄제조"]
+PO_VENDORS = VENDORS[:12]
+WO_VENDORS = VENDORS[8:]
 
 ITEM_GROUPS = [
     ("RM", "원료", ["정제수", "글리세린", "에탄올", "구연산", "히알루론산", "판테놀", "향료A", "향료B", "색소 적색", "색소 청색"], "KG"),
@@ -34,16 +37,12 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
     start = today - timedelta(days=400)
 
     ocrd = []
-    for i, name in enumerate(SUPPLIERS):
+    codes = {}
+    for i, name in enumerate(VENDORS):
+        codes[name] = f"V{1001 + i}"
         ocrd.append({
-            "CardCode": f"V{1001 + i}", "CardName": f"(주){name}", "CardType": "S", "GroupCode": 101,
+            "CardCode": codes[name], "CardName": f"(주){name}", "CardType": "S", "GroupCode": 101,
             "validFor": "Y", "frozenFor": "N", "Phone1": f"031-{rnd.randint(200, 999)}-{rnd.randint(1000, 9999)}",
-            "UpdateDate": _iso(start), "UpdateTS": 90000,
-        })
-    for i, name in enumerate(PRODUCERS):
-        ocrd.append({
-            "CardCode": f"P{2001 + i}", "CardName": f"(주){name}", "CardType": "S", "GroupCode": 102,
-            "validFor": "Y", "frozenFor": "N", "Phone1": f"043-{rnd.randint(200, 999)}-{rnd.randint(1000, 9999)}",
             "UpdateDate": _iso(start), "UpdateTS": 90000,
         })
     # 고객(CardType C)도 섞어 둠: 동기화에서 걸러져야 함
@@ -63,11 +62,11 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
         oitm.append({"ItemCode": f"FG-{20001 + j}", "ItemName": n, "BuyUnitMsr": "EA", "U_Spec": "",
                      "validFor": "Y", "frozenFor": "N", "UpdateDate": _iso(start), "UpdateTS": 90000})
 
-    # 공급업체마다 주로 납품하는 품목 그룹
+    # 외주업체마다 주로 납품하는 품목 그룹
     supplier_groups = {}
     groups = list(items_by_group)
-    for i, name in enumerate(SUPPLIERS):
-        supplier_groups[f"V{1001 + i}"] = groups[i % len(groups)]
+    for i, name in enumerate(PO_VENDORS):
+        supplier_groups[codes[name]] = groups[i % len(groups)]
 
     opor, por1 = [], []
     entry, docnum = 3000, 26000
@@ -131,7 +130,7 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
         owor.append({
             "DocEntry": wentry, "DocNum": wnum, "ItemCode": f"FG-{20001 + fg}", "ProdName": FG[fg],
             "PlannedQty": planned, "CmpltQty": done, "StartDate": _iso(startd), "DueDate": _iso(due),
-            "Status": status, "U_Vendor": f"P{2001 + k % len(PRODUCERS)}",
+            "Status": status, "U_Vendor": codes[WO_VENDORS[k % len(WO_VENDORS)]],
             "UpdateDate": _iso(min(today, startd)), "UpdateTS": 100000,
         })
 

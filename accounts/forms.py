@@ -38,7 +38,7 @@ class UserForm(forms.ModelForm):
         queryset=BusinessPartner.objects.filter(active=True),
         required=False,
         widget=forms.SelectMultiple(attrs={"size": 8}),
-        help_text="공급업체·생산업체 계정은 반드시 하나 이상 연결해야 합니다.",
+        help_text="외주업체 계정은 반드시 하나 이상 연결해야 합니다.",
     )
 
     class Meta:
@@ -51,7 +51,7 @@ class UserForm(forms.ModelForm):
         data = super().clean()
         role = data.get("role")
         partners = data.get("partners")
-        if role in (Role.SUPPLIER, Role.PRODUCER) and not partners:
+        if role == Role.VENDOR and not partners:
             self.add_error("partners", "협력사 계정은 거래처를 연결해야 합니다.")
         if role in (Role.PURCHASER, Role.ADMIN) and partners:
             self.add_error("partners", "내부 사용자는 거래처를 연결하지 않습니다.")

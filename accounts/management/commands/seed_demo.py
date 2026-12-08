@@ -16,20 +16,19 @@ class Command(BaseCommand):
     def handle(self, **opts):
         if not settings.DEBUG:
             raise CommandError("개발 환경(DJANGO_DEBUG=1)에서만 쓸 수 있습니다.")
+        # 발주와 작업지시를 둘 다 받는 외주업체 중 미결 발주가 가장 많은 곳
         supplier = (
-            BusinessPartner.objects.filter(kind="supplier")
-            .annotate(n=Count("purchase_orders", filter=Q(purchase_orders__status="open")))
+            BusinessPartner.objects.filter(work_orders__isnull=False)
+            .annotate(n=Count("purchase_orders", filter=Q(purchase_orders__status="open"), distinct=True))
             .order_by("-n", "card_code")
             .first()
         )
-        producer = BusinessPartner.objects.filter(kind="producer").order_by("card_code").first()
-        if not supplier or not producer:
+        if not supplier:
             raise CommandError("먼저 'python manage.py sync_sap'로 거래처를 복사해 주세요.")
         specs = [
             ("admin", "시스템관리자", Role.ADMIN, None),
             ("buyer", "김구매", Role.PURCHASER, None),
-            ("supplier1", f"{supplier.card_name} 담당", Role.SUPPLIER, supplier),
-            ("producer1", f"{producer.card_name} 담당", Role.PRODUCER, producer),
+            ("vendor1", f"{supplier.card_name} 담당", Role.VENDOR, supplier),
         ]
         for username, name, role, partner in specs:
             u, created = User.objects.get_or_create(username=username, defaults={"display_name": name, "role": role})
@@ -42,11 +41,11 @@ class Command(BaseCommand):
             if partner:
                 u.partners.set([partner])
             self.stdout.write(f"{'만듦' if created else '갱신'}: {username} ({role.label})")
-        # 화면에서 '확인' 상태도 보이도록 공급업체 데모 발주 2건을 미리 확인 처리
+        # 화면에서 '확인' 상태도 보이도록 외주업체 데모 발주 2건을 미리 확인 처리
         from orders.models import PoConfirmation
         from sap.models import PurchaseOrder
 
-        sup_user = User.objects.get(username="supplier1")
+        sup_user = User.objects.get(username="vendor1")
         for po in PurchaseOrder.objects.filter(partner=supplier, status="open").order_by("doc_date")[:2]:
             if not PoConfirmation.objects.filter(po=po, is_current=True).exists():
                 PoConfirmation.objects.create(po=po, confirmed_by=sup_user, snapshot=po.snapshot(), confirmed_ip="127.0.0.1")

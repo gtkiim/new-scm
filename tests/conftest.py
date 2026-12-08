@@ -38,14 +38,16 @@ def make_user(username, role, partners=()):
 
 @pytest.fixture
 def users(synced):
-    s1, s2 = BusinessPartner.objects.filter(kind="supplier").order_by("card_code")[:2]
-    p1 = BusinessPartner.objects.filter(kind="producer").order_by("card_code").first()
+    # 목 데이터: V1001~V1012 발주, V1009~V1016 작업지시 → V1009는 둘 다, V1013은 작업지시만
+    both = BusinessPartner.objects.get(card_code="V1009")
+    po_only = BusinessPartner.objects.get(card_code="V1001")
+    wo_only = BusinessPartner.objects.get(card_code="V1013")
     return {
         "admin": make_user("admin", Role.ADMIN),
         "buyer": make_user("buyer", Role.PURCHASER),
-        "sup1": make_user("sup1", Role.SUPPLIER, [s1]),
-        "sup2": make_user("sup2", Role.SUPPLIER, [s2]),
-        "prod": make_user("prod", Role.PRODUCER, [p1]),
+        "sup1": make_user("sup1", Role.VENDOR, [both]),
+        "sup2": make_user("sup2", Role.VENDOR, [po_only]),
+        "prod": make_user("prod", Role.VENDOR, [wo_only]),
     }
 
 

@@ -190,9 +190,7 @@ HANA = {
     "ENCRYPT": env_bool("HANA_ENCRYPT", True),
     "SSL_VALIDATE_CERTIFICATE": env_bool("HANA_SSL_VALIDATE", False),
 }
-# OCRD.GroupCode 중 '생산업체'로 볼 그룹 (실제 값은 HANA 연결 후 확인)
-SAP_PRODUCER_GROUP_CODES = [int(x) for x in env_list("SAP_PRODUCER_GROUP_CODES", "102")]
-# 작업지시(OWOR)에서 생산업체 거래처코드를 담은 열 (실제 열 이름은 HANA 연결 후 확인)
+# 작업지시(OWOR)에서 외주업체 거래처코드를 담은 열 (실제 열 이름은 HANA 연결 후 확인)
 SAP_WORK_ORDER_VENDOR_FIELD = env("SAP_WORK_ORDER_VENDOR_FIELD", "U_Vendor")
 # 품목 규격을 담은 열
 SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "U_Spec")

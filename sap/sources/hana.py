@@ -5,7 +5,7 @@
 
 주의: 실제 회사 DB에서 확인해야 할 열
 - OITM 규격 열 (SAP_ITEM_SPEC_FIELD, 기본 U_Spec)
-- OWOR 생산업체 거래처 열 (SAP_WORK_ORDER_VENDOR_FIELD, 기본 U_Vendor)
+- OWOR 외주업체(생산) 거래처 열 (SAP_WORK_ORDER_VENDOR_FIELD, 기본 U_Vendor)
 - OWOR 수정일 열 (버전에 따라 없을 수 있음 → 이 경우 매번 납기 기준 범위를 다시 읽음)
 """
 

@@ -6,15 +6,14 @@ from django.utils import timezone
 
 class Role(models.TextChoices):
     PURCHASER = "purchaser", "구매관리자"
-    SUPPLIER = "supplier", "공급업체"
-    PRODUCER = "producer", "생산업체"
+    VENDOR = "vendor", "외주업체"
     ADMIN = "admin", "시스템관리자"
 
 
 class User(AbstractUser):
     """새 SCM 사용자. 아이디는 사업자번호가 아니라 이메일이나 관리자가 정한 값."""
 
-    role = models.CharField("역할", max_length=20, choices=Role.choices, default=Role.SUPPLIER)
+    role = models.CharField("역할", max_length=20, choices=Role.choices, default=Role.VENDOR)
     display_name = models.CharField("이름", max_length=100, blank=True)
     phone = models.CharField("연락처", max_length=40, blank=True)
     partners = models.ManyToManyField(
@@ -42,12 +41,9 @@ class User(AbstractUser):
         return self.role == Role.PURCHASER
 
     @property
-    def is_supplier(self):
-        return self.role == Role.SUPPLIER
-
-    @property
-    def is_producer(self):
-        return self.role == Role.PRODUCER
+    def is_vendor(self):
+        """외주업체: 발주(공급)와 작업지시(생산)를 모두 받는 협력사"""
+        return self.role == Role.VENDOR
 
     @property
     def is_scm_admin(self):

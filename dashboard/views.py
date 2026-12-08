@@ -58,7 +58,7 @@ def home(request):
     today = timezone.localdate()
     ctx = {"last_login": _last_login_info(user), "today": today}
 
-    if user.role in (Role.SUPPLIER, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER):
         qs = services.scoped_orders(user)
         ctx["po_cards"] = _po_cards(qs, today, purchaser=user.is_purchaser)
         if user.is_purchaser:
@@ -69,10 +69,12 @@ def home(request):
         else:
             ctx["recent"] = services.with_confirm_state(services.confirm_state_filter(qs, "todo")).order_by("doc_due_date")[:8]
 
-    if user.role in (Role.PRODUCER, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER):
         wo = WorkOrder.objects.all()
-        if user.is_producer:
+        if user.is_vendor:
             wo = wo.filter(partner_id__in=user.partner_codes)
+        # 외주업체 중 작업지시를 받은 적이 없는 곳은 작업지시 카드를 숨김
+        ctx["show_wo"] = user.is_purchaser or wo.exists()
         active = wo.filter(status__in=[WorkOrder.Status.PLANNED, WorkOrder.Status.RELEASED])
         start, end = services.week_range(today)
         ctx["wo_cards"] = [
