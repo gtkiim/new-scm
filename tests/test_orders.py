@@ -129,3 +129,13 @@ def test_admin_pages(client, login, users):
     assert client.get(reverse("accounts:login_history"), {"tab": "activity"}).status_code == 200
     assert client.get(reverse("accounts:user_edit", args=[users["sup1"].pk])).status_code == 200
     assert client.post(reverse("dashboard:sync_now")).status_code == 302
+
+
+@pytest.mark.parametrize("name", ["dashboard:delivery_create", "dashboard:delivery_list", "dashboard:ncr_list"])
+def test_new_menus_open(client, login, users, name):
+    login(users["sup1"])
+    resp = client.get(reverse(name))
+    assert resp.status_code == 200 and "준비 중" in resp.content.decode()
+    body = client.get(reverse("dashboard:home")).content.decode()
+    for label in ["발주관리", "납품관리", "납품서 생성", "납품서 조회/출력", "품질관리", "시정조치(NCR)"]:
+        assert label in body

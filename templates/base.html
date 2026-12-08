@@ -18,7 +18,12 @@
     <a href="{% url 'dashboard:home' %}" class="brand">새 SCM</a>
     <a href="{% url 'dashboard:home' %}" {% if ns == "dashboard" and un == "home" %}aria-current="page"{% endif %}>오늘 할 일</a>
     {% if user.is_purchaser or user.is_vendor %}
-      <a href="{% url 'orders:po_list' %}" {% if ns == "orders" and "po" in un %}aria-current="page"{% endif %}>발주</a>
+      <a href="{% url 'orders:po_list' %}" {% if ns == "orders" and "po" in un %}aria-current="page"{% endif %}>발주관리</a>
+      <div class="nav-group">납품관리</div>
+      <a href="{% url 'dashboard:delivery_create' %}" class="sub" {% if un == "delivery_create" %}aria-current="page"{% endif %}>납품서 생성</a>
+      <a href="{% url 'dashboard:delivery_list' %}" class="sub" {% if un == "delivery_list" %}aria-current="page"{% endif %}>납품서 조회/출력</a>
+      <div class="nav-group">품질관리</div>
+      <a href="{% url 'dashboard:ncr_list' %}" class="sub" {% if un == "ncr_list" %}aria-current="page"{% endif %}>시정조치(NCR)</a>
       <a href="{% url 'orders:wo_list' %}" {% if un == "wo_list" %}aria-current="page"{% endif %}>작업지시</a>
       <a href="{% url 'quotes:rfq_list' %}" {% if ns == "quotes" and un != "rfq_create" %}aria-current="page"{% endif %}>견적문의</a>
     {% endif %}

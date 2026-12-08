@@ -131,3 +131,5 @@ dl.meta dd { margin: 0; }
 .htmx-request #po-results { opacity: .5; }
 @media (max-width: 640px) { .hide-sm { display: none; } .cards { grid-template-columns: 1fr 1fr; gap: .6rem; } .card .value { font-size: 1.6rem; } .page { padding: 20px 14px 48px; } }
 button.small, .overflow td form button { width: auto; }
+.side-nav .nav-group { color: #DCE7F9; font-size: 13px; font-weight: 700; padding: 14px 12px 4px; letter-spacing: .02em; }
+.side-nav a.sub { padding-left: 24px; font-size: 14px; }

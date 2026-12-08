@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p class="muted" style="margin:0">{{ group }}</p>
+<h1>{{ title }}</h1>
+<section class="panel">
+  <span class="badge warn">준비 중</span>
+  <p style="margin-top:.8rem">이 화면은 다음 단계에서 만듭니다. 이런 일을 하게 됩니다.</p>
+  <ul>{% for p in points %}<li>{{ p }}</li>{% endfor %}</ul>
+</section>
+{% endblock %}
