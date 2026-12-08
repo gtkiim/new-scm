@@ -36,3 +36,42 @@ class PoConfirmation(models.Model):
         ]
         verbose_name = "발주 확인"
         verbose_name_plural = "발주 확인"
+
+
+def drawing_path(instance, filename):
+    import uuid
+    from pathlib import Path
+
+    ext = Path(filename).suffix.lower()
+    # 실제 파일 이름은 추측할 수 없게 무작위로. 원래 이름은 original_name에 보관
+    return f"drawings/{timezone.now():%Y/%m}/{uuid.uuid4().hex}{ext}"
+
+
+class Drawing(models.Model):
+    """품목 도면. 구매관리자가 올리고, 그 품목이 든 발주를 받은 외주업체가 내려받음.
+
+    같은 품목의 모든 발주에서 가장 최근에 올린 도면이 '현재 도면'입니다.
+    """
+
+    item_code = models.CharField("품목코드", max_length=50, db_index=True)
+    revision = models.CharField("개정", max_length=20)
+    file = models.FileField(upload_to=drawing_path)
+    original_name = models.CharField("파일 이름", max_length=255)
+    size = models.PositiveBigIntegerField(default=0)
+    note = models.CharField("메모", max_length=300, blank=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    uploaded_at = models.DateTimeField(default=timezone.now)
+    source_po = models.IntegerField("올린 발주(SAP 문서번호)", null=True, blank=True)
+    is_active = models.BooleanField("사용", default=True)
+    deactivated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    deactivated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["item_code", "-uploaded_at"]
+        verbose_name = "도면"
+        verbose_name_plural = "도면"
+
+    def __str__(self):
+        return f"{self.item_code} Rev.{self.revision}"

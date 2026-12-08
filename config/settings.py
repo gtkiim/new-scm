@@ -160,6 +160,15 @@ TIME_ZONE = "Asia/Seoul"
 USE_I18N = True
 USE_TZ = True
 
+# 올린 파일(도면). 웹에 바로 공개하지 않고, 권한을 확인한 뒤 앱이 내려줌
+MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "var" / "media")))
+DRAWING_MAX_MB = int(env("DRAWING_MAX_MB", "50"))
+DRAWING_EXTENSIONS = env_list(
+    "DRAWING_EXTENSIONS", ".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.tif,.tiff,.step,.stp,.igs,.iges,.zip"
+)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"

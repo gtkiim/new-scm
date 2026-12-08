@@ -31,7 +31,7 @@
 
 <h4>품목</h4>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>줄</th><th>품목코드</th><th>품목명</th><th class="num">수량</th><th class="num">미납 잔량</th><th class="num">단가</th><th class="num">금액</th><th>납기</th></tr></thead>
+  <thead><tr><th>줄</th><th>품목코드</th><th>품목명</th><th class="num">수량</th><th class="num">미납 잔량</th><th class="num">단가</th><th class="num">금액</th><th>납기</th><th>도면</th></tr></thead>
   <tbody>
   {% for ln in lines %}
   <tr>
@@ -41,6 +41,7 @@
     <td class="num">{{ ln.price|floatformat:-2|intcomma }}</td>
     <td class="num">{{ ln.line_total|floatformat:0|intcomma }}</td>
     <td>{{ ln.ship_date|date:"Y-m-d" }}</td>
+    <td>{% if ln.drawing %}<a href="{% url 'orders:drawing_download' ln.drawing.pk %}">Rev.{{ ln.drawing.revision }}</a>{% else %}<span class="muted">없음</span>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -62,6 +63,42 @@
     <label>{{ cancel_form.reason.label }} {{ cancel_form.reason }}</label>
     <button type="submit" class="secondary">확인 취소</button>
   </form>
+</details>
+{% endif %}
+
+<h4 id="drawings">도면</h4>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>품목</th><th>개정</th><th>파일</th><th class="hide-sm">메모</th><th>올린 사람</th><th>올린 시각</th><th></th></tr></thead>
+  <tbody>
+  {% for d in drawings %}
+  <tr>
+    <td>{{ d.item_code }}</td>
+    <td>Rev.{{ d.revision }} {% if not d.is_active %}<span class="badge muted">사용 중지</span>{% elif d.is_current %}<span class="badge ok">현재</span>{% else %}<span class="badge muted">이전</span>{% endif %}</td>
+    <td><a href="{% url 'orders:drawing_download' d.pk %}">{{ d.original_name|truncatechars:40 }}</a> <small class="muted">{{ d.size|filesizeformat }}</small></td>
+    <td class="hide-sm">{{ d.note }}</td>
+    <td>{{ d.uploaded_by.get_name }}</td>
+    <td>{{ d.uploaded_at|date:"Y-m-d H:i" }}</td>
+    <td>{% if user.is_purchaser and d.is_active %}
+      <form method="post" action="{% url 'orders:drawing_deactivate' d.pk %}" style="margin:0" onsubmit="return confirm('이 도면을 사용 중지할까요? 외주업체 화면에서 사라집니다.')">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}#drawings"><button type="submit" class="secondary outline" style="padding:.2rem .6rem;font-size:.8rem;margin:0">사용 중지</button>
+      </form>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="7" class="muted">이 발주의 품목에 등록된 도면이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+{% if drawing_form %}
+<details {% if not drawings %}open{% endif %}>
+  <summary>도면 올리기</summary>
+  <form method="post" action="{% url 'orders:drawing_upload' po.doc_entry %}" enctype="multipart/form-data" class="filters">
+    {% csrf_token %}
+    <label>{{ drawing_form.item_code.label }} {{ drawing_form.item_code }}</label>
+    <label>{{ drawing_form.revision.label }} {{ drawing_form.revision }}</label>
+    <label>{{ drawing_form.file.label }} {{ drawing_form.file }}</label>
+    <label>{{ drawing_form.note.label }} {{ drawing_form.note }}</label>
+    <button type="submit">올리기</button>
+  </form>
+  <small class="muted">도면은 품목에 붙습니다. 같은 품목이 들어간 다른 발주에서도 이 도면이 보이고, 가장 최근에 올린 도면이 '현재' 도면입니다. 이미 확인된 미결 발주는 '재확인 필요'로 바뀝니다.</small>
 </details>
 {% endif %}
 

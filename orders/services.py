@@ -8,7 +8,9 @@ from accounts.models import Role
 from accounts.utils import log_activity
 from sap.models import PurchaseOrder
 
-from .models import PoConfirmation
+from sap.models import PurchaseOrderLine
+
+from .models import Drawing, PoConfirmation
 
 UNCONFIRMED = "unconfirmed"
 
@@ -81,7 +83,7 @@ def confirm(request, po):
         po=po,
         confirmed_by=request.user,
         confirmed_ip=client_ip(request),
-        snapshot=po.snapshot(),
+        snapshot=full_snapshot(po),
     )
     log_activity(request, "po_confirm", f"PO {po.doc_num}", doc_entry=po.doc_entry)
     return c
@@ -109,7 +111,7 @@ def flag_changed_orders(pos):
         po_id__in=list(by_entry), is_current=True, status=PoConfirmation.Status.CONFIRMED
     ):
         po = by_entry[c.po_id]
-        if po.status == PurchaseOrder.Status.OPEN and po.snapshot() != c.snapshot:
+        if po.status == PurchaseOrder.Status.OPEN and snapshots_differ(c.snapshot, full_snapshot(po)):
             c.status = PoConfirmation.Status.NEEDS_RECONFIRM
             c.changed_at = timezone.now()
             c.save(update_fields=["status", "changed_at"])
@@ -121,6 +123,17 @@ def flag_changed_orders(pos):
 def snapshot_diff(old, new):
     """확인 당시와 지금의 차이를 사람이 읽을 문장으로."""
     out = []
+    if "drawings" in old:
+        old_d, new_d = old.get("drawings", {}), new.get("drawings", {})
+        for item in sorted(set(old_d) | set(new_d)):
+            a, b = old_d.get(item), new_d.get(item)
+            if a != b:
+                if b is None:
+                    out.append(f"{item} 도면 Rev.{a[1]} 사용 중지")
+                elif a is None:
+                    out.append(f"{item} 도면 Rev.{b[1]} 새로 등록")
+                else:
+                    out.append(f"{item} 도면 Rev.{a[1]} → Rev.{b[1]}")
     if old.get("doc_due_date") != new.get("doc_due_date"):
         out.append(f"납기일 {old.get('doc_due_date')} → {new.get('doc_due_date')}")
     if old.get("doc_total") != new.get("doc_total"):
@@ -147,3 +160,68 @@ def week_range(today=None):
     today = today or timezone.localdate()
     end = today + timedelta(days=6 - today.weekday())
     return today, end
+
+
+# ── 도면 ──────────────────────────────────────────────────────
+
+
+def current_drawings(item_codes):
+    """품목별 현재(가장 최근에 올린, 사용 중인) 도면."""
+    out = {}
+    for d in Drawing.objects.filter(item_code__in=set(item_codes), is_active=True).order_by("item_code", "-uploaded_at"):
+        out.setdefault(d.item_code, d)
+    return out
+
+
+def full_snapshot(po):
+    """발주 확인 때 남기는 내용: SAP 발주 + 품목별 현재 도면."""
+    snap = po.snapshot()
+    codes = [ln[1] for ln in snap["lines"]]
+    snap["drawings"] = {code: [d.pk, d.revision] for code, d in current_drawings(codes).items()}
+    return snap
+
+
+def snapshots_differ(old, new):
+    if "drawings" not in old:  # 도면 기능 전에 확인한 기록은 SAP 내용만 비교
+        new = {k: v for k, v in new.items() if k != "drawings"}
+    return old != new
+
+
+def can_view_item_drawings(user, item_code):
+    if user.role == Role.PURCHASER:
+        return True
+    if user.role == Role.VENDOR:
+        return PurchaseOrderLine.objects.filter(item_code=item_code, po__partner_id__in=user.partner_codes).exists()
+    return False
+
+
+def open_orders_with_item(item_code):
+    return list(PurchaseOrder.objects.filter(status=PurchaseOrder.Status.OPEN, lines__item_code=item_code).distinct())
+
+
+@transaction.atomic
+def add_drawing(request, po, item_code, revision, upload, note=""):
+    d = Drawing.objects.create(
+        item_code=item_code,
+        revision=revision,
+        file=upload,
+        original_name=upload.name[:255],
+        size=upload.size,
+        note=note,
+        uploaded_by=request.user,
+        source_po=po.doc_entry,
+    )
+    log_activity(request, "drawing_upload", f"{item_code} Rev.{revision}", drawing=d.pk, doc_entry=po.doc_entry,
+                 file=d.original_name)
+    flagged = flag_changed_orders(open_orders_with_item(item_code))
+    return d, flagged
+
+
+@transaction.atomic
+def deactivate_drawing(request, drawing):
+    drawing.is_active = False
+    drawing.deactivated_by = request.user
+    drawing.deactivated_at = timezone.now()
+    drawing.save()
+    log_activity(request, "drawing_deactivate", f"{drawing.item_code} Rev.{drawing.revision}", drawing=drawing.pk)
+    return flag_changed_orders(open_orders_with_item(drawing.item_code))

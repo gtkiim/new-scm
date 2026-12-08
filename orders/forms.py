@@ -43,3 +43,42 @@ class PoFilterForm(forms.Form):
 
 class CancelForm(forms.Form):
     reason = forms.CharField(label="취소 사유", widget=forms.Textarea(attrs={"rows": 3}), max_length=1000)
+
+
+class DrawingForm(forms.Form):
+    item_code = forms.ChoiceField(label="품목")
+    revision = forms.CharField(label="개정", max_length=20, help_text="예: A, B, 01")
+    file = forms.FileField(label="도면 파일")
+    note = forms.CharField(label="메모", max_length=300, required=False)
+
+    def __init__(self, *args, po=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        seen = {}
+        if po is not None:
+            for ln in po.lines.order_by("line_num"):
+                seen.setdefault(ln.item_code, f"{ln.item_code} {ln.description}")
+        self.fields["item_code"].choices = list(seen.items())
+        from django.conf import settings
+
+        self.fields["file"].widget.attrs["accept"] = ",".join(settings.DRAWING_EXTENSIONS)
+
+    def clean_revision(self):
+        rev = self.cleaned_data["revision"].strip()
+        if not rev:
+            raise forms.ValidationError("개정 번호를 입력해 주세요.")
+        return rev
+
+    def clean_file(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        f = self.cleaned_data["file"]
+        ext = Path(f.name).suffix.lower()
+        if ext not in settings.DRAWING_EXTENSIONS:
+            raise forms.ValidationError(
+                f"올릴 수 없는 파일 형식입니다. 가능한 형식: {', '.join(settings.DRAWING_EXTENSIONS)}"
+            )
+        if f.size > settings.DRAWING_MAX_MB * 1024 * 1024:
+            raise forms.ValidationError(f"파일은 {settings.DRAWING_MAX_MB}MB까지 올릴 수 있습니다.")
+        return f

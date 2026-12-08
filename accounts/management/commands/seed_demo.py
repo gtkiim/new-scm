@@ -43,10 +43,11 @@ class Command(BaseCommand):
             self.stdout.write(f"{'만듦' if created else '갱신'}: {username} ({role.label})")
         # 화면에서 '확인' 상태도 보이도록 외주업체 데모 발주 2건을 미리 확인 처리
         from orders.models import PoConfirmation
+        from orders.services import full_snapshot
         from sap.models import PurchaseOrder
 
         sup_user = User.objects.get(username="vendor1")
         for po in PurchaseOrder.objects.filter(partner=supplier, status="open").order_by("doc_date")[:2]:
             if not PoConfirmation.objects.filter(po=po, is_current=True).exists():
-                PoConfirmation.objects.create(po=po, confirmed_by=sup_user, snapshot=po.snapshot(), confirmed_ip="127.0.0.1")
+                PoConfirmation.objects.create(po=po, confirmed_by=sup_user, snapshot=full_snapshot(po), confirmed_ip="127.0.0.1")
         self.stdout.write(self.style.SUCCESS(f"비밀번호는 모두 {DEMO_PASSWORD} 입니다."))

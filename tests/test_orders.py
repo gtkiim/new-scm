@@ -33,7 +33,9 @@ def test_supplier_confirms_po(client, login, users):
     assert resp.status_code == 302
     c = PoConfirmation.objects.get(po=po, is_current=True)
     assert c.status == "confirmed" and c.confirmed_by == users["sup1"] and c.confirmed_ip == "1.2.3.4"
-    assert c.snapshot == po.snapshot()
+    from orders.services import full_snapshot
+
+    assert c.snapshot == full_snapshot(po)
     assert ActivityLog.objects.filter(action="po_confirm").exists()
     # 두 번 확인 불가
     assert client.post(reverse("orders:po_confirm", args=[po.doc_entry])).status_code == 403
