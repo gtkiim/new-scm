@@ -84,6 +84,21 @@ def home(request):
         ]
 
     if user.role in (Role.VENDOR, Role.PURCHASER):
+        from deliveries.models import Delivery
+        from deliveries.services import scoped_deliveries
+
+        pending = scoped_deliveries(user).filter(status=Delivery.Status.SUBMITTED)
+        if user.is_purchaser or scoped_deliveries(user).exists():
+            yday = (today - timedelta(days=1)).isoformat()
+            ctx["dn_cards"] = [
+                {"label": "오늘 입고 예정 납품서", "value": pending.filter(arrival_date=today).count(),
+                 "url": f"?status=submitted&date_from={today.isoformat()}&date_to={today.isoformat()}", "tone": "warn"},
+                {"label": "입고 예정일 지난 납품서", "value": pending.filter(arrival_date__lt=today).count(),
+                 "url": f"?status=submitted&date_to={yday}", "tone": "bad"},
+                {"label": "납품 예정 전체", "value": pending.count(), "url": "?status=submitted"},
+            ]
+
+    if user.role in (Role.VENDOR, Role.PURCHASER):
         from quotes import services as qs_
         from quotes.models import Rfq, RfqVendor
 
@@ -155,16 +170,6 @@ def healthz(request):
 
 
 COMING = {
-    "delivery_create": ("납품서 생성", "납품관리", [
-        "외주업체가 미결 발주를 골라 이번에 보낼 수량을 적으면 납품서가 만들어집니다.",
-        "한 납품서에 같은 회사의 발주 여러 건을 묶을 수 있고, 미납 잔량보다 많이 적을 수 없습니다.",
-        "납품서 번호와 바코드가 붙어 입고 때 바로 찾을 수 있습니다.",
-    ]),
-    "delivery_list": ("납품서 조회/출력", "납품관리", [
-        "만든 납품서를 날짜, 발주번호, 상태(작성·출고·입고 완료)로 찾습니다.",
-        "납품서를 A4로 출력하거나 PDF로 내려받아 물건과 함께 보냅니다.",
-        "구매관리자는 모든 외주업체의 납품 예정을 한눈에 봅니다.",
-    ]),
     "ncr_list": ("시정조치(NCR)", "품질관리", [
         "구매관리자가 불량 내용, 수량, 사진을 넣어 외주업체에 시정조치를 요청합니다.",
         "외주업체가 원인, 대책, 적용일을 회신하고, 구매관리자가 확인 후 종결합니다.",

@@ -1,0 +1,13 @@
+from django.urls import path
+
+from . import views
+
+app_name = "deliveries"
+urlpatterns = [
+    path("", views.delivery_list, name="list"),
+    path("new/", views.delivery_create, name="create"),
+    path("<int:pk>/", views.delivery_detail, name="detail"),
+    path("<int:pk>/print/", views.delivery_print, name="print"),
+    path("<int:pk>/receive/", views.delivery_receive, name="receive"),
+    path("<int:pk>/cancel/", views.delivery_cancel, name="cancel"),
+]

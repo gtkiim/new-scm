@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}납품서 {{ d.number }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'deliveries:list' %}">← 납품서 목록</a></p>
+<div class="toolbar">
+  <div><span class="muted">납품서</span><h1 style="margin:0">{{ d.number }} {% include "deliveries/_status.html" %}</h1></div>
+  <div class="actions"><a href="{% url 'deliveries:print' d.pk %}" target="_blank" role="button">납품서 출력</a></div>
+</div>
+{% if d.status == "received" %}<div class="notice success">{{ d.received_at|date:"Y-m-d H:i" }}에 {{ d.received_by.get_name }}님이 입고 확인했습니다{% if d.receive_note %} · {{ d.receive_note }}{% endif %}. 더 이상 고칠 수 없습니다.</div>
+{% elif d.status == "canceled" %}<div class="notice info">{{ d.canceled_at|date:"Y-m-d H:i" }}에 {{ d.canceled_by.get_name }}님이 취소했습니다 · {{ d.cancel_reason }}</div>{% endif %}
+
+<section class="panel meta-grid">
+  <div><span class="muted">외주업체</span><strong>{{ d.partner.card_name }}</strong></div>
+  <div><span class="muted">출하일</span><strong>{{ d.ship_date|date:"Y-m-d" }}</strong></div>
+  <div><span class="muted">입고 예정일</span><strong>{{ d.arrival_date|date:"Y-m-d" }}</strong></div>
+  <div><span class="muted">차량·운송</span><strong>{{ d.vehicle|default:"-" }}</strong></div>
+  <div><span class="muted">만든 사람</span><strong>{{ d.created_by.get_name }} · {{ d.created_at|date:"m-d H:i" }}</strong></div>
+  <div><span class="muted">바코드</span><div class="barcode-sm">{{ barcode|safe }}</div></div>
+</section>
+{% if d.note %}<section class="panel"><span class="muted">비고</span> {{ d.note }}</section>{% endif %}
+
+<h3>품목 {{ lines|length }}개</h3>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>#</th><th>발주번호</th><th>품목코드</th><th>품목명</th><th class="num">납품 수량</th><th>단위</th><th>LOT</th></tr></thead>
+  <tbody>{% for l in lines %}<tr><td>{{ l.line_no }}</td>
+    <td><a href="{% url 'orders:po_detail' l.po_doc_entry %}">{{ l.po_doc_num }}</a> <small class="muted">#{{ l.po_line_num }}</small></td>
+    <td>{{ l.item_code }}</td><td>{{ l.description }}</td><td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td><td>{{ l.unit }}</td><td>{{ l.lot_no|default:"-" }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+{% if can_receive %}
+<section class="panel complete-box"><h3>입고 확인</h3>
+  <p class="muted">물건을 받고 수량을 확인했으면 눌러 주세요. SAP 입고 처리는 기존대로 SAP에서 합니다.</p>
+  <form method="post" action="{% url 'deliveries:receive' d.pk %}" class="inline-form">{% csrf_token %}{{ receive_form.note }}<button type="submit">입고 확인</button></form>
+</section>{% endif %}
+{% if can_cancel %}
+<details class="panel"><summary>납품서 취소</summary>
+  <form method="post" action="{% url 'deliveries:cancel' d.pk %}" class="inline-form" style="margin-top:.8rem">{% csrf_token %}
+    <input name="reason" maxlength="300" placeholder="취소 사유" required aria-label="취소 사유"><button type="submit" class="btn-danger">취소하기</button></form>
+</details>{% endif %}
+{% endblock %}

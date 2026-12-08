@@ -1,0 +1,45 @@
+{% load humanize static %}<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>납품서 {{ d.number }}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+@page { size: A4; margin: 14mm; }
+* { box-sizing: border-box; }
+body { font-family: "Noto Sans KR", sans-serif; color: #111; margin: 0; background: #E9EEF5; font-size: 12px; }
+.sheet { width: 210mm; min-height: 297mm; margin: 16px auto; padding: 14mm; background: #fff; }
+.bar { text-align: center; margin: 12px; } .bar button { font-size: 14px; padding: 8px 20px; background: #1F5CC1; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 8px; }
+.head h1 { font-size: 26px; letter-spacing: 12px; margin: 0; }
+.code svg { height: 48px; width: auto; display: block; } .code div { text-align: center; font-weight: 700; letter-spacing: 1px; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; font-weight: 700; }
+.info th { width: 16%; text-align: left; } .num { text-align: right; } .c { text-align: center; }
+.lines td { height: 24px; } .sign { margin-top: 18px; } .sign td { height: 60px; width: 25%; vertical-align: top; }
+.foot { margin-top: 10px; color: #555; font-size: 10px; display: flex; justify-content: space-between; }
+.stamp { color: #B42318; border: 2px solid #B42318; padding: 2px 8px; font-weight: 700; }
+@media print { body { background: #fff; } .sheet { margin: 0; padding: 0; width: auto; min-height: 0; } .bar { display: none; } }
+</style></head>
+<body>
+<div class="bar"><button onclick="window.print()">인쇄 / PDF로 저장</button></div>
+<div class="sheet">
+  <div class="head">
+    <div><h1>납 품 서</h1>{% if d.status == "canceled" %}<span class="stamp">취소된 납품서</span>{% endif %}</div>
+    <div class="code">{{ barcode|safe }}<div>{{ d.number }}</div></div>
+  </div>
+  <table class="info">
+    <tr><th>공급자</th><td>{{ d.partner.card_name }} ({{ d.partner.card_code }})</td><th>납품서 번호</th><td>{{ d.number }}</td></tr>
+    <tr><th>출하일</th><td>{{ d.ship_date|date:"Y-m-d" }}</td><th>입고 예정일</th><td>{{ d.arrival_date|date:"Y-m-d" }}</td></tr>
+    <tr><th>차량·운송</th><td>{{ d.vehicle|default:"" }}</td><th>작성자</th><td>{{ d.created_by.get_name }}</td></tr>
+    <tr><th>비고</th><td colspan="3">{{ d.note }}</td></tr>
+  </table>
+  <table class="lines">
+    <thead><tr><th class="c">No</th><th>발주번호</th><th>품목코드</th><th>품목명</th><th class="num">수량</th><th class="c">단위</th><th>LOT</th><th class="c">검수</th></tr></thead>
+    <tbody>
+    {% for l in lines %}<tr><td class="c">{{ l.line_no }}</td><td>{{ l.po_doc_num }}-{{ l.po_line_num }}</td><td>{{ l.item_code }}</td><td>{{ l.description }}</td><td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td><td class="c">{{ l.unit }}</td><td>{{ l.lot_no }}</td><td></td></tr>{% endfor %}
+    {% for _ in blank_rows %}<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
+    <tr><th colspan="4">합계 ({{ lines|length }}개 품목)</th><th class="num">{{ total_qty|floatformat:-2|intcomma }}</th><th colspan="3"></th></tr>
+    </tbody>
+  </table>
+  <table class="sign"><tr><th>출하 담당</th><th>운송 담당</th><th>입고 검수</th><th>구매 확인</th></tr><tr><td></td><td></td><td></td><td></td></tr></table>
+  <div class="foot"><span>새 SCM 출력 {{ printed_at|date:"Y-m-d H:i" }}</span><span>상태: {{ d.get_status_display }}</span></div>
+</div>
+</body></html>

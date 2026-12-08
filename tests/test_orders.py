@@ -131,7 +131,7 @@ def test_admin_pages(client, login, users):
     assert client.post(reverse("dashboard:sync_now")).status_code == 302
 
 
-@pytest.mark.parametrize("name", ["dashboard:delivery_create", "dashboard:delivery_list", "dashboard:ncr_list"])
+@pytest.mark.parametrize("name", ["dashboard:ncr_list"])
 def test_new_menus_open(client, login, users, name):
     login(users["sup1"])
     resp = client.get(reverse(name))

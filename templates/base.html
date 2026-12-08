@@ -20,8 +20,8 @@
     {% if user.is_purchaser or user.is_vendor %}
       <a href="{% url 'orders:po_list' %}" {% if ns == "orders" and "po" in un %}aria-current="page"{% endif %}>발주관리</a>
       <div class="nav-group">납품관리</div>
-      <a href="{% url 'dashboard:delivery_create' %}" class="sub" {% if un == "delivery_create" %}aria-current="page"{% endif %}>납품서 생성</a>
-      <a href="{% url 'dashboard:delivery_list' %}" class="sub" {% if un == "delivery_list" %}aria-current="page"{% endif %}>납품서 조회/출력</a>
+      {% if user.is_vendor %}<a href="{% url 'deliveries:create' %}" class="sub" {% if ns == "deliveries" and un == "create" %}aria-current="page"{% endif %}>납품서 생성</a>{% endif %}
+      <a href="{% url 'deliveries:list' %}" class="sub" {% if ns == "deliveries" and un != "create" %}aria-current="page"{% endif %}>납품서 조회/출력</a>
       <div class="nav-group">품질관리</div>
       <a href="{% url 'dashboard:ncr_list' %}" class="sub" {% if un == "ncr_list" %}aria-current="page"{% endif %}>시정조치(NCR)</a>
       <a href="{% url 'orders:wo_list' %}" {% if un == "wo_list" %}aria-current="page"{% endif %}>작업지시</a>

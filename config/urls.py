@@ -10,6 +10,7 @@ urlpatterns = [
     path("accounts/", include("accounts.urls")),
     path("orders/", include("orders.urls")),
     path("quotes/", include("quotes.urls")),
+    path("deliveries/", include("deliveries.urls")),
     path("django-admin/", admin.site.urls),
     path("healthz", healthz),
 ]

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "sap",
     "orders",
     "quotes",
+    "deliveries",
     "dashboard",
 ]
 

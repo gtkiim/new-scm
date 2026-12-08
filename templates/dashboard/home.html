@@ -52,6 +52,17 @@
 </div>
 {% endif %}
 
+{% if dn_cards %}
+<h2 class="section">납품관리</h2>
+<div class="cards">
+  {% for c in dn_cards %}
+  <a class="card {{ c.tone|default:'' }} {% if not c.value %}zero{% endif %}" href="{% url 'deliveries:list' %}{{ c.url }}">
+    <div class="label">{{ c.label }}</div><div class="value">{{ c.value|intcomma }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if rfq_cards %}
 <h2 class="section">견적문의</h2>
 <div class="cards">
