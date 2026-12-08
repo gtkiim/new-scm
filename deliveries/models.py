@@ -31,6 +31,7 @@ class Delivery(models.Model):
     )
     received_at = models.DateTimeField(null=True, blank=True)
     receive_note = models.CharField("입고 메모", max_length=300, blank=True)
+    received_via_sap = models.BooleanField("SAP 입고로 자동 완료", default=False)
     canceled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -73,6 +74,21 @@ class DeliveryLine(models.Model):
     unit = models.CharField("단위", max_length=20, blank=True)
     quantity = models.DecimalField("납품 수량", max_digits=19, decimal_places=4)
     lot_no = models.CharField("LOT", max_length=50, blank=True)
+    received_qty = models.DecimalField("SAP 입고 수량", max_digits=19, decimal_places=4, default=0)
 
     class Meta:
         ordering = ["line_no"]
+        indexes = [models.Index(fields=["po_doc_entry", "po_line_num"])]
+
+    @property
+    def fully_received(self):
+        return self.received_qty >= self.quantity
+
+
+class ReceiptMatch(models.Model):
+    """SAP 입고 줄의 수량 중 어느 만큼이 어느 납품서 줄에 해당하는지."""
+
+    delivery_line = models.ForeignKey(DeliveryLine, on_delete=models.CASCADE, related_name="matches")
+    receipt_line = models.ForeignKey("sap.GoodsReceiptLine", on_delete=models.CASCADE, related_name="matches")
+    quantity = models.DecimalField(max_digits=19, decimal_places=4)
+    matched_at = models.DateTimeField(auto_now_add=True)

@@ -1,17 +1,19 @@
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import DecimalField, F, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from accounts.models import Role
 from accounts.utils import log_activity
-from sap.models import PurchaseOrder, PurchaseOrderLine
+from sap.models import GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
 
-from .models import Delivery, DeliveryLine
+from .models import Delivery, DeliveryLine, ReceiptMatch
 
 ZERO = Decimal("0")
 
@@ -26,14 +28,21 @@ def scoped_deliveries(user):
 
 
 def with_pending(qs):
-    """발주 줄마다 아직 입고되지 않은(납품 예정) 수량과 납품 가능 수량을 붙입니다.
+    """발주 줄마다 납품서로 나갔지만 아직 SAP 입고가 안 된 수량(pending_qty)을 붙입니다.
 
-    입고 완료된 수량은 SAP 입고 처리 후 발주 미납 잔량(open_qty)에 반영된다고 봅니다.
+    - 납품 예정 납품서: (납품 수량 - SAP 입고 수량)
+    - 직접 입고 확인한 납품서: SAP 입고가 들어올 때까지 일정 기간(DELIVERY_MANUAL_RECEIVE_HOLD_DAYS) 같은 방식으로 뺌
+    - SAP 입고된 수량은 발주 미납 잔량(open_qty)에 이미 반영되어 있음
     """
+    cutoff = timezone.now() - timedelta(days=settings.DELIVERY_MANUAL_RECEIVE_HOLD_DAYS)
     pending = (
-        DeliveryLine.objects.filter(po_line=OuterRef("pk"), delivery__status=Delivery.Status.SUBMITTED)
-        .values("po_line")
-        .annotate(s=Sum("quantity"))
+        DeliveryLine.objects.filter(po_doc_entry=OuterRef("po_id"), po_line_num=OuterRef("line_num"))
+        .filter(
+            Q(delivery__status=Delivery.Status.SUBMITTED)
+            | Q(delivery__status=Delivery.Status.RECEIVED, delivery__received_at__gte=cutoff)
+        )
+        .values("po_doc_entry")
+        .annotate(s=Sum(F("quantity") - F("received_qty")))
         .values("s")
     )
     dec = DecimalField(max_digits=19, decimal_places=4)
@@ -137,6 +146,7 @@ def receive(request, d, note=""):
     if not can_receive(request.user, d):
         raise PermissionDenied
     d.status, d.received_by, d.received_at, d.receive_note = Delivery.Status.RECEIVED, request.user, timezone.now(), note
+    d.received_via_sap = False
     d.save()
     log_activity(request, "delivery.receive", d.number)
     return d
@@ -151,6 +161,102 @@ def cancel(request, d, reason):
     d.save()
     log_activity(request, "delivery.cancel", d.number, reason=reason)
     return d
+
+
+def _undo_canceled_receipts():
+    """SAP에서 취소된 입고에 맞춰 두었던 수량을 되돌림. SAP로 자동 완료됐던 납품서는 다시 납품 예정으로."""
+    stale = ReceiptMatch.objects.filter(receipt_line__receipt__canceled=True).select_related("delivery_line__delivery")
+    reopened = set()
+    for m in stale:
+        line = m.delivery_line
+        DeliveryLine.objects.filter(pk=line.pk).update(received_qty=F("received_qty") - m.quantity)
+        d = line.delivery
+        if d.status == Delivery.Status.RECEIVED and d.received_via_sap and d.pk not in reopened:
+            Delivery.objects.filter(pk=d.pk).update(
+                status=Delivery.Status.SUBMITTED, received_at=None, received_via_sap=False, receive_note=""
+            )
+            log_activity(None, "delivery.sap_receive_undone", d.number)
+            reopened.add(d.pk)
+        m.delete()
+    return len(reopened)
+
+
+@transaction.atomic
+def match_receipts():
+    """SAP 입고 줄의 수량을 같은 발주 줄의 납품서에 나눠 넣고, 다 들어온 납품서는 '입고 완료'로 바꿉니다.
+
+    순서: 입고의 거래처 참조번호(NumAtCard)에 납품서 번호가 적혀 있으면 그 납품서부터,
+    그다음은 먼저 만든 납품서부터. 입고일보다 나중에 만든 납품서에는 넣지 않습니다.
+    돌려주는 값: 이번에 자동으로 입고 완료된 납품서 수.
+    """
+    _undo_canceled_receipts()
+    waiting = DeliveryLine.objects.exclude(delivery__status=Delivery.Status.CANCELED).filter(
+        received_qty__lt=F("quantity")
+    )
+    first = waiting.aggregate(m=Min("delivery__created_at"))["m"]
+    if first is None:
+        return 0
+    po_entries = set(waiting.values_list("po_doc_entry", flat=True))
+    dec = DecimalField(max_digits=19, decimal_places=4)
+    rlines = (
+        GoodsReceiptLine.objects.select_related("receipt")
+        .filter(
+            receipt__canceled=False,
+            base_entry__in=po_entries,
+            receipt__doc_date__gte=timezone.localtime(first).date(),
+        )
+        .annotate(used=Coalesce(Sum("matches__quantity"), Value(ZERO, output_field=dec)))
+        .filter(used__lt=F("quantity"))
+        .order_by("receipt__doc_date", "receipt__doc_entry", "line_num")
+    )
+    touched = {}
+    for rl in rlines:
+        left = rl.quantity - rl.used
+        ref = rl.receipt.num_at_card.upper()
+        cands = list(
+            waiting.select_related("delivery")
+            .filter(po_doc_entry=rl.base_entry, po_line_num=rl.base_line)
+            .filter(received_qty__lt=F("quantity"))
+        )
+        cands = [c for c in cands if timezone.localtime(c.delivery.created_at).date() <= rl.receipt.doc_date]
+        cands.sort(key=lambda c: (c.delivery.number.upper() not in ref if ref else True, c.delivery.created_at, c.pk))
+        for c in cands:
+            if left <= 0:
+                break
+            take = min(left, c.quantity - c.received_qty)
+            ReceiptMatch.objects.create(delivery_line=c, receipt_line=rl, quantity=take)
+            DeliveryLine.objects.filter(pk=c.pk).update(received_qty=F("received_qty") + take)
+            left -= take
+            touched.setdefault(c.delivery_id, set()).add(rl.receipt.doc_num)
+
+    done = 0
+    for d in Delivery.objects.filter(pk__in=touched, status=Delivery.Status.SUBMITTED):
+        if all(l.received_qty >= l.quantity for l in d.lines.all()):
+            nums = sorted(
+                set(
+                    ReceiptMatch.objects.filter(delivery_line__delivery=d).values_list(
+                        "receipt_line__receipt__doc_num", flat=True
+                    )
+                )
+            )
+            d.status, d.received_at, d.received_by, d.received_via_sap = (
+                Delivery.Status.RECEIVED, timezone.now(), None, True
+            )
+            d.receive_note = "SAP 입고 " + ", ".join(str(n) for n in nums)
+            d.save()
+            log_activity(None, "delivery.sap_receive", d.number, receipts=nums)
+            done += 1
+    return done
+
+
+def receipts_for(d):
+    """납품서에 들어온 SAP 입고 번호와 수량 (화면 표시용)."""
+    return (
+        ReceiptMatch.objects.filter(delivery_line__delivery=d)
+        .values("receipt_line__receipt__doc_num", "receipt_line__receipt__doc_date")
+        .annotate(qty=Sum("quantity"))
+        .order_by("receipt_line__receipt__doc_date")
+    )
 
 
 def barcode_svg(text):

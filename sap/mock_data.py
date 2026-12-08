@@ -1,6 +1,6 @@
 """SAP Business One 모양의 테스트 데이터 만들기.
 
-실제 회사 데이터가 아닌 가짜 데이터입니다. 열 이름과 값 형식은 SAP B1 표준(OCRD, OITM, OPOR, POR1, OWOR)을 따릅니다.
+실제 회사 데이터가 아닌 가짜 데이터입니다. 열 이름과 값 형식은 SAP B1 표준(OCRD, OITM, OPOR, POR1, OPDN, PDN1, OWOR)을 따릅니다.
 """
 
 import json
@@ -134,8 +134,71 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
             "UpdateDate": _iso(min(today, startd)), "UpdateTS": 100000,
         })
 
+    # 지금까지 들어온 입고: 발주 수량 - 미납 잔량 만큼, 납기일(또는 오늘)에 한 번에
+    opdn, pdn1 = [], []
+    gentry, gnum = 9000, 41000
+    for po in opor:
+        received = [ln for ln in por1 if ln["DocEntry"] == po["DocEntry"] and ln["Quantity"] > ln["OpenQty"]]
+        if not received or po["CANCELED"] == "Y":
+            continue
+        gentry += 1
+        gnum += 1
+        d = min(today, date.fromisoformat(po["DocDueDate"]))
+        opdn.append({"DocEntry": gentry, "DocNum": gnum, "CardCode": po["CardCode"], "DocDate": _iso(d),
+                     "NumAtCard": "", "CANCELED": "N", "UpdateDate": _iso(d), "UpdateTS": 150000})
+        for i, ln in enumerate(received):
+            pdn1.append({"DocEntry": gentry, "LineNum": i, "BaseType": 22, "BaseEntry": po["DocEntry"],
+                         "BaseLine": ln["LineNum"], "ItemCode": ln["ItemCode"], "Quantity": ln["Quantity"] - ln["OpenQty"]})
+
     return {"_meta": {"generated_for": _iso(today), "seed": seed, "note": "가짜 테스트 데이터"},
-            "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OWOR": owor}
+            "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OPDN": opdn, "PDN1": pdn1, "OWOR": owor}
+
+
+def post_receipt(data: dict, card_code: str, picks: list[tuple[int, int, float]], num_at_card: str = "",
+                 today: date | None = None, ts: int = 160000) -> int:
+    """SAP에서 입고(GRPO)를 하는 것처럼: OPDN/PDN1을 추가하고 발주 미납 잔량을 줄임.
+
+    picks: [(발주 DocEntry, 줄 LineNum, 수량)]. 새 입고번호(DocNum)를 돌려줌.
+    """
+    today = today or date.today()
+    data.setdefault("OPDN", [])
+    data.setdefault("PDN1", [])
+    entry = max([r["DocEntry"] for r in data["OPDN"]] or [9000]) + 1
+    num = max([r["DocNum"] for r in data["OPDN"]] or [41000]) + 1
+    data["OPDN"].append({"DocEntry": entry, "DocNum": num, "CardCode": card_code, "DocDate": _iso(today),
+                         "NumAtCard": num_at_card, "CANCELED": "N", "UpdateDate": _iso(today), "UpdateTS": ts})
+    touched = set()
+    for i, (po_entry, line_num, qty) in enumerate(picks):
+        data["PDN1"].append({"DocEntry": entry, "LineNum": i, "BaseType": 22, "BaseEntry": po_entry,
+                             "BaseLine": line_num, "ItemCode": "", "Quantity": qty})
+        for ln in data["POR1"]:
+            if ln["DocEntry"] == po_entry and ln["LineNum"] == line_num:
+                data["PDN1"][-1]["ItemCode"] = ln["ItemCode"]
+                ln["OpenQty"] = max(0, ln["OpenQty"] - qty)
+                if ln["OpenQty"] == 0:
+                    ln["LineStatus"] = "C"
+        touched.add(po_entry)
+    for po in data["OPOR"]:
+        if po["DocEntry"] in touched:
+            po["UpdateDate"], po["UpdateTS"] = _iso(today), ts
+            if all(ln["LineStatus"] == "C" for ln in data["POR1"] if ln["DocEntry"] == po["DocEntry"]):
+                po["DocStatus"] = "C"
+    return num
+
+
+def cancel_receipt(data: dict, doc_num: int, today: date | None = None) -> None:
+    """입고 취소 흉내: 원래 입고를 취소됨(Y)으로 바꾸고 미납 잔량을 되돌림."""
+    today = today or date.today()
+    rec = next(r for r in data["OPDN"] if r["DocNum"] == doc_num)
+    rec["CANCELED"], rec["UpdateDate"] = "Y", _iso(today)
+    for pl in [p for p in data["PDN1"] if p["DocEntry"] == rec["DocEntry"]]:
+        for ln in data["POR1"]:
+            if ln["DocEntry"] == pl["BaseEntry"] and ln["LineNum"] == pl["BaseLine"]:
+                ln["OpenQty"] += pl["Quantity"]
+                ln["LineStatus"] = "O"
+        for po in data["OPOR"]:
+            if po["DocEntry"] == pl["BaseEntry"]:
+                po["DocStatus"], po["UpdateDate"] = "O", _iso(today)
 
 
 def simulate_changes(data: dict, today: date | None = None, seed: int | None = None) -> list[str]:

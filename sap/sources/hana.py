@@ -141,10 +141,37 @@ class HanaSource(SapSource):
             params = (due_date_from,)
         return list(self._query(sql, params))
 
+    def goods_receipts(self, updated_since, doc_date_from):
+        sql = (
+            f'SELECT "DocEntry","DocNum","CardCode","DocDate","NumAtCard","CANCELED","UpdateDate","UpdateTS" '
+            f'FROM {self.t("OPDN")} '
+        )
+        if updated_since:
+            sql += 'WHERE "UpdateDate" >= ?'
+            params = (updated_since,)
+        else:
+            sql += 'WHERE "DocDate" >= ?'
+            params = (doc_date_from,)
+        return list(self._query(sql, params))
+
+    def goods_receipt_lines(self, doc_entries):
+        rows = []
+        for i in range(0, len(doc_entries), 500):
+            chunk = [int(x) for x in doc_entries[i : i + 500]]
+            if not chunk:
+                continue
+            marks = ",".join("?" * len(chunk))
+            sql = (
+                f'SELECT "DocEntry","LineNum","BaseType","BaseEntry","BaseLine","ItemCode","Quantity" '
+                f'FROM {self.t("PDN1")} WHERE "DocEntry" IN ({marks})'
+            )
+            rows.extend(self._query(sql, tuple(chunk)))
+        return rows
+
     def ping(self):
         """접속과 각 테이블 조회 권한 확인. 결과: {테이블: 건수 또는 오류}"""
         out = {}
-        for table in ["OCRD", "OITM", "OPOR", "POR1", "OWOR", "OSLP"]:
+        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "OSLP"]:
             try:
                 row = next(self._query(f'SELECT COUNT(*) AS "N" FROM {self.t(table)}'))
                 out[table] = row["N"]

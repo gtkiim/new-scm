@@ -43,3 +43,11 @@ class SapSource(ABC):
     @abstractmethod
     def work_orders(self, updated_since: date | None, due_date_from: date) -> Iterable[dict]:
         """OWOR"""
+
+    @abstractmethod
+    def goods_receipts(self, updated_since: date | None, doc_date_from: date) -> Iterable[dict]:
+        """OPDN 머리 (입고). updated_since가 없으면 doc_date_from 이후 전체."""
+
+    @abstractmethod
+    def goods_receipt_lines(self, doc_entries: list[int]) -> Iterable[dict]:
+        """PDN1 줄 (BaseType=22면 BaseEntry/BaseLine이 발주와 줄)"""

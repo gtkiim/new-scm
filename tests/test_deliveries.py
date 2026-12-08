@@ -1,4 +1,6 @@
 
+from decimal import Decimal
+
 import pytest
 from django.urls import reverse
 from django.utils import timezone
@@ -129,3 +131,118 @@ def test_dashboard_delivery_cards(client, login, users):
     login(users["buyer"])
     body = client.get(reverse("dashboard:home")).content.decode()
     assert "오늘 입고 예정 납품서" in body
+
+
+# ── SAP 입고 → 자동 입고 완료 ──
+from datetime import timedelta  # noqa: E402
+
+from sap import mock_data  # noqa: E402
+from sap.sources.mock import MockSource  # noqa: E402
+from sap.sync import run_sync  # noqa: E402
+
+
+def _sap_receive(path, delivery, qty=None, ref=True, day=None, line=None):
+    data = mock_data.load(path)
+    picks = [(l.po_doc_entry, l.po_line_num, float(qty if qty is not None else l.quantity))
+             for l in delivery.lines.all() if line is None or l.pk == line.pk]
+    num = mock_data.post_receipt(data, delivery.partner_id, picks, delivery.number if ref else "", today=day)
+    mock_data.save(data, path)
+    run = run_sync(source=MockSource(path))
+    assert run.success, run.error
+    return num, run
+
+
+def _make(client, line, qty):
+    _post(client, line.po.partner_id, {line.pk: str(qty)})
+    return Delivery.objects.order_by("-pk").first()
+
+
+@pytest.mark.django_db
+def test_sap_receipt_marks_delivery_received(client, login, users, synced):
+    login(users["sup2"])
+    line = _open_line("V1001")
+    d = _make(client, line, 2)
+    num, run = _sap_receive(synced, d)
+    d.refresh_from_db()
+    assert d.status == Delivery.Status.RECEIVED and d.received_via_sap and str(num) in d.receive_note
+    assert d.lines.get().received_qty == 2
+    assert run.counts["자동 입고 완료된 납품서"] == 1
+    # 발주 줄은 동기화 뒤에도 같은 줄 (납품서 연결이 끊기지 않음)
+    assert d.lines.get().po_line_id == line.pk
+    # 잔량: SAP 미납 잔량이 2 줄었고 납품 예정분은 없음
+    line.refresh_from_db()
+    rows = {r.pk: r for r in services.deliverable_lines("V1001")}
+    if line.open_qty > 0:
+        assert rows[line.pk].pending_qty == 0
+    body = client.get(reverse("deliveries:detail", args=[d.pk])).content.decode()
+    assert "자동으로 입고 완료" in body and str(num) in body
+
+
+@pytest.mark.django_db
+def test_partial_receipt_keeps_waiting(client, login, users, synced):
+    login(users["sup2"])
+    line = _open_line("V1001")
+    qty = min(Decimal("3"), line.open_qty)
+    d = _make(client, line, qty)
+    _sap_receive(synced, d, qty=1)
+    d.refresh_from_db()
+    assert d.status == Delivery.Status.SUBMITTED and d.lines.get().received_qty == 1
+    rows = {r.pk: r for r in services.deliverable_lines("V1001")}
+    if line.pk in rows:
+        assert rows[line.pk].pending_qty == qty - 1
+    assert "일부 입고" in client.get(reverse("deliveries:list")).content.decode()
+
+
+@pytest.mark.django_db
+def test_fifo_without_reference_and_old_receipts_ignored(client, login, users, synced):
+    login(users["sup2"])
+    line = _open_line("V1001")
+    d1 = _make(client, line, 1)
+    d2 = _make(client, line, 1)
+    # 납품서보다 먼저 날짜의 입고는 맞추지 않음
+    _sap_receive(synced, d1, ref=False, day=timezone.localdate() - timedelta(days=3))
+    d1.refresh_from_db()
+    assert d1.status == Delivery.Status.SUBMITTED
+    # 참조번호 없는 오늘 입고 1개 → 먼저 만든 d1
+    _sap_receive(synced, d1, ref=False)
+    d1.refresh_from_db(); d2.refresh_from_db()
+    assert d1.status == Delivery.Status.RECEIVED and d2.status == Delivery.Status.SUBMITTED
+    # 참조번호가 있으면 그 납품서로
+    login(users["sup2"])
+    d3 = _make(client, line, 1)
+    _sap_receive(synced, d3)
+    d2.refresh_from_db(); d3.refresh_from_db()
+    assert d3.status == Delivery.Status.RECEIVED and d2.status == Delivery.Status.SUBMITTED
+
+
+@pytest.mark.django_db
+def test_canceled_receipt_reopens_delivery(client, login, users, synced):
+    login(users["sup2"])
+    d = _make(client, _open_line("V1001"), 1)
+    num, _ = _sap_receive(synced, d)
+    d.refresh_from_db()
+    assert d.status == Delivery.Status.RECEIVED
+    data = mock_data.load(synced)
+    mock_data.cancel_receipt(data, num)
+    mock_data.save(data, synced)
+    assert run_sync(source=MockSource(synced)).success
+    d.refresh_from_db()
+    assert d.status == Delivery.Status.SUBMITTED and d.lines.get().received_qty == 0 and not d.received_via_sap
+
+
+@pytest.mark.django_db
+def test_manual_receive_then_sap_receipt_absorbed(client, login, users, synced):
+    login(users["sup2"])
+    line = _open_line("V1001")
+    d1 = _make(client, line, 1)
+    d2 = _make(client, line, 1)
+    login(users["buyer"])
+    client.post(reverse("deliveries:receive", args=[d1.pk]), {"note": ""})
+    # 직접 입고 확인한 수량은 SAP 입고 전까지 잔량에서 계속 빠져 있음
+    rows = {r.pk: r for r in services.deliverable_lines("V1001")}
+    if line.pk in rows:
+        assert rows[line.pk].pending_qty == 2
+    _sap_receive(synced, d1, ref=False)
+    d1.refresh_from_db(); d2.refresh_from_db()
+    assert d1.lines.get().received_qty == 1 and not d1.received_via_sap
+    assert d2.status == Delivery.Status.SUBMITTED

@@ -84,7 +84,7 @@ def delivery_list(request):
     status = ListFilterForm.status_value(request.GET.get("status"))
     f = ListFilterForm(request.GET or None)
     qs = services.scoped_deliveries(user).annotate(
-        line_count=Count("lines"), total_qty=Sum("lines__quantity")
+        line_count=Count("lines"), total_qty=Sum("lines__quantity"), received_total=Sum("lines__received_qty")
     )
     if status != "all":
         qs = qs.filter(status=status)
@@ -118,8 +118,10 @@ def delivery_list(request):
 @role_required(Role.PURCHASER, Role.VENDOR)
 def delivery_detail(request, pk):
     d = _get(request, pk)
+    lines = list(d.lines.all())
     return render(request, "deliveries/detail.html", {
-        "d": d, "lines": d.lines.all(), "barcode": services.barcode_svg(d.number),
+        "d": d, "lines": lines, "receipts": list(services.receipts_for(d)),
+        "partial": d.status == Delivery.Status.SUBMITTED and any(l.received_qty for l in lines), "barcode": services.barcode_svg(d.number),
         "can_receive": services.can_receive(request.user, d), "can_cancel": services.can_cancel(request.user, d),
         "receive_form": ReceiveForm(), "cancel_form": CancelForm(),
     })

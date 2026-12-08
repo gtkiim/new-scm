@@ -57,3 +57,13 @@ class MockSource(SapSource):
         if updated_since is None:
             return [r for r in rows if r.get("DueDate") and r["DueDate"] >= due_date_from]
         return self._since(rows, updated_since)
+
+    def goods_receipts(self, updated_since, doc_date_from):
+        rows = self._rows("OPDN")
+        if updated_since is None:
+            return [r for r in rows if r["DocDate"] >= doc_date_from]
+        return self._since(rows, updated_since)
+
+    def goods_receipt_lines(self, doc_entries):
+        wanted = set(doc_entries)
+        return [r for r in self._rows("PDN1") if r["DocEntry"] in wanted]

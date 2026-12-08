@@ -119,3 +119,27 @@ def wo_fields(r):
         "status": WO_STATUS.get(r.get("Status"), WorkOrder.Status.PLANNED),
         "sap_updated_at": sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")),
     }
+
+
+PO_OBJECT_TYPE = 22  # PDN1.BaseType: 22 = 발주(OPOR)
+
+
+def receipt_fields(r):
+    return int(r["DocEntry"]), {
+        "doc_num": int(r["DocNum"]),
+        "partner_code": r.get("CardCode") or "",
+        "doc_date": _date(r["DocDate"]),
+        "num_at_card": (r.get("NumAtCard") or "").strip()[:100],
+        "canceled": str(r.get("CANCELED") or "N").upper() in ("Y", "C"),
+        "sap_updated_at": sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")),
+    }
+
+
+def receipt_line_fields(r):
+    from_po = r.get("BaseType") is not None and int(r["BaseType"]) == PO_OBJECT_TYPE
+    return int(r["LineNum"]), {
+        "base_entry": int(r["BaseEntry"]) if from_po and r.get("BaseEntry") is not None else None,
+        "base_line": int(r["BaseLine"]) if from_po and r.get("BaseLine") is not None else None,
+        "item_code": r.get("ItemCode") or "",
+        "quantity": _dec(r.get("Quantity")),
+    }

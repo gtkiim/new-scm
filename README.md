@@ -80,6 +80,16 @@ python manage.py runserver
 
 SAP에서 발주가 바뀐 상황 흉내: `python manage.py mock_sap simulate` 후 `python manage.py sync_sap`
 
+SAP에서 납품서대로 입고한 상황 흉내: `python manage.py mock_sap receive D2612-0001` 후 `python manage.py sync_sap`
+
+### 납품서 자동 입고 완료
+
+새 SCM은 SAP에 아무것도 쓰지 않습니다. SAP 입고(OPDN/PDN1)를 읽어서 새 SCM 안의 납품서 상태만 바꿉니다.
+
+- 입고 줄의 발주번호·발주 줄(BaseEntry/BaseLine)이 같은 납품서에 수량을 나눠 넣고, 모든 품목이 다 들어오면 `입고 완료`로 바꿉니다. 일부만 들어오면 `일부 입고`로 보입니다.
+- SAP 입고 때 공급업체 참조번호(NumAtCard)에 납품서 번호를 넣으면(바코드 스캔) 그 납품서에 먼저 맞춥니다. 없으면 먼저 만든 납품서부터 맞춥니다. 납품서를 만들기 전 날짜의 입고는 맞추지 않습니다.
+- SAP에서 입고를 취소하면 맞췄던 수량을 되돌리고, 자동으로 완료됐던 납품서는 다시 `납품 예정`이 됩니다.
+
 테스트: `pytest`
 
 ## 서버에 설치하기 (Ubuntu 24.04 + Docker)

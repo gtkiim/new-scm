@@ -206,6 +206,11 @@ SAP_WORK_ORDER_VENDOR_FIELD = env("SAP_WORK_ORDER_VENDOR_FIELD", "U_OSBPCD")
 # 품목 규격 열. 회사 DB에는 따로 없고 품목명에 들어 있어 기본은 빈 값
 SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "")
 
+# SAP 입고(OPDN)는 처음에 이 기간만 읽음. 납품서와 맞출 때만 쓰므로 길 필요 없음
+SAP_RECEIPT_INITIAL_DAYS = int(env("SAP_RECEIPT_INITIAL_DAYS", "60"))
+# 직접 입고 확인한 납품서는 SAP 입고가 들어올 때까지 이 기간 동안 잔량에서 빼 둠
+DELIVERY_MANUAL_RECEIVE_HOLD_DAYS = int(env("DELIVERY_MANUAL_RECEIVE_HOLD_DAYS", "14"))
+
 # 화면 상단 '시범 운영' 안내
 SHOW_PILOT_BANNER = env_bool("SHOW_PILOT_BANNER", True)
 # 확인 안 된 발주를 '지연'으로 보는 기준 일수

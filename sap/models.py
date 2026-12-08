@@ -154,3 +154,37 @@ class SyncWatermark(models.Model):
 
     entity = models.CharField(max_length=30, primary_key=True)
     value = models.DateTimeField()
+
+
+class GoodsReceipt(models.Model):
+    """SAP 입고(OPDN). 납품서를 자동으로 '입고 완료'로 바꾸는 데 씀."""
+
+    doc_entry = models.IntegerField("SAP 문서번호", primary_key=True)  # OPDN.DocEntry
+    doc_num = models.IntegerField("입고번호", db_index=True)  # OPDN.DocNum
+    partner_code = models.CharField("거래처코드", max_length=50, db_index=True)  # OPDN.CardCode
+    doc_date = models.DateField("입고일", db_index=True)
+    num_at_card = models.CharField("거래처 참조번호", max_length=100, blank=True, db_index=True)  # OPDN.NumAtCard
+    canceled = models.BooleanField("취소", default=False)  # CANCELED = Y(취소됨) 또는 C(취소 문서)
+    sap_updated_at = models.DateTimeField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-doc_date", "-doc_entry"]
+        verbose_name = "SAP 입고"
+        verbose_name_plural = "SAP 입고"
+
+    def __str__(self):
+        return f"입고 {self.doc_num}"
+
+
+class GoodsReceiptLine(models.Model):
+    receipt = models.ForeignKey(GoodsReceipt, on_delete=models.CASCADE, related_name="lines")
+    line_num = models.IntegerField()  # PDN1.LineNum
+    base_entry = models.IntegerField("발주 SAP 문서번호", null=True, blank=True, db_index=True)  # PDN1.BaseEntry (BaseType=22)
+    base_line = models.IntegerField("발주 줄", null=True, blank=True)  # PDN1.BaseLine
+    item_code = models.CharField(max_length=50, blank=True)
+    quantity = models.DecimalField(max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["receipt", "line_num"]
+        constraints = [models.UniqueConstraint(fields=["receipt", "line_num"], name="uniq_grpo_line")]

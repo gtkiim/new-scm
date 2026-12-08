@@ -13,7 +13,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import mapping
-from .models import BusinessPartner, Item, PurchaseOrder, PurchaseOrderLine, SyncRun, SyncWatermark, WorkOrder
+from .models import (
+    BusinessPartner, GoodsReceipt, GoodsReceiptLine, Item, PurchaseOrder, PurchaseOrderLine, SyncRun, SyncWatermark,
+    WorkOrder,
+)
 from .sources import get_source
 
 log = logging.getLogger(__name__)
@@ -87,10 +90,13 @@ def run_sync(source=None, full=False):
                 entry, fields = mapping.po_fields(r)
                 _ensure_partner(fields["partner_id"])
                 po, _ = PurchaseOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
-                PurchaseOrderLine.objects.filter(po=po).delete()
-                PurchaseOrderLine.objects.bulk_create(
-                    [PurchaseOrderLine(po=po, **mapping.po_line_fields(ln)) for ln in lines_by_doc.get(entry, [])]
-                )
+                # 줄은 지우고 새로 만들지 않고 고쳐 씀 (납품서가 발주 줄을 가리키고 있음)
+                seen = []
+                for ln in lines_by_doc.get(entry, []):
+                    f = mapping.po_line_fields(ln)
+                    PurchaseOrderLine.objects.update_or_create(po=po, line_num=f.pop("line_num"), defaults=f)
+                    seen.append(int(ln["LineNum"]))
+                PurchaseOrderLine.objects.filter(po=po).exclude(line_num__in=seen).delete()
                 changed_pos.append(po)
             counts["발주"] = len(headers)
             counts["발주 줄"] = sum(len(v) for v in lines_by_doc.values())
@@ -105,6 +111,30 @@ def run_sync(source=None, full=False):
                 WorkOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
             counts["작업지시"] = len(rows)
             _bump("OWOR", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in rows])
+
+            # 입고 (OPDN/PDN1) → 납품서 자동 입고 완료
+            receipt_from = today - timedelta(days=settings.SAP_RECEIPT_INITIAL_DAYS)
+            headers = list(source.goods_receipts(_since("OPDN", full), receipt_from))
+            entries = [int(r["DocEntry"]) for r in headers]
+            rlines = {}
+            if entries:
+                for ln in source.goods_receipt_lines(entries):
+                    rlines.setdefault(int(ln["DocEntry"]), []).append(ln)
+            for r in headers:
+                entry, fields = mapping.receipt_fields(r)
+                rec, _ = GoodsReceipt.objects.update_or_create(doc_entry=entry, defaults=fields)
+                seen = []
+                for ln in rlines.get(entry, []):
+                    num, f = mapping.receipt_line_fields(ln)
+                    GoodsReceiptLine.objects.update_or_create(receipt=rec, line_num=num, defaults=f)
+                    seen.append(num)
+                GoodsReceiptLine.objects.filter(receipt=rec).exclude(line_num__in=seen).delete()
+            counts["입고"] = len(headers)
+            _bump("OPDN", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in headers])
+
+            from deliveries.services import match_receipts
+
+            counts["자동 입고 완료된 납품서"] = match_receipts()
 
             # 확인 후 바뀐 발주 → 재확인 필요
             from orders.services import flag_changed_orders
