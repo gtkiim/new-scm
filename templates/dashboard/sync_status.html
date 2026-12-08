@@ -2,7 +2,7 @@
 {% block title %}연동 상태{% endblock %}
 {% block content %}
 <div class="toolbar">
-  <h2 style="margin:0">SAP 연동 상태</h2>
+  <h1>SAP 연동 상태</h1>
   <form method="post" action="{% url 'dashboard:sync_now' %}" style="margin:0">{% csrf_token %}<button type="submit">지금 동기화</button></form>
 </div>
 <p class="muted">읽는 곳: <strong>{% if source == "mock" %}테스트 데이터 (개발용){% else %}SAP HANA (읽기 전용){% endif %}</strong> · {{ interval }}분마다 자동 실행</p>

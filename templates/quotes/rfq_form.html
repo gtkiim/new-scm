@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p><a href="{% if rfq %}{% url 'quotes:rfq_detail' rfq.pk %}{% else %}{% url 'quotes:rfq_list' %}{% endif %}">← 돌아가기</a></p>
+<h1>{{ title }}</h1>
+<form method="post" enctype="multipart/form-data" class="panel">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="grid-2">
+    <label>{{ form.title.label }} {{ form.title }} {{ form.title.errors }}</label>
+    <label>{{ form.reply_due.label }} {{ form.reply_due }} {{ form.reply_due.errors }}</label>
+  </div>
+  <label>{{ form.description.label }} {{ form.description }}</label>
+
+  <h3>품목</h3>
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}<div class="notice error">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
+  <div class="overflow"><table class="lines-input">
+    <thead><tr><th>#</th><th>품목코드 (선택)</th><th>품목명</th><th>규격</th><th>수량</th><th>단위</th></tr></thead>
+    <tbody>
+    {% for f in formset %}
+      <tr><td class="muted">{{ forloop.counter }}</td><td>{{ f.item_code }}</td><td>{{ f.item_name }}{{ f.item_name.errors }}</td>
+        <td>{{ f.spec }}</td><td>{{ f.quantity }}{{ f.quantity.errors }}</td><td>{{ f.unit }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <small class="muted">SAP 품목코드를 넣고 품목명을 비워 두면 품목명·규격·단위를 SAP 품목에서 채웁니다. 빈 줄은 무시합니다.</small>
+
+  <h3>견적 받을 외주업체</h3>
+  <label>{{ form.vendors }} <small class="muted">{{ form.vendors.help_text }}</small> {{ form.vendors.errors }}</label>
+
+  {% if form.files %}
+  <h3>도면</h3>
+  <label>{{ form.files.label }} {{ form.files }} {{ form.files.errors }}</label>
+  <small class="muted">여러 파일을 한 번에 고를 수 있습니다. PDF, DWG, DXF, 이미지, STEP 등 파일당 50MB까지.</small>
+  {% endif %}
+
+  <div style="margin-top:1.5rem"><button type="submit">{% if rfq %}저장{% else %}등록{% endif %}</button></div>
+</form>
+{% endblock %}

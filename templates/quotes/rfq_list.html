@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}견적문의{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1>견적문의</h1>
+  {% if user.is_purchaser %}<a href="{% url 'quotes:rfq_create' %}" role="button">+ 견적문의 등록</a>{% endif %}
+</div>
+<nav class="tabs" aria-label="상태">
+  <a href="?status=open" {% if status == "open" and not f %}aria-current="page"{% endif %}>진행 중</a>
+  <a href="?status=open&f=overdue" {% if f == "overdue" %}aria-current="page"{% endif %}>회신 기한 지남</a>
+  {% if user.is_vendor %}<a href="?status=open&f=reminded" {% if f == "reminded" %}aria-current="page"{% endif %}>독촉 받음</a>{% endif %}
+  <a href="?status=completed" {% if status == "completed" %}aria-current="page"{% endif %}>완료</a>
+  <a href="?status=all" {% if status == "all" %}aria-current="page"{% endif %}>전체</a>
+</nav>
+<form method="get" class="filters">
+  <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="f" value="{{ f }}">
+  <label>번호·제목·품목 <input name="q" value="{{ q }}"></label>
+  <button type="submit" class="secondary">찾기</button>
+</form>
+<p class="muted">{{ page.paginator.count }}건</p>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>번호</th><th>제목</th>
+    {% if user.is_purchaser %}<th>회신</th>{% endif %}
+    <th>회신 기한</th>{% if user.is_vendor %}<th>내 회신</th>{% endif %}<th>도면</th><th>상태</th></tr></thead>
+  <tbody>
+  {% for r in page %}
+  <tr>
+    <td><a href="{% url 'quotes:rfq_detail' r.pk %}">{{ r.number }}</a></td>
+    <td>{{ r.title|truncatechars:40 }}</td>
+    {% if user.is_purchaser %}<td>{{ r.vendor_replied }} / {{ r.vendor_total }}곳</td>{% endif %}
+    <td>{{ r.reply_due|date:"Y-m-d" }}{% if r.status == "open" and r.reply_due < today and r.vendor_waiting %} <span class="badge bad">기한 지남</span>{% endif %}</td>
+    {% if user.is_vendor %}<td>
+      {% if r.mine.status == "replied" %}<span class="badge ok">회신함</span>
+      {% elif r.mine.status == "declined" %}<span class="badge muted">견적 불가</span>
+      {% else %}<span class="badge warn">회신 대기</span>{% if r.mine.reminder_count %} <span class="badge bad">독촉 {{ r.mine.reminder_count }}회</span>{% endif %}{% endif %}
+    </td>{% endif %}
+    <td>{{ r.file_count }}장</td>
+    <td>{% if r.status == "completed" %}<span class="badge muted">완료</span>{% else %}<span class="badge">진행 중</span>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="7" class="muted">견적문의가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "_pagination.html" %}
+{% endblock %}

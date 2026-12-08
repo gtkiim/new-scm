@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}견적문의 {{ rfq.number }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'quotes:rfq_list' %}">← 견적문의 목록</a></p>
+<div class="toolbar">
+  <div>
+    <span class="muted">{{ rfq.number }}</span>
+    <h1 style="margin:0">{{ rfq.title }}</h1>
+  </div>
+  <div class="actions">
+    {% if rfq.is_locked %}<span class="badge muted">완료 · 수정 불가</span>
+    {% else %}<span class="badge">진행 중</span>
+      {% if user.is_purchaser %}<a href="{% url 'quotes:rfq_edit' rfq.pk %}" role="button" class="secondary outline">수정</a>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+{% if rfq.is_locked %}
+<div class="notice info">{{ rfq.completed_at|date:"Y-m-d H:i" }}에 {{ rfq.completed_by.get_name }}님이 완료했습니다{% if rfq.completed_note %} · {{ rfq.completed_note }}{% endif %}. 견적문의와 회신을 더 이상 고칠 수 없습니다.</div>
+{% endif %}
+
+<section class="panel meta-grid">
+  <div><span class="muted">회신 기한</span><strong>{{ rfq.reply_due|date:"Y-m-d" }}{% if not rfq.is_locked and rfq.reply_due < today %} <span class="badge bad">지남</span>{% endif %}</strong></div>
+  <div><span class="muted">요청한 사람</span><strong>{{ rfq.created_by.get_name }}</strong></div>
+  <div><span class="muted">등록일</span><strong>{{ rfq.created_at|date:"Y-m-d" }}</strong></div>
+</section>
+{% if rfq.description %}<section class="panel"><h3>요청 내용</h3><p style="white-space:pre-line;margin:0">{{ rfq.description }}</p></section>{% endif %}
+
+<h3>품목</h3>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>#</th><th>품목코드</th><th>품목명</th><th>규격</th><th class="num">수량</th><th>단위</th></tr></thead>
+  <tbody>{% for ln in lines %}<tr><td>{{ ln.line_no }}</td><td>{{ ln.item_code|default:"-" }}</td><td>{{ ln.item_name }}</td><td>{{ ln.spec }}</td><td class="num">{{ ln.quantity|floatformat:-2|intcomma }}</td><td>{{ ln.unit }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h3>도면 {{ files|length }}장</h3>
+<div class="overflow"><table class="striped">
+  <tbody>
+  {% for f in files %}
+  <tr><td><a href="{% url 'quotes:rfq_file_download' f.pk %}">{{ f.original_name }}</a> <small class="muted">{{ f.size|filesizeformat }}</small></td>
+    <td class="muted">{{ f.uploaded_at|date:"Y-m-d H:i" }}</td>
+    <td>{% if add_files_form and files|length > 1 %}<form method="post" action="{% url 'quotes:rfq_file_delete' f.pk %}" style="margin:0" onsubmit="return confirm('이 도면을 뺄까요?')">{% csrf_token %}<button type="submit" class="small btn-danger">빼기</button></form>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if add_files_form %}
+<form method="post" action="{% url 'quotes:rfq_add_files' rfq.pk %}" enctype="multipart/form-data" class="inline-form">
+  {% csrf_token %}{{ add_files_form.files }}<button type="submit" class="secondary">도면 추가</button>
+</form>
+{% endif %}
+
+{% if vendors %}
+<div class="toolbar"><h3>외주업체 회신</h3>
+  {% if not rfq.is_locked %}<form method="post" action="{% url 'quotes:rfq_remind' rfq.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn-remind">미회신 업체 모두 독촉하기</button></form>{% endif %}
+</div>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>업체</th><th>상태</th><th class="num">견적 금액(원)</th><th>납기</th><th>유효기간</th><th>회신 내용</th><th>독촉</th><th></th></tr></thead>
+  <tbody>
+  {% for v in vendors %}
+  <tr>
+    <td>{{ v.partner.card_name }}<br><small class="muted">{% if v.first_viewed_at %}확인함 {{ v.first_viewed_at|date:"m-d H:i" }}{% else %}아직 안 봄{% endif %}</small></td>
+    <td>{% if v.status == "replied" %}<span class="badge ok">회신</span>{% elif v.status == "declined" %}<span class="badge muted">견적 불가</span>{% else %}<span class="badge warn">회신 대기</span>{% endif %}
+      {% if v.replied_at %}<br><small class="muted">{{ v.replied_at|date:"m-d H:i" }}</small>{% endif %}</td>
+    <td class="num">{{ v.amount|default_if_none:""|intcomma }}</td>
+    <td>{% if v.lead_days %}발주 후 {{ v.lead_days }}일{% endif %}</td>
+    <td>{{ v.valid_until|date:"Y-m-d" }}</td>
+    <td style="white-space:normal;min-width:12rem">{{ v.reply_note|linebreaksbr }}
+      {% for f in v.files.all %}<br><a href="{% url 'quotes:reply_file_download' f.pk %}">{{ f.original_name }}</a>{% endfor %}</td>
+    <td>{% if v.reminder_count %}{{ v.reminder_count }}회<br><small class="muted">{{ v.last_reminded_at|date:"m-d H:i" }}</small>{% else %}-{% endif %}</td>
+    <td>{% if not rfq.is_locked and v.status == "waiting" %}
+      <form method="post" action="{% url 'quotes:rfq_remind' rfq.pk %}" style="margin:0">{% csrf_token %}<input type="hidden" name="vendor" value="{{ v.pk }}"><button type="submit" class="small btn-remind">독촉하기</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if complete_form %}
+<section class="panel complete-box">
+  <h3>견적 완료</h3>
+  <p class="muted">회신을 다 받았으면 완료 처리하세요. 완료하면 견적문의, 도면, 외주업체 회신을 <strong>더 이상 고칠 수 없습니다.</strong></p>
+  <form method="post" action="{% url 'quotes:rfq_complete' rfq.pk %}" class="inline-form" onsubmit="return confirm('완료하면 더 이상 고칠 수 없습니다. 완료할까요?')">
+    {% csrf_token %}{{ complete_form.note }}<button type="submit">완료 처리</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+
+{% for v in my_rows %}
+<section class="panel" id="reply">
+  <div class="toolbar"><h3 style="margin:0">견적 회신{% if my_rows|length > 1 %} · {{ v.partner.card_name }}{% endif %}</h3>
+    {% if v.reminder_count and v.status == "waiting" %}<span class="badge bad">독촉 {{ v.reminder_count }}회 · {{ v.last_reminded_at|date:"m-d H:i" }}</span>{% endif %}
+  </div>
+  {% if v.status != "waiting" %}
+    <p>{% if v.status == "replied" %}<span class="badge ok">회신함</span> {{ v.amount|intcomma }}원{% if v.lead_days %} · 발주 후 {{ v.lead_days }}일{% endif %}{% else %}<span class="badge muted">견적 불가</span>{% endif %}
+      <small class="muted">{{ v.replied_at|date:"Y-m-d H:i" }}</small></p>
+    {% for f in v.files.all %}<p><a href="{% url 'quotes:reply_file_download' f.pk %}">{{ f.original_name }}</a></p>{% endfor %}
+  {% endif %}
+  {% if v.form %}
+  <form method="post" action="{% url 'quotes:rfq_reply' rfq.pk v.pk %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset>{% for radio in v.form.decision %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</fieldset>
+    <div class="grid-3">
+      <label>{{ v.form.amount.label }} {{ v.form.amount }} {{ v.form.amount.errors }}</label>
+      <label>{{ v.form.lead_days.label }} {{ v.form.lead_days }}</label>
+      <label>{{ v.form.valid_until.label }} {{ v.form.valid_until }}</label>
+    </div>
+    <label>{{ v.form.reply_note.label }} {{ v.form.reply_note }} {{ v.form.reply_note.errors }}</label>
+    <label>{{ v.form.files.label }} {{ v.form.files }} {{ v.form.files.errors }}</label>
+    <button type="submit">{% if v.status == "waiting" %}회신 보내기{% else %}회신 고치기{% endif %}</button>
+    <small class="muted">구매팀이 완료 처리하기 전까지는 회신을 고칠 수 있습니다.</small>
+  </form>
+  {% elif rfq.is_locked %}<p class="muted">완료된 견적문의입니다.</p>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

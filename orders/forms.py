@@ -69,16 +69,6 @@ class DrawingForm(forms.Form):
         return rev
 
     def clean_file(self):
-        from pathlib import Path
+        from .files import validate_upload
 
-        from django.conf import settings
-
-        f = self.cleaned_data["file"]
-        ext = Path(f.name).suffix.lower()
-        if ext not in settings.DRAWING_EXTENSIONS:
-            raise forms.ValidationError(
-                f"올릴 수 없는 파일 형식입니다. 가능한 형식: {', '.join(settings.DRAWING_EXTENSIONS)}"
-            )
-        if f.size > settings.DRAWING_MAX_MB * 1024 * 1024:
-            raise forms.ValidationError(f"파일은 {settings.DRAWING_MAX_MB}MB까지 올릴 수 있습니다.")
-        return f
+        return validate_upload(self.cleaned_data["file"])

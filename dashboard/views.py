@@ -83,6 +83,30 @@ def home(request):
             {"label": "납기 지난 작업지시", "value": active.filter(due_date__lt=today).count(), "f": "overdue", "tone": "bad"},
         ]
 
+    if user.role in (Role.VENDOR, Role.PURCHASER):
+        from quotes import services as qs_
+        from quotes.models import Rfq, RfqVendor
+
+        if user.is_purchaser:
+            open_rfqs = Rfq.objects.filter(status=Rfq.Status.OPEN)
+            ctx["rfq_cards"] = [
+                {"label": "회신 기다리는 견적문의", "value": open_rfqs.filter(qs_.waiting_vendor_exists()).count(),
+                 "url": "?status=open&f=waiting"},
+                {"label": "회신 기한 지난 견적문의", "value": qs_.overdue_filter(Rfq.objects.all()).count(),
+                 "url": "?status=open&f=overdue", "tone": "bad"},
+            ]
+        else:
+            mine = RfqVendor.objects.filter(partner_id__in=user.partner_codes)
+            if mine.exists():
+                waiting = mine.filter(rfq__status=Rfq.Status.OPEN, status=RfqVendor.Status.WAITING)
+                ctx["rfq_cards"] = [
+                    {"label": "회신할 견적문의", "value": waiting.count(), "url": "?status=open&f=waiting", "tone": "warn"},
+                    {"label": "독촉 받은 견적문의", "value": waiting.filter(reminder_count__gt=0).count(),
+                     "url": "?status=open&f=reminded", "tone": "bad"},
+                    {"label": "회신 기한 지남", "value": waiting.filter(rfq__reply_due__lt=today).count(),
+                     "url": "?status=open&f=overdue", "tone": "bad"},
+                ]
+
     if user.is_scm_admin:
         start_of_day = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
         last = last_success()

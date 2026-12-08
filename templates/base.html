@@ -4,46 +4,51 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}새 SCM{% endblock %} · 새 SCM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="{% static 'vendor/pico.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-{% if SHOW_PILOT_BANNER %}<div class="pilot">시범 운영 중입니다. 파일럿 기간에는 기존 SCM의 발주 확인이 공식 기록입니다.</div>{% endif %}
 {% if user.is_authenticated %}
-<header class="top">
-  <nav class="container">
-    <ul>
-      <li><a href="{% url 'dashboard:home' %}" class="brand">새 SCM</a></li>
-      {% if user.is_purchaser or user.is_vendor %}<li><a href="{% url 'orders:po_list' %}">발주</a></li>{% endif %}
-      {% if user.is_purchaser or user.is_vendor %}<li><a href="{% url 'orders:wo_list' %}">작업지시</a></li>{% endif %}
-      {% if user.is_scm_admin %}
-        <li><a href="{% url 'accounts:user_list' %}">사용자</a></li>
-        <li><a href="{% url 'accounts:login_history' %}">접속 기록</a></li>
-        <li><a href="{% url 'dashboard:sync_status' %}">연동 상태</a></li>
-      {% endif %}
-    </ul>
-    <ul>
-      <li class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}">
-        {% if SAP_SYNCED_AT %}SAP 기준 {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}
-        {% if SAP_SYNC_FAILING %} · 연동 오류{% endif %}
-      </li>
-      <li>
-        <details class="dropdown">
-          <summary>{{ user.get_name }}</summary>
-          <ul dir="rtl">
-            <li><a href="{% url 'accounts:password_change' %}">비밀번호 변경</a></li>
-            <li><form method="post" action="{% url 'accounts:logout' %}" style="margin:0">{% csrf_token %}<button type="submit" class="secondary outline" style="width:100%">로그아웃</button></form></li>
-          </ul>
-        </details>
-      </li>
-    </ul>
+{% with ns=request.resolver_match.namespace un=request.resolver_match.url_name %}
+<div class="app-shell">
+  <nav class="side-nav" aria-label="메뉴">
+    <a href="{% url 'dashboard:home' %}" class="brand">새 SCM</a>
+    <a href="{% url 'dashboard:home' %}" {% if ns == "dashboard" and un == "home" %}aria-current="page"{% endif %}>오늘 할 일</a>
+    {% if user.is_purchaser or user.is_vendor %}
+      <a href="{% url 'orders:po_list' %}" {% if ns == "orders" and "po" in un %}aria-current="page"{% endif %}>발주</a>
+      <a href="{% url 'orders:wo_list' %}" {% if un == "wo_list" %}aria-current="page"{% endif %}>작업지시</a>
+      <a href="{% url 'quotes:rfq_list' %}" {% if ns == "quotes" and un != "rfq_create" %}aria-current="page"{% endif %}>견적문의</a>
+    {% endif %}
+    {% if user.is_scm_admin %}
+      <a href="{% url 'accounts:user_list' %}" {% if "user" in un %}aria-current="page"{% endif %}>사용자</a>
+      <a href="{% url 'accounts:login_history' %}" {% if un == "login_history" %}aria-current="page"{% endif %}>접속 기록</a>
+      <a href="{% url 'dashboard:sync_status' %}" {% if un == "sync_status" %}aria-current="page"{% endif %}>연동 상태</a>
+    {% endif %}
+    {% if user.is_purchaser %}<a href="{% url 'quotes:rfq_create' %}" class="nav-cta" {% if un == "rfq_create" %}aria-current="page"{% endif %}>+ 견적문의 등록</a>{% endif %}
+    <div class="nav-foot">
+      <div class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}"><span class="dot"></span>{% if SAP_SYNCED_AT %}SAP 기준 {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 연동 오류{% endif %}</div>
+      <div class="who">{% for p in user.partners.all|slice:":1" %}{{ p.card_name }}<br>{% endfor %}{{ user.get_name }} · {{ user.get_role_display }}</div>
+      <a href="{% url 'accounts:password_change' %}" {% if un == "password_change" %}aria-current="page"{% endif %}>비밀번호 변경</a>
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" class="nav-logout">로그아웃</button></form>
+    </div>
   </nav>
-</header>
-{% endif %}
+  <main class="app-main">
+    {% if SHOW_PILOT_BANNER %}<div class="pilot">시범 운영 중입니다. 파일럿 기간에는 기존 SCM의 발주 확인이 공식 기록입니다.</div>{% endif %}
+    <div class="page">
+      {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+{% endwith %}
+{% else %}
 <main class="container">
   {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
-  {% block content %}{% endblock %}
+  {% block login_content %}{% endblock %}
 </main>
+{% endif %}
 </body>
 </html>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}접속 기록{% endblock %}
 {% block content %}
-<h2>접속 기록</h2>
+<h1>접속 기록</h1>
 <nav><ul>
   <li><a href="?tab=login" {% if tab != "activity" %}aria-current="page"{% endif %}>로그인 기록</a></li>
   <li><a href="?tab=activity" {% if tab == "activity" %}aria-current="page"{% endif %}>주요 동작 기록</a></li>

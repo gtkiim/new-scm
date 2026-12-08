@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<h2>{{ title }}</h2>
+<h1>{{ title }}</h1>
 <div class="grid">
 <form method="post">
   {% csrf_token %}
@@ -30,7 +30,7 @@
       {% csrf_token %}<button type="submit" class="secondary">비밀번호 초기화</button>
     </form>
   </article>
-  <h4>최근 로그인 기록</h4>
+  <h2 class="section">최근 로그인 기록</h2>
   <table class="striped"><tbody>
     {% for e in recent %}<tr><td>{{ e.at|date:"m-d H:i" }}</td><td>{{ e.get_kind_display }}</td><td>{{ e.ip|default:"" }}</td></tr>
     {% empty %}<tr><td class="muted">기록 없음</td></tr>{% endfor %}

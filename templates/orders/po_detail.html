@@ -4,7 +4,7 @@
 {% block content %}
 <p><a href="{% url 'orders:po_list' %}">← 발주 목록</a></p>
 <div class="toolbar">
-  <h2 style="margin:0">발주 {{ po.doc_num }}</h2>
+  <h1>발주 {{ po.doc_num }}</h1>
   <div>
     <span class="badge {% if po.status != 'open' %}muted{% endif %}">SAP {{ po.get_status_display }}</span>
     {% if current and current.status == "confirmed" %}<span class="badge ok">확인 {{ current.confirmed_at|date:"m-d H:i" }}</span>
@@ -29,7 +29,7 @@
   </dl>
 </article>
 
-<h4>품목</h4>
+<h2 class="section">품목</h2>
 <div class="overflow"><table class="striped">
   <thead><tr><th>줄</th><th>품목코드</th><th>품목명</th><th class="num">수량</th><th class="num">미납 잔량</th><th class="num">단가</th><th class="num">금액</th><th>납기</th><th>도면</th></tr></thead>
   <tbody>
@@ -66,7 +66,7 @@
 </details>
 {% endif %}
 
-<h4 id="drawings">도면</h4>
+<h2 class="section" id="drawings">도면</h2>
 <div class="overflow"><table class="striped">
   <thead><tr><th>품목</th><th>개정</th><th>파일</th><th class="hide-sm">메모</th><th>올린 사람</th><th>올린 시각</th><th></th></tr></thead>
   <tbody>
@@ -80,7 +80,7 @@
     <td>{{ d.uploaded_at|date:"Y-m-d H:i" }}</td>
     <td>{% if user.is_purchaser and d.is_active %}
       <form method="post" action="{% url 'orders:drawing_deactivate' d.pk %}" style="margin:0" onsubmit="return confirm('이 도면을 사용 중지할까요? 외주업체 화면에서 사라집니다.')">
-        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}#drawings"><button type="submit" class="secondary outline" style="padding:.2rem .6rem;font-size:.8rem;margin:0">사용 중지</button>
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}#drawings"><button type="submit" class="small btn-danger">사용 중지</button>
       </form>{% endif %}</td>
   </tr>
   {% empty %}<tr><td colspan="7" class="muted">이 발주의 품목에 등록된 도면이 없습니다.</td></tr>{% endfor %}
@@ -102,7 +102,7 @@
 </details>
 {% endif %}
 
-<h4>확인 이력</h4>
+<h2 class="section">확인 이력</h2>
 <div class="overflow"><table class="striped">
   <thead><tr><th>확인 시각</th><th>확인한 사람</th><th>IP</th><th>상태</th><th>비고</th></tr></thead>
   <tbody>
