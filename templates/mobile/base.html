@@ -12,7 +12,6 @@
 <header class="mh">
   {% block back %}<a href="{% url 'm:home' %}" class="mh-logo"><img src="{% static 'img/hypt-logo-white.png' %}" alt="HYPT"></a>{% endblock %}
   <h1>{% block heading %}{% endblock %}</h1>
-  <span class="mh-user">{{ user.get_name }}</span>
 </header>
 <main class="mm">
   {% for message in messages %}<div class="mnote {{ message.tags }}">{{ message }}</div>{% endfor %}

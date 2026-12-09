@@ -1,7 +1,7 @@
 {% extends "mobile/base.html" %}
-{% block heading %}오늘 할 일{% endblock %}
+{% block heading %}{% endblock %}
 {% block content %}
-<p class="mhello">{{ user.get_name }}님, 안녕하세요.</p>
+<div class="mtoday"><h2>오늘 할 일</h2><span>{% now "n월 j일 (D)" %}</span></div>
 <div class="mcards">
   {% for label, n, url, qs, tone in cards %}
   <a class="mcard {% if n %}{{ tone }}{% else %}zero{% endif %}" href="{% url url %}?{{ qs }}"><span>{{ label }}</span><strong>{{ n }}</strong></a>
