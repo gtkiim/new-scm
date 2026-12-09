@@ -36,8 +36,8 @@ th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; f
     <tbody>
     {% for l in lines %}<tr><td class="c">{{ forloop.counter }}</td><td>{{ l.item_code }}</td><td>{{ l.description }}</td><td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td><td class="c">{{ l.unit }}</td><td class="num">{{ l.price|floatformat:-2|intcomma }}</td><td class="num">{{ l.line_total|floatformat:0|intcomma }}</td><td class="c">{{ l.ship_date|default:po.doc_due_date|date:"Y-m-d" }}</td></tr>{% endfor %}
     {% for _ in blank_rows %}<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
-    <tr><th colspan="6">공급가액 합계</th><th class="num">{{ subtotal|floatformat:0|intcomma }}</th><th></th></tr>
-    <tr><th colspan="6">합계금액 (SAP 문서 합계)</th><th class="num">{{ po.doc_total|floatformat:0|intcomma }}</th><th>{{ po.currency }}</th></tr>
+    <tr><th colspan="6">공급가액</th><th class="num">{{ subtotal|floatformat:0|intcomma }}</th><th></th></tr>
+    <tr><th colspan="6">합계금액</th><th class="num">{{ po.doc_total|floatformat:0|intcomma }}</th><th>{{ po.currency }}</th></tr>
     </tbody>
   </table>
   <div class="foot"><span>새 SCM 출력 {{ printed_at|date:"Y-m-d H:i" }}</span><span>SAP 문서번호 {{ po.doc_entry }}</span></div>
