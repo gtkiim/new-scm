@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "deliveries",
     "notify",
     "dashboard",
+    "mrp",
 ]
 
 MIDDLEWARE = [
@@ -209,6 +210,12 @@ SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "")
 
 # SAP 입고(OPDN)는 처음에 이 기간만 읽음. 납품서와 맞출 때만 쓰므로 길 필요 없음
 SAP_RECEIPT_INITIAL_DAYS = int(env("SAP_RECEIPT_INITIAL_DAYS", "60"))
+# 구매 MRP가 읽는 품목 마스터(OITM) 열. 회사에서 사용자 필드(U_...)에 넣어 두었다면 .env에서 바꿉니다.
+SAP_ITEM_VENDOR_FIELD = env("SAP_ITEM_VENDOR_FIELD", "CardCode")  # 기본 공급업체
+SAP_ITEM_MOQ_FIELD = env("SAP_ITEM_MOQ_FIELD", "MinOrdrQty")  # 최소 주문 수량(MOQ)
+SAP_ITEM_MULTIPLE_FIELD = env("SAP_ITEM_MULTIPLE_FIELD", "OrdrMulti")  # 주문 배수 (비워 두면 안 씀)
+SAP_ITEM_LEAD_FIELD = env("SAP_ITEM_LEAD_FIELD", "LeadTime")  # 제작기간(리드타임, 일)
+SAP_ITEM_PRICE_FIELD = env("SAP_ITEM_PRICE_FIELD", "LastPurPrc")  # 최근 구매단가
 # 직접 입고 확인한 납품서는 SAP 입고가 들어올 때까지 이 기간 동안 잔량에서 빼 둠
 DELIVERY_MANUAL_RECEIVE_HOLD_DAYS = int(env("DELIVERY_MANUAL_RECEIVE_HOLD_DAYS", "14"))
 

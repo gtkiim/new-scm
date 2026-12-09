@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}구매 MRP{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1>구매 MRP</h1>
+  <a href="{% url 'mrp:plan_create' %}" role="button">+ MRP 등록</a>
+</div>
+<p class="muted">상위품목과 필요수량·필요일을 넣으면 SAP BOM을 펼쳐 하위품목의 재고·미입고·MOQ·제작기간을 따져 업체별 구매오더 초안을 만듭니다. SAP에는 쓰지 않습니다.</p>
+<nav class="tabs" aria-label="상태">
+  <a href="?status=draft" {% if status == "draft" %}aria-current="page"{% endif %}>작성 중</a>
+  <a href="?status=ordered" {% if status == "ordered" %}aria-current="page"{% endif %}>발주 완료</a>
+  <a href="?status=all" {% if status == "all" %}aria-current="page"{% endif %}>전체</a>
+</nav>
+<form method="get" class="filters">
+  <input type="hidden" name="status" value="{{ status }}">
+  <label>번호·제목·상위품목 <input name="q" value="{{ q }}"></label>
+  <button type="submit" class="secondary">찾기</button>
+</form>
+<p class="muted">{{ page.paginator.count }}건</p>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>번호</th><th>제목</th><th class="num">상위품목</th><th class="num">발주할 품목</th><th>계산 시각</th><th>등록</th><th>상태</th></tr></thead>
+  <tbody>
+  {% for p in page %}
+  <tr>
+    <td><a href="{% url 'mrp:plan_detail' p.pk %}">{{ p.number }}</a></td>
+    <td>{{ p.title|truncatechars:40 }}</td>
+    <td class="num">{{ p.demand_count }}</td>
+    <td class="num">{{ p.order_lines }}</td>
+    <td>{% if p.calc_error %}<span class="badge bad">계산 실패</span>{% else %}{{ p.calculated_at|date:"Y-m-d H:i" }}{% endif %}</td>
+    <td>{{ p.created_by.get_name }} <small class="muted">{{ p.created_at|date:"m-d" }}</small></td>
+    <td>{% if p.status == "ordered" %}<span class="badge ok">발주 완료</span>{% else %}<span class="badge">작성 중</span>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="7" class="muted">MRP가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "_pagination.html" %}
+{% endblock %}
