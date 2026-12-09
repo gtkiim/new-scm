@@ -290,7 +290,8 @@ def test_list_lines_bulk_print_and_cancel(client, login, users):
     assert d1.number in body and d2.number in body and "업체코드" not in body
     l1, l2 = d1.lines.get(), d2.lines.get()
     resp = client.get(reverse("deliveries:print_many"), {"ids": [l1.pk, l2.pk]})
-    assert resp.status_code == 200 and resp.content.decode().count("납 품 서") == 2
+    assert resp.status_code == 200 and resp.content.decode().count("납 품 서") == 4  # 2건 x 공급자용·공급받는자용
+    assert resp.content.decode().count("공급받는자 보관용") == 2
     client.post(reverse("deliveries:bulk"), {"op": "cancel", "reason": "중복", "ids": [l2.pk]})
     d2.refresh_from_db()
     assert d2.status == Delivery.Status.CANCELED
