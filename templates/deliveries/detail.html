@@ -18,7 +18,6 @@
   <div><span class="muted">입고 예정일</span><strong>{{ d.arrival_date|date:"Y-m-d" }}</strong></div>
   <div><span class="muted">차량·운송</span><strong>{{ d.vehicle|default:"-" }}</strong></div>
   <div><span class="muted">만든 사람</span><strong>{{ d.created_by.get_name }} · {{ d.created_at|date:"m-d H:i" }}</strong></div>
-  <div><span class="muted">바코드</span><div class="barcode-sm">{{ barcode|safe }}</div></div>
 </section>
 {% if d.note %}<section class="panel"><span class="muted">비고</span> {{ d.note }}</section>{% endif %}
 

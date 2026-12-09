@@ -1,5 +1,5 @@
 {% extends "mobile/base.html" %}{% load humanize %}
-{% block back %}<a href="{% if user.is_purchaser %}{% url 'm:scan' %}{% else %}{% url 'm:dn_list' %}{% endif %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
+{% block back %}<a href="{% url 'm:dn_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
 {% block heading %}{{ d.number }}{% endblock %}
 {% block content %}
 <section class="mbox">
@@ -28,5 +28,5 @@
   <p class="muted">SAP 입고 처리를 하면 자동으로 입고 완료가 됩니다. SAP 입고 없이 확인만 할 때 누르세요. SAP에는 아무것도 올라가지 않습니다.</p>
 </form>
 {% endif %}
-{% if user.is_purchaser %}<a class="mbig ghost" href="{% url 'm:scan' %}">다음 납품서 스캔</a>{% endif %}
+
 {% endblock %}

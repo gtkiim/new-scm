@@ -50,21 +50,18 @@ def test_vendor_cannot_see_other_company_on_phone(client, login, users):
     other = PurchaseOrder.objects.exclude(partner_id="V1001").first()
     login(users["sup2"])
     assert client.get(reverse("m:po_detail", args=[other.doc_entry])).status_code == 404
-    assert client.get(reverse("m:scan")).status_code == 403
 
 
 @pytest.mark.django_db
-def test_buyer_scans_and_receives(client, login, users):
+def test_buyer_finds_and_receives(client, login, users):
     login(users["sup2"])
     line = _open_line("V1001")
     _post(client, "V1001", {line.pk: "1"})
     d = Delivery.objects.get()
     login(users["buyer"])
-    r = client.get(reverse("m:scan"), {"code": d.number.lower()})
-    assert r.status_code == 302 and r.url == reverse("m:dn_detail", args=[d.number])
-    body = client.get(r.url).content.decode()
+    assert d.number in client.get(reverse("m:dn_list"), {"q": d.number}).content.decode()
+    body = client.get(reverse("m:dn_detail", args=[d.number])).content.decode()
     assert line.item_code in body and "입고 확인" in body
-    assert "찾지 못했습니다" in client.get(reverse("m:scan"), {"code": "D0000-9999"}, follow=True).content.decode()
     client.post(reverse("m:dn_receive", args=[d.number]), {"note": "이상 없음"})
     d.refresh_from_db()
     assert d.status == Delivery.Status.RECEIVED and d.receive_note == "이상 없음"

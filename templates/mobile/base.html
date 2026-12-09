@@ -26,7 +26,6 @@
   <a href="{% url 'm:home' %}"{% if tab == "home" %} class="on"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</a>
   <a href="{% url 'm:po_list' %}"{% if tab == "po" %} class="on"{% endif %}><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>발주</a>
   <a href="{% url 'm:dn_list' %}"{% if tab == "dn" %} class="on"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7M7 19a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1"/></svg>납품</a>
-  {% if user.is_purchaser %}<a href="{% url 'm:scan' %}"{% if tab == "scan" %} class="on"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>스캔</a>{% endif %}
 </nav>
 {% block scripts %}{% endblock %}
 </body>

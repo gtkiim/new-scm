@@ -8,7 +8,7 @@
   {% endfor %}
 </div>
 {% if user.is_purchaser %}
-<a class="mbig" href="{% url 'm:scan' %}"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>납품서 바코드 스캔</a>
+<a class="mbig" href="{% url 'm:dn_list' %}?f=today">오늘 입고 예정 납품서 보기</a>
 {% else %}
 <a class="mbig" href="{% url 'm:po_list' %}?f=new">수락할 발주 보기</a>
 {% endif %}

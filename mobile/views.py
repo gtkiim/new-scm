@@ -2,7 +2,7 @@
 
 PC 화면과 같은 서비스 함수를 쓰고, 화면만 작게 나눈다. SAP에는 아무것도 쓰지 않는다.
 - 외주업체: 발주 확인·수락·거부, 납품서 조회
-- 구매담당: 발주·납품서 조회, 납품서 바코드 스캔 → 내용 확인 → 입고 확인
+- 구매담당: 발주·납품서 조회, 납품서 번호로 찾아 내용 확인 → 입고 확인
 """
 
 from django.contrib import messages
@@ -175,14 +175,3 @@ def dn_receive(request, number):
         dsvc.receive(request, d, (request.POST.get("note") or "").strip())
         messages.success(request, f"{d.number} 입고 확인을 했습니다.")
     return redirect("m:dn_detail", d.number)
-
-
-@role_required(Role.PURCHASER)
-def scan(request):
-    """납품서 바코드 스캔. 단말기 스캐너(키보드처럼 입력)나 휴대폰 카메라로 납품서 번호를 읽는다."""
-    code = (request.GET.get("code") or "").strip().upper()
-    if code:
-        if dsvc.scoped_deliveries(request.user).filter(number=code).exists():
-            return redirect("m:dn_detail", code)
-        messages.error(request, f"{code} 납품서를 찾지 못했습니다. 번호를 확인해 주세요.")
-    return render(request, "mobile/scan.html", {"tab": "scan", "code": code})

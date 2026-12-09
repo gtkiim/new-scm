@@ -13,5 +13,4 @@ urlpatterns = [
     path("dn/", views.dn_list, name="dn_list"),
     path("dn/<str:number>/", views.dn_detail, name="dn_detail"),
     path("dn/<str:number>/receive/", views.dn_receive, name="dn_receive"),
-    path("scan/", views.scan, name="scan"),
 ]
