@@ -4,41 +4,53 @@ from sap.models import BusinessPartner, PurchaseOrder
 
 CONFIRM_CHOICES = [
     ("", "전체"),
-    ("todo", "확인 필요"),
-    ("unconfirmed", "미확인"),
-    ("confirmed", "확인"),
-    ("needs_reconfirm", "재확인 필요"),
+    ("new", "신규(수락대기)"),
+    ("confirmed", "확정"),
+    ("needs_reconfirm", "변경(재수락 필요)"),
+    ("rejected", "거부"),
+    ("closed", "마감·취소"),
 ]
 
 QUICK_CHOICES = [
     ("", ""),
-    ("todo", "확인 필요"),
+    ("todo", "수락 필요"),
     ("due_week", "이번 주 납기"),
     ("overdue", "납기 지난 미납"),
     ("new7", "최근 7일 새 발주"),
-    ("stale", "오래 확인 안 된 발주"),
+    ("stale", "오래 수락 안 된 발주"),
+    ("unconfirmed", "미확정"),
 ]
+
+SORTS = {
+    "doc_num": "doc_num", "partner": "partner__card_name", "cur": "currency", "total": "doc_total",
+    "buyer": "buyer_name", "date": "doc_date", "due": "doc_due_date", "state": "confirm_status",
+    "done": "confirmed_at",
+}
 
 
 class PoFilterForm(forms.Form):
-    q = forms.CharField(label="발주번호·품목", required=False)
-    partner = forms.ModelChoiceField(label="거래처", queryset=BusinessPartner.objects.none(), required=False, empty_label="전체")
-    status = forms.ChoiceField(
-        label="SAP 상태", required=False, choices=[("", "전체")] + list(PurchaseOrder.Status.choices)
-    )
-    confirm = forms.ChoiceField(label="확인 여부", required=False, choices=CONFIRM_CHOICES)
-    date_from = forms.DateField(label="발주일부터", required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    date_to = forms.DateField(label="발주일까지", required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    due_from = forms.DateField(label="납기일부터", required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    due_to = forms.DateField(label="납기일까지", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    partner = forms.ModelChoiceField(label="업체", queryset=BusinessPartner.objects.none(), required=False, empty_label="전체")
+    confirm = forms.ChoiceField(label="상태", required=False, choices=CONFIRM_CHOICES)
+    q = forms.CharField(label="발주번호", required=False, widget=forms.TextInput(attrs={"placeholder": "발주번호 또는 품목"}))
+    date_from = forms.DateField(label="발주일", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    date_to = forms.DateField(label="~", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     f = forms.ChoiceField(required=False, choices=QUICK_CHOICES, widget=forms.HiddenInput)
+    o = forms.CharField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fixed_partner = None
         if user is not None and user.is_purchaser:
-            self.fields["partner"].queryset = BusinessPartner.objects.filter(purchase_orders__isnull=False).distinct()
-        else:
-            del self.fields["partner"]
+            self.fields["partner"].queryset = (
+                BusinessPartner.objects.filter(purchase_orders__isnull=False).distinct().order_by("card_name")
+            )
+        elif user is not None:
+            own = BusinessPartner.objects.filter(pk__in=user.partner_codes).order_by("card_name")
+            if len(own) > 1:
+                self.fields["partner"].queryset = own
+            else:
+                self.fixed_partner = own.first()
+                del self.fields["partner"]
 
 
 class CancelForm(forms.Form):

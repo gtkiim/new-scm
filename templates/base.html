@@ -13,43 +13,49 @@
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 {% if user.is_authenticated %}
-{% with ns=request.resolver_match.namespace un=request.resolver_match.url_name %}
-<div class="app-shell">
-  <nav class="side-nav" aria-label="메뉴">
-    <a href="{% url 'dashboard:home' %}" class="brand">새 SCM</a>
-    <a href="{% url 'dashboard:home' %}" {% if ns == "dashboard" and un == "home" %}aria-current="page"{% endif %}>오늘 할 일</a>
-    {% if user.is_purchaser or user.is_vendor %}
-      <a href="{% url 'orders:po_list' %}" {% if ns == "orders" and "po" in un %}aria-current="page"{% endif %}>발주관리</a>
-      <div class="nav-group">납품관리</div>
-      {% if user.is_vendor %}<a href="{% url 'deliveries:create' %}" class="sub" {% if ns == "deliveries" and un == "create" %}aria-current="page"{% endif %}>납품서 생성</a>{% endif %}
-      <a href="{% url 'deliveries:list' %}" class="sub" {% if ns == "deliveries" and un != "create" %}aria-current="page"{% endif %}>납품서 조회/출력</a>
-      <div class="nav-group">품질관리</div>
-      <a href="{% url 'dashboard:ncr_list' %}" class="sub" {% if un == "ncr_list" %}aria-current="page"{% endif %}>시정조치(NCR)</a>
-      <a href="{% url 'orders:wo_list' %}" {% if un == "wo_list" %}aria-current="page"{% endif %}>작업지시</a>
-      <a href="{% url 'quotes:rfq_list' %}" {% if ns == "quotes" and un != "rfq_create" %}aria-current="page"{% endif %}>견적문의</a>
-    {% endif %}
-    {% if user.is_scm_admin %}
-      <a href="{% url 'accounts:user_list' %}" {% if "user" in un %}aria-current="page"{% endif %}>사용자</a>
-      <a href="{% url 'accounts:login_history' %}" {% if un == "login_history" %}aria-current="page"{% endif %}>접속 기록</a>
-      <a href="{% url 'dashboard:sync_status' %}" {% if un == "sync_status" %}aria-current="page"{% endif %}>연동 상태</a>
-    {% endif %}
-    {% if user.is_purchaser %}<a href="{% url 'quotes:rfq_create' %}" class="nav-cta" {% if un == "rfq_create" %}aria-current="page"{% endif %}>+ 견적문의 등록</a>{% endif %}
-    <div class="nav-foot">
-      <div class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}"><span class="dot"></span>{% if SAP_SYNCED_AT %}SAP 기준 {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 연동 오류{% endif %}</div>
-      <div class="who">{% for p in user.partners.all|slice:":1" %}{{ p.card_name }}<br>{% endfor %}{{ user.get_name }} · {{ user.get_role_display }}</div>
-      <a href="{% url 'accounts:password_change' %}" {% if un == "password_change" %}aria-current="page"{% endif %}>비밀번호 변경</a>
-      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" class="nav-logout">로그아웃</button></form>
+<header class="topbar">
+  <a href="{% url 'dashboard:home' %}" class="tb-brand">새 SCM</a>
+  <nav class="tb-menu" aria-label="메뉴">
+    {% for g in MENU %}
+    <div class="tb-group{% if g == MENU_GROUP %} active{% endif %}">
+      <a href="{{ g.url }}" class="tb-top">{{ g.label }}</a>
+      <div class="tb-drop">{% for it in g.items %}<a href="{{ it.url }}" {% if it == MENU_ITEM %}aria-current="page"{% endif %}>{{ it.label }}</a>{% endfor %}</div>
     </div>
+    {% endfor %}
   </nav>
+  <div class="tb-right">
+    <span class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}" title="SAP에서 마지막으로 가져온 시각"><span class="dot"></span>{% if SAP_SYNCED_AT %}SAP {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 오류{% endif %}</span>
+    <span class="tb-user">{% for p in user.partners.all|slice:":1" %}{{ p.card_name }} · {% endfor %}{{ user.get_name }}</span>
+    <a href="{% url 'accounts:password_change' %}" class="tb-link">비밀번호 변경</a>
+    <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" class="tb-link tb-logout">로그아웃</button></form>
+  </div>
+</header>
+<div class="app-body">
+  <nav class="rail" aria-label="바로가기">
+    <button type="button" class="rail-btn" id="rail-menu" aria-label="전체 메뉴" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <a href="{% url 'dashboard:home' %}" class="rail-btn" aria-label="HOME">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></a>
+    {% if user.is_purchaser %}<a href="{% url 'quotes:rfq_create' %}" class="rail-btn" aria-label="견적문의 등록" title="견적문의 등록">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>{% endif %}
+  </nav>
+  <div class="drawer" id="drawer" hidden>
+    {% for g in MENU %}<div class="drawer-group"><strong>{{ g.label }}</strong>{% for it in g.items %}<a href="{{ it.url }}">{{ it.label }}</a>{% endfor %}</div>{% endfor %}
+  </div>
   <main class="app-main">
+    <div class="tabbar" id="tabbar" data-key="{{ MENU_ITEM.key|default:'home' }}" data-label="{{ MENU_ITEM.label|default:'HOME' }}">
+      <div class="tabs-list" id="tabs-list"><a href="{% url 'dashboard:home' %}" class="tab{% if not MENU_ITEM %} active{% endif %}" data-key="home">HOME</a></div>
+      <button type="button" class="tab-closeall" id="tab-closeall">전체닫기</button>
+    </div>
     {% if SHOW_PILOT_BANNER %}<div class="pilot">시범 운영 중입니다. 파일럿 기간에는 기존 SCM의 발주 확인이 공식 기록입니다.</div>{% endif %}
     <div class="page">
+      <nav class="crumbs" aria-label="현재 위치">HOME{% if MENU_GROUP %} › {{ MENU_GROUP.label }} › {{ MENU_ITEM.label }}{% endif %}</nav>
       {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
       {% block content %}{% endblock %}
     </div>
   </main>
 </div>
-{% endwith %}
+<script src="{% static 'js/shell.js' %}"></script>
 {% else %}
 <main class="container">
   {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}

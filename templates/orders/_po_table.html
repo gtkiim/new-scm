@@ -1,25 +1,74 @@
 {% load humanize %}
-<div class="toolbar">
-  <span class="muted">{{ total|intcomma }}건{% if form.f.value %} · <strong>{% for v, l in form.fields.f.choices %}{% if v == form.f.value %}{{ l }}{% endif %}{% endfor %}</strong> <a href="{% url 'orders:po_list' %}">조건 지우기</a>{% endif %}</span>
-  <a href="{% url 'orders:po_export' %}?{{ querystring }}" role="button" class="outline">엑셀 내려받기</a>
+<form method="post" action="{% url 'orders:po_bulk' %}" id="po-bulk">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="op" value="">
+  <input type="hidden" name="reason" value="">
+<div class="result-bar">
+  <span class="muted">Results : <strong>{{ total|intcomma }}</strong> · 신규(수락대기) <strong class="warn-text">{{ new_count|intcomma }}</strong>건{% if form.f.value %} · {% for v, l in form.fields.f.choices %}{% if v == form.f.value %}{{ l }}{% endif %}{% endfor %} <a href="{% url 'orders:po_list' %}">조건 지우기</a>{% endif %}</span>
+  <div class="actions">
+    <a href="{% url 'orders:po_export' %}?{{ querystring }}" role="button" class="btn-outline small">엑셀</a>
+    {% if can_bulk %}
+    <button type="button" class="btn-accept" data-bulk="accept">수락</button>
+    <button type="button" class="btn-danger btn-reject" data-bulk="reject">거부</button>
+    {% endif %}
+  </div>
 </div>
-<div class="overflow"><table class="striped">
+<div class="overflow"><table class="grid-table">
   <thead><tr>
-    <th>발주번호</th>{% if user.is_purchaser %}<th>거래처</th>{% endif %}<th>발주일</th><th>납기일</th>
-    <th class="num hide-sm">합계(원)</th><th>SAP</th><th>확인</th>
+    {% if can_bulk %}<th class="c"><input type="checkbox" id="check-all" aria-label="모두 고르기"></th>{% endif %}
+    <th class="c">No</th>
+    {% for h in headers %}<th class="{% if h.label == '발주금액' %}num{% else %}c{% endif %}">{% if h.url %}<a href="{{ h.url }}" class="sort {{ h.dir }}" hx-get="{{ h.url }}" hx-target="#po-results" hx-push-url="true">{{ h.label }}<span aria-hidden="true">⇅</span></a>{% else %}{{ h.label }}{% endif %}</th>{% endfor %}
+    <th class="c">발주서</th>
   </tr></thead>
   <tbody>
   {% for po in page %}
     <tr>
-      <td><a href="{% url 'orders:po_detail' po.doc_entry %}">{{ po.doc_num }}</a></td>
-      {% if user.is_purchaser %}<td>{{ po.partner.card_name }}</td>{% endif %}
-      <td>{{ po.doc_date|date:"Y-m-d" }}</td>
-      <td>{{ po.doc_due_date|date:"Y-m-d" }}</td>
-      <td class="num hide-sm">{{ po.doc_total|floatformat:0|intcomma }}</td>
-      <td><span class="badge {% if po.status == 'open' %}{% else %}muted{% endif %}">{{ po.get_status_display }}</span></td>
-      <td>{% include "orders/_confirm_badge.html" %}</td>
+      {% if can_bulk %}<td class="c">{% if po.selectable %}<input type="checkbox" name="ids" value="{{ po.doc_entry }}" aria-label="발주 {{ po.doc_num }} 고르기">{% endif %}</td>{% endif %}
+      <td class="c muted">{{ po.no }}</td>
+      <td class="c"><a href="{% url 'orders:po_detail' po.doc_entry %}">{{ po.doc_num }}</a></td>
+      <td class="c">{{ po.partner.card_name }}</td>
+      <td class="c">{{ po.currency|default:"-" }}</td>
+      <td class="num">{{ po.doc_total|floatformat:0|intcomma }}</td>
+      <td class="c">{{ po.buyer_name|default:"-" }}</td>
+      <td class="c">{{ po.doc_date|date:"Y-m-d" }}</td>
+      <td class="c">{{ po.doc_due_date|date:"Y-m-d" }}</td>
+      <td class="c"><span class="pill {{ po.state_tone }}">{{ po.state_label }}</span></td>
+      <td class="c">{% if po.changed %}<strong class="bad-text">Y</strong>{% else %}N{% endif %}</td>
+      <td class="c">{{ po.done_at|date:"Y-m-d H:i"|default:"" }}</td>
+      <td class="c"><a href="{% url 'orders:po_print' po.doc_entry %}" target="_blank" class="doc-icon" aria-label="발주서 {{ po.doc_num }} 출력" title="발주서 출력">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg></a></td>
     </tr>
-  {% empty %}<tr><td colspan="7" class="muted">조건에 맞는 발주가 없습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="14" class="muted c">조건에 맞는 발주가 없습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
+</form>
 {% include "_pagination.html" %}
+<dialog id="reject-dialog">
+  <article>
+    <header><strong>발주 거부</strong></header>
+    <p class="muted">고른 발주를 거부합니다. 구매 담당자가 볼 수 있게 사유를 적어 주세요.</p>
+    <textarea id="reject-reason" rows="3" maxlength="1000" placeholder="예: 납기 맞추기 어려움 (12/20 가능)"></textarea>
+    <footer><button type="button" class="secondary" id="reject-cancel">닫기</button> <button type="button" class="btn-danger" id="reject-ok">거부하기</button></footer>
+  </article>
+</dialog>
+<script>
+(() => {
+  const f = document.getElementById('po-bulk'); if (!f) return;
+  const all = document.getElementById('check-all');
+  all && all.addEventListener('change', () => f.querySelectorAll('input[name=ids]').forEach(c => c.checked = all.checked));
+  const picked = () => f.querySelectorAll('input[name=ids]:checked').length;
+  const dlg = document.getElementById('reject-dialog');
+  f.querySelectorAll('[data-bulk]').forEach(b => b.addEventListener('click', () => {
+    if (!picked()) { alert('발주를 먼저 골라 주세요.'); return; }
+    if (b.dataset.bulk === 'accept') {
+      if (!confirm(picked() + '건을 수락할까요?')) return;
+      f.op.value = 'accept'; f.submit();
+    } else { dlg.showModal(); document.getElementById('reject-reason').focus(); }
+  }));
+  document.getElementById('reject-cancel').onclick = () => dlg.close();
+  document.getElementById('reject-ok').onclick = () => {
+    const r = document.getElementById('reject-reason').value.trim();
+    if (!r) { document.getElementById('reject-reason').focus(); return; }
+    f.op.value = 'reject'; f.reason.value = r; f.submit();
+  };
+})();
+</script>

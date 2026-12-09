@@ -70,7 +70,7 @@ def test_filters(client, login, users):
 def test_htmx_partial(client, login, users):
     login(users["buyer"])
     resp = client.get(reverse("orders:po_list"), HTTP_HX_REQUEST="true", HTTP_HX_TARGET="po-results")
-    assert b"<html" not in resp.content and "엑셀 내려받기" in resp.content.decode()
+    assert b"<html" not in resp.content and "엑셀" in resp.content.decode()
 
 
 def test_excel_export(client, login, users):
@@ -139,3 +139,37 @@ def test_new_menus_open(client, login, users, name):
     body = client.get(reverse("dashboard:home")).content.decode()
     for label in ["발주관리", "납품관리", "납품서 생성", "납품서 조회/출력", "품질관리", "시정조치(NCR)"]:
         assert label in body
+
+
+@pytest.mark.django_db
+def test_bulk_accept_reject_and_print(client, login, users):
+    from orders.models import PoConfirmation
+    from sap.models import PurchaseOrder
+
+    from accounts.models import Role
+    from sap.models import BusinessPartner
+    from tests.conftest import make_user
+
+    v7 = make_user("v7", Role.VENDOR, [BusinessPartner.objects.get(pk="V1007")])
+    login(v7)
+    pos = list(PurchaseOrder.objects.filter(partner_id="V1007", status="open").order_by("doc_entry")[:3])
+    assert len(pos) == 3
+    body = client.get(reverse("orders:po_list")).content.decode()
+    assert "신규(수락대기)" in body and "INCOTERMS" not in body and "구매그룹" not in body
+    client.post(reverse("orders:po_bulk"), {"op": "accept", "ids": [pos[0].pk, pos[1].pk]})
+    assert PoConfirmation.objects.filter(po__in=pos[:2], is_current=True, status="confirmed").count() == 2
+    # 사유 없으면 거부 안 됨
+    client.post(reverse("orders:po_bulk"), {"op": "reject", "ids": [pos[2].pk]})
+    assert not PoConfirmation.objects.filter(po=pos[2]).exists()
+    client.post(reverse("orders:po_bulk"), {"op": "reject", "reason": "납기 불가", "ids": [pos[2].pk]})
+    c = PoConfirmation.objects.get(po=pos[2], is_current=True)
+    assert c.status == "rejected" and c.reject_reason == "납기 불가"
+    body = client.get(reverse("orders:po_list"), {"confirm": "rejected"}).content.decode()
+    assert str(pos[2].doc_num) in body
+    resp = client.get(reverse("orders:po_print", args=[pos[0].pk]))
+    assert resp.status_code == 200 and "발 주 서" in resp.content.decode()
+    # 다른 업체 발주는 수락 못 함
+    other = PurchaseOrder.objects.filter(partner_id="V1002", status="open").first()
+    client.post(reverse("orders:po_bulk"), {"op": "accept", "ids": [other.pk]})
+    assert not PoConfirmation.objects.filter(po=other).exists()
+    assert client.get(reverse("orders:po_print", args=[other.pk])).status_code == 404

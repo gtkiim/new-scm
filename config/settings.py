@@ -78,6 +78,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "sap.context_processors.sync_status",
+                "dashboard.menu.context",
                 "accounts.context_processors.site",
             ],
         },

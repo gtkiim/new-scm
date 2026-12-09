@@ -1,11 +1,13 @@
+from datetime import date
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, IntegerField, OuterRef, Q, Subquery, Sum
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -15,8 +17,8 @@ from accounts.utils import log_activity
 from sap.models import BusinessPartner
 
 from . import services
-from .forms import CancelForm, HeaderForm, ListFilterForm, ReceiveForm
-from .models import Delivery
+from .forms import CancelForm, HeaderForm, ReceiveForm
+from .models import Delivery, DeliveryLine
 
 
 def _get(request, pk):
@@ -35,28 +37,42 @@ def delivery_create(request):
     code = request.POST.get("partner") or request.GET.get("partner") or partners[0].pk
     partner = next((p for p in partners if p.pk == code), partners[0])
     q = request.GET.get("q", "").strip()
-    rows = services.deliverable_lines(partner.pk, q)
+    item = request.GET.get("item", "").strip()
     errors = []
     entered = {}
+    open_dialog = False
 
     if request.method == "POST":
         form = HeaderForm(request.POST)
         picks = []
         all_lines = {str(r.pk): r for r in services.deliverable_lines(partner.pk)}
-        for key, raw in request.POST.items():
-            if not key.startswith("qty_"):
-                continue
-            line_id = key[4:]
-            lot = request.POST.get(f"lot_{line_id}", "").strip()[:50]
-            entered[line_id] = (raw, lot)
+        checked = set(request.POST.getlist("ids"))
+        for line_id in checked:
+            raw = request.POST.get(f"qty_{line_id}", "")
+            pkg_raw = request.POST.get(f"pkg_{line_id}", "").strip()
+            entered[line_id] = (raw, pkg_raw)
+            line = all_lines.get(line_id)
+            label = f"{line.po.doc_num} {line.item_code}" if line else line_id
             try:
                 qty = services.parse_qty(raw)
             except ValidationError as e:
-                line = all_lines.get(line_id)
-                errors.append(f"{line.item_code if line else line_id}: {e.messages[0]}")
+                errors.append(f"{label}: {e.messages[0]}")
                 continue
-            if qty is not None and line_id.isdigit():
-                picks.append((int(line_id), qty, lot))
+            if qty is None:
+                errors.append(f"{label}: 예정수량을 적어 주세요.")
+                continue
+            pkg = None
+            if pkg_raw:
+                if not pkg_raw.isdigit() or int(pkg_raw) <= 0:
+                    errors.append(f"{label}: 포장수량은 1 이상의 정수로 적어 주세요.")
+                    continue
+                pkg = int(pkg_raw)
+            if line_id.isdigit():
+                picks.append((int(line_id), qty, "", pkg))
+        if not checked:
+            errors.append("납품할 품목을 골라 주세요.")
+        if not form.is_valid():
+            open_dialog = True
         if form.is_valid() and not errors:
             try:
                 d = services.create_delivery(request, partner, form.cleaned_data, picks)
@@ -65,54 +81,142 @@ def delivery_create(request):
             else:
                 messages.success(request, f"납품서 {d.number}을(를) 만들었습니다. 출력해서 물건과 함께 보내 주세요.")
                 return redirect("deliveries:detail", d.pk)
-        # 입력값을 되살릴 수 있게, 검색으로 가려진 줄도 함께 보여 줌
         rows = list(all_lines.values())
     else:
         form = HeaderForm()
+        rows = services.deliverable_lines(partner.pk, q, item)
 
     for r in rows:
-        r.entered_qty, r.entered_lot = entered.get(str(r.pk), ("", ""))
+        r.received = r.quantity - r.open_qty
+        r.entered_qty, r.entered_pkg = entered.get(str(r.pk), ("", ""))
+        r.checked = str(r.pk) in entered
     return render(request, "deliveries/create.html", {
-        "form": form, "rows": rows, "partners": partners, "partner": partner, "q": q, "errors": errors,
-        "today": timezone.localdate(),
+        "form": form, "rows": rows, "partners": partners, "partner": partner, "q": q, "item": item,
+        "errors": errors, "today": timezone.localdate(), "open_dialog": open_dialog,
     })
+
+
+DONE_CHOICES = [("", "전체"), ("N", "N (입고 전)"), ("Y", "Y (입고 완료)"), ("C", "취소")]
 
 
 @role_required(Role.PURCHASER, Role.VENDOR)
 def delivery_list(request):
+    """납품서 조회/출력: 납품서 품목 한 줄씩."""
     user = request.user
-    status = ListFilterForm.status_value(request.GET.get("status"))
-    f = ListFilterForm(request.GET or None)
-    qs = services.scoped_deliveries(user).annotate(
-        line_count=Count("lines"), total_qty=Sum("lines__quantity"), received_total=Sum("lines__received_qty")
+    g = request.GET
+    done = g.get("done", "")
+    if not done and g.get("status") == "submitted":  # 대시보드 카드 링크
+        done = "N"
+    q, item = g.get("q", "").strip(), g.get("item", "").strip()
+    partner = g.get("partner", "") if user.is_purchaser else ""
+    scoped = services.scoped_deliveries(user).values("pk")
+    order = DeliveryLine.objects.filter(
+        po_doc_entry=OuterRef("po_doc_entry"), po_line_num=OuterRef("po_line_num"),
+        delivery__created_at__lte=OuterRef("delivery__created_at"),
+    ).exclude(delivery__status=Delivery.Status.CANCELED).values("po_doc_entry").annotate(n=Count("pk")).values("n")
+    qs = (
+        DeliveryLine.objects.filter(delivery__in=scoped)
+        .select_related("delivery", "delivery__partner", "po_line")
+        .annotate(seq=Subquery(order, output_field=IntegerField()))
     )
-    if status != "all":
-        qs = qs.filter(status=status)
-    partner = request.GET.get("partner", "") if user.is_purchaser else ""
+    if done == "N":
+        qs = qs.filter(delivery__status=Delivery.Status.SUBMITTED)
+    elif done == "Y":
+        qs = qs.filter(delivery__status=Delivery.Status.RECEIVED)
+    elif done == "C":
+        qs = qs.filter(delivery__status=Delivery.Status.CANCELED)
     if partner:
-        qs = qs.filter(partner_id=partner)
-    if f.is_valid():
-        d = f.cleaned_data
-        if d["q"]:
-            q = d["q"].strip()
-            cond = Q(number__icontains=q) | Q(lines__item_code__icontains=q) | Q(lines__description__icontains=q)
-            if q.isdigit():
-                cond |= Q(lines__po_doc_num=int(q))
-            qs = qs.filter(pk__in=Delivery.objects.filter(cond).values("pk"))
-        if d["date_from"]:
-            qs = qs.filter(arrival_date__gte=d["date_from"])
-        if d["date_to"]:
-            qs = qs.filter(arrival_date__lte=d["date_to"])
-    qs = qs.order_by(F("arrival_date").asc() if status == "submitted" else F("created_at").desc(), "-pk")
-    page = Paginator(qs, 30).get_page(request.GET.get("page"))
-    params = {k: v for k, v in request.GET.items() if k != "page" and v}
-    today = timezone.localdate()
+        qs = qs.filter(delivery__partner_id=partner)
+    if q:
+        cond = Q(delivery__number__icontains=q)
+        if q.isdigit():
+            cond |= Q(po_doc_num=int(q))
+        qs = qs.filter(cond)
+    if item:
+        qs = qs.filter(Q(item_code__icontains=item) | Q(description__icontains=item))
+    for key, lookup in (("date_from", "delivery__arrival_date__gte"), ("date_to", "delivery__arrival_date__lte")):
+        val = g.get(key)
+        if val:
+            try:
+                qs = qs.filter(**{lookup: date.fromisoformat(val)})
+            except ValueError:
+                pass
+    qs = qs.order_by("-delivery__created_at", "delivery__number", "line_no")
+    totals = qs.aggregate(
+        qty=Sum("quantity"), pkg=Sum("package_qty"),
+        amt=Sum(ExpressionWrapper(F("quantity") * F("price"), output_field=DecimalField(max_digits=19, decimal_places=4))),
+    )
+    page = Paginator(qs, 50).get_page(g.get("page"))
+    start = (page.number - 1) * 50
+    for i, ln in enumerate(page, start=start + 1):
+        ln.no = i
+        ln.due = ln.po_line.ship_date if ln.po_line else None
+    params = {k: v for k, v in g.items() if k != "page" and v}
     return render(request, "deliveries/list.html", {
-        "page": page, "status": status, "filter": f, "tabs": ListFilterForm.STATUS_TABS,
-        "partner": partner, "today": today, "querystring": urlencode(params),
+        "page": page, "done": done, "done_choices": DONE_CHOICES, "q": q, "item": item, "partner": partner,
+        "totals": totals, "querystring": urlencode(params), "today": timezone.localdate(),
         "partners": BusinessPartner.objects.filter(deliveries__isnull=False).distinct().order_by("card_name")
         if user.is_purchaser else [],
+        "own_partners": BusinessPartner.objects.filter(pk__in=user.partner_codes) if user.is_vendor else [],
     })
+
+
+def _picked_deliveries(request):
+    ids = [int(x) for x in request.POST.getlist("ids") + request.GET.getlist("ids") if str(x).isdigit()][:100]
+    line_d = DeliveryLine.objects.filter(pk__in=ids).values_list("delivery_id", flat=True)
+    return list(services.scoped_deliveries(request.user).filter(pk__in=line_d).order_by("number"))
+
+
+def _back(request):
+    nxt = request.POST.get("next", "")
+    return nxt if nxt.startswith("/") else reverse("deliveries:list")
+
+
+@role_required(Role.PURCHASER, Role.VENDOR)
+def delivery_print_many(request):
+    """조회 화면에서 고른 줄들의 납품서를 한 번에 출력 (한 장에 납품서 하나)."""
+    ds = _picked_deliveries(request)
+    if not ds:
+        raise Http404
+    docs = []
+    for d in ds:
+        Delivery.objects.filter(pk=d.pk).update(print_count=F("print_count") + 1)
+        log_activity(request, "delivery.print", d.number)
+        lines = list(d.lines.all())
+        docs.append({"d": d, "lines": lines, "barcode": services.barcode_svg(d.number),
+                     "total_qty": sum(l.quantity for l in lines), "total_pkg": sum(l.package_qty or 0 for l in lines),
+                     "total_amt": sum(l.amount for l in lines), "blank_rows": range(max(0, 10 - len(lines)))})
+    return render(request, "deliveries/print.html", {"docs": docs, "printed_at": timezone.localtime()})
+
+
+@require_POST
+@role_required(Role.PURCHASER, Role.VENDOR)
+def delivery_bulk(request):
+    op = request.POST.get("op")
+    reason = request.POST.get("reason", "").strip()[:300]
+    ds = _picked_deliveries(request)
+    if not ds:
+        messages.error(request, "줄을 하나 이상 골라 주세요.")
+        return redirect(_back(request))
+    if op == "cancel" and not reason:
+        messages.error(request, "취소 사유를 적어 주세요.")
+        return redirect(_back(request))
+    done, skipped = [], []
+    for d in ds:
+        if op == "cancel" and services.can_cancel(request.user, d):
+            services.cancel(request, d, reason)
+            done.append(d.number)
+        elif op == "receive" and services.can_receive(request.user, d):
+            services.receive(request, d, "")
+            done.append(d.number)
+        else:
+            skipped.append(d.number)
+    word = {"cancel": "취소", "receive": "입고 확인"}.get(op, "처리")
+    if done:
+        messages.success(request, f"납품서 {len(done)}건을 {word}했습니다: {', '.join(done[:10])}")
+    if skipped:
+        messages.warning(request, f"{len(skipped)}건은 {word}할 수 없는 상태라 건너뛰었습니다: {', '.join(skipped[:10])}")
+    return redirect(_back(request))
 
 
 @role_required(Role.PURCHASER, Role.VENDOR)
@@ -134,9 +238,10 @@ def delivery_print(request, pk):
     log_activity(request, "delivery.print", d.number)
     lines = list(d.lines.all())
     return render(request, "deliveries/print.html", {
-        "d": d, "lines": lines, "barcode": services.barcode_svg(d.number),
-        "total_qty": sum(l.quantity for l in lines), "printed_at": timezone.localtime(),
-        "blank_rows": range(max(0, 10 - len(lines))),
+        "docs": [{"d": d, "lines": lines, "barcode": services.barcode_svg(d.number),
+                  "total_qty": sum(l.quantity for l in lines), "total_pkg": sum(l.package_qty or 0 for l in lines),
+                  "total_amt": sum(l.amount for l in lines), "blank_rows": range(max(0, 10 - len(lines)))}],
+        "printed_at": timezone.localtime(),
     })
 
 

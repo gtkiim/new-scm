@@ -15,7 +15,7 @@
 <h2 class="section">발주</h2>
 <div class="cards">
   {% for c in po_cards %}
-  <a class="card {{ c.tone|default:'' }} {% if not c.value %}zero{% endif %}" href="{% url 'orders:po_list' %}?f={{ c.f }}">
+  <a class="card {{ c.tone|default:'' }} {% if not c.value %}zero{% endif %}" href="{% url 'orders:po_list' %}?{% if c.q %}{{ c.q }}{% else %}f={{ c.f }}{% endif %}">
     <div class="label">{{ c.label }}</div><div class="value">{{ c.value|intcomma }}</div>
   </a>
   {% endfor %}

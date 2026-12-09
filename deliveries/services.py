@@ -5,7 +5,7 @@ from io import BytesIO
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import DecimalField, F, Min, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import DecimalField, Exists, F, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -49,14 +49,28 @@ def with_pending(qs):
     return qs.annotate(pending_qty=Coalesce(Subquery(pending, output_field=dec), Value(ZERO, output_field=dec)))
 
 
-def deliverable_lines(partner_code, q=""):
+def confirmed_q(prefix=""):
+    """외주업체가 수락해서 '확정'된 발주만 납품할 수 있음 (변경·거부·신규는 안 됨)."""
+    from orders.models import PoConfirmation
+
+    ok = PoConfirmation.objects.filter(
+        po=OuterRef(prefix + "pk"), is_current=True, status=PoConfirmation.Status.CONFIRMED
+    )
+    return Exists(ok)
+
+
+def deliverable_lines(partner_code, q="", item=""):
     qs = (
         PurchaseOrderLine.objects.select_related("po")
         .filter(po__partner_id=partner_code, po__status=PurchaseOrder.Status.OPEN, line_open=True, open_qty__gt=0)
+        .filter(confirmed_q("po__"))
         .order_by("ship_date", "po__doc_num", "line_num")
     )
+    q, item = (q or "").strip(), (item or "").strip()
     if q:
-        qs = qs.filter(Q(item_code__icontains=q) | Q(description__icontains=q) | Q(po__doc_num__icontains=q))
+        qs = qs.filter(po__doc_num__icontains=q)
+    if item:
+        qs = qs.filter(Q(item_code__icontains=item) | Q(description__icontains=item))
     rows = []
     for line in with_pending(qs):
         line.available = line.open_qty - line.pending_qty
@@ -80,7 +94,7 @@ def parse_qty(raw):
 
 @transaction.atomic
 def create_delivery(request, partner, header, picks):
-    """picks: [(po_line_id, qty, lot_no)]. 잔량 초과는 발주 줄을 잠근 뒤 다시 검사합니다."""
+    """picks: [(po_line_id, qty, lot_no, 포장수량)]. 잔량 초과는 발주 줄을 잠근 뒤 다시 검사합니다."""
     user = request.user
     if user.role != Role.VENDOR or partner.pk not in user.partner_codes:
         raise PermissionDenied
@@ -92,8 +106,11 @@ def create_delivery(request, partner, header, picks):
         for l in PurchaseOrderLine.objects.select_for_update().select_related("po").filter(pk__in=ids)
     }
     pend = {l.pk: l.pending_qty for l in with_pending(PurchaseOrderLine.objects.filter(pk__in=ids))}
+    confirmed = set(
+        PurchaseOrderLine.objects.filter(pk__in=ids).filter(confirmed_q("po__")).values_list("pk", flat=True)
+    )
     errors = []
-    for line_id, qty, _ in picks:
+    for line_id, qty, *_ in picks:
         line = locked.get(line_id)
         if (
             line is None
@@ -102,6 +119,9 @@ def create_delivery(request, partner, header, picks):
             or not line.line_open
         ):
             errors.append("납품할 수 없는 발주 줄이 있습니다. 화면을 새로 고쳐 주세요.")
+            continue
+        if line_id not in confirmed:
+            errors.append(f"발주 {line.po.doc_num}은(는) 확정(수락)된 발주가 아니라 납품할 수 없습니다.")
             continue
         available = line.open_qty - pend.get(line_id, ZERO)
         if qty > available:
@@ -119,12 +139,13 @@ def create_delivery(request, partner, header, picks):
         except IntegrityError:
             if attempt == 4:
                 raise
-    for n, (line_id, qty, lot) in enumerate(picks, start=1):
+    for n, (line_id, qty, lot, *rest) in enumerate(picks, start=1):
+        pkg = rest[0] if rest else None
         line = locked[line_id]
         DeliveryLine.objects.create(
             delivery=d, line_no=n, po_line=line, po_doc_entry=line.po.doc_entry, po_doc_num=line.po.doc_num,
             po_line_num=line.line_num, item_code=line.item_code, description=line.description, unit=line.unit,
-            quantity=qty, lot_no=lot,
+            quantity=qty, lot_no=lot, package_qty=pkg, price=line.price,
         )
     log_activity(request, "delivery.create", d.number, lines=len(picks))
     return d

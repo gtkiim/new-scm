@@ -1,0 +1,60 @@
+"""위쪽 메뉴 막대, 경로 표시(HOME › 발주관리 › 발주조회), 열린 화면 탭에 쓰는 메뉴 구조."""
+
+from django.urls import reverse
+
+
+def _item(key, label, url_name, match, show=True):
+    return {"key": key, "label": label, "url": reverse(url_name), "match": match, "show": show}
+
+
+def build(user):
+    v, p, a = user.is_vendor, user.is_purchaser, user.is_scm_admin
+    work = v or p
+    groups = [
+        {"label": "발주관리", "show": work, "items": [
+            _item("po", "발주조회", "orders:po_list", [("orders", "po_")]),
+            _item("wo", "작업지시", "orders:wo_list", [("orders", "wo_list")]),
+            _item("rfq", "견적문의", "quotes:rfq_list", [("quotes", "")]),
+        ]},
+        {"label": "납품관리", "show": work, "items": [
+            _item("dn_new", "납품서 생성", "deliveries:create", [("deliveries", "create")], show=v),
+            _item("dn", "납품서 조회/출력", "deliveries:list", [("deliveries", "")]),
+        ]},
+        {"label": "품질관리", "show": work, "items": [
+            _item("ncr", "시정조치(NCR)", "dashboard:ncr_list", [("dashboard", "ncr_list")]),
+        ]},
+        {"label": "시스템관리", "show": a, "items": [
+            _item("users", "사용자", "accounts:user_list", [("accounts", "user_")]),
+            _item("logins", "접속 기록", "accounts:login_history", [("accounts", "login_history")]),
+            _item("sync", "연동 상태", "dashboard:sync_status", [("dashboard", "sync_")]),
+        ]},
+    ]
+    out = []
+    for g in groups:
+        items = [i for i in g["items"] if i["show"]]
+        if g["show"] and items:
+            out.append({"label": g["label"], "items": items, "url": items[0]["url"]})
+    return out
+
+
+def current(menu, match):
+    """지금 화면의 (메뉴 묶음, 메뉴 항목). 해당 없으면 (None, None)."""
+    if match is None:
+        return None, None
+    ns, name = match.namespace, match.url_name or ""
+    best = (None, None, -1)
+    for g in menu:
+        for it in g["items"]:
+            for m_ns, prefix in it["match"]:
+                if ns == m_ns and name.startswith(prefix) and len(prefix) > best[2]:
+                    best = (g, it, len(prefix))
+    return best[0], best[1]
+
+
+def context(request):
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return {}
+    menu = build(user)
+    group, item = current(menu, getattr(request, "resolver_match", None))
+    return {"MENU": menu, "MENU_GROUP": group, "MENU_ITEM": item}

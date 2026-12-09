@@ -34,11 +34,12 @@ def with_confirm_state(qs):
 
 
 def needs_action_q():
-    """확인이 필요한 발주: 미결이면서 확인이 없거나, 취소됐거나, 재확인 필요."""
-    active = PoConfirmation.objects.filter(
-        po=OuterRef("pk"), is_current=True, status=PoConfirmation.Status.CONFIRMED
+    """외주업체가 수락해야 하는 발주: 미결이면서 확정·거부가 없거나(신규), 취소됐거나, 재수락 필요."""
+    done = PoConfirmation.objects.filter(
+        po=OuterRef("pk"), is_current=True,
+        status__in=[PoConfirmation.Status.CONFIRMED, PoConfirmation.Status.REJECTED],
     )
-    return Q(status=PurchaseOrder.Status.OPEN) & ~Exists(active)
+    return Q(status=PurchaseOrder.Status.OPEN) & ~Exists(done)
 
 
 def confirm_state_filter(qs, state):
@@ -47,8 +48,14 @@ def confirm_state_filter(qs, state):
         return qs.filter(Exists(current.filter(status=PoConfirmation.Status.CONFIRMED)))
     if state == "needs_reconfirm":
         return qs.filter(Exists(current.filter(status=PoConfirmation.Status.NEEDS_RECONFIRM)))
+    if state == "rejected":
+        return qs.filter(Exists(current.filter(status=PoConfirmation.Status.REJECTED)))
     if state == UNCONFIRMED:
         return qs.filter(~Exists(current.exclude(status=PoConfirmation.Status.CANCELED)))
+    if state == "new":  # 신규(수락대기): 미결이면서 아무 처리도 없음
+        return qs.filter(status=PurchaseOrder.Status.OPEN).filter(
+            ~Exists(current.exclude(status=PoConfirmation.Status.CANCELED))
+        )
     if state == "todo":
         return qs.filter(needs_action_q())
     return qs
@@ -67,11 +74,31 @@ def can_confirm(user, po):
     return cur is None or cur.status != PoConfirmation.Status.CONFIRMED
 
 
+def can_reject(user, po):
+    if not can_confirm(user, po):
+        return False
+    cur = current_confirmation(po)
+    return cur is None or cur.status != PoConfirmation.Status.REJECTED
+
+
+@transaction.atomic
+def reject(request, po, reason):
+    from accounts.utils import client_ip
+
+    PoConfirmation.objects.filter(po=po, is_current=True).update(is_current=False)
+    c = PoConfirmation.objects.create(
+        po=po, status=PoConfirmation.Status.REJECTED, confirmed_by=request.user,
+        confirmed_ip=client_ip(request), snapshot=full_snapshot(po), reject_reason=reason,
+    )
+    log_activity(request, "po_reject", f"PO {po.doc_num}", doc_entry=po.doc_entry, reason=reason)
+    return c
+
+
 def can_cancel(user, po):
     if user.role != Role.PURCHASER:
         return False
     cur = current_confirmation(po)
-    return cur is not None and cur.status != PoConfirmation.Status.CANCELED
+    return cur is not None and cur.status not in (PoConfirmation.Status.CANCELED, PoConfirmation.Status.REJECTED)
 
 
 @transaction.atomic
@@ -108,10 +135,19 @@ def flag_changed_orders(pos):
     by_entry = {p.doc_entry: p for p in pos}
     n = 0
     for c in PoConfirmation.objects.filter(
-        po_id__in=list(by_entry), is_current=True, status=PoConfirmation.Status.CONFIRMED
+        po_id__in=list(by_entry), is_current=True,
+        status__in=[PoConfirmation.Status.CONFIRMED, PoConfirmation.Status.REJECTED],
     ):
         po = by_entry[c.po_id]
         if po.status == PurchaseOrder.Status.OPEN and snapshots_differ(c.snapshot, full_snapshot(po)):
+            if c.status == PoConfirmation.Status.REJECTED:
+                # 거부한 발주를 구매 쪽에서 고치면 외주업체가 다시 수락/거부하도록 신규로 돌림
+                c.is_current = False
+                c.changed_at = timezone.now()
+                c.save(update_fields=["is_current", "changed_at"])
+                log_activity(None, "po_changed_after_reject", f"PO {po.doc_num}", doc_entry=po.doc_entry)
+                n += 1
+                continue
             c.status = PoConfirmation.Status.NEEDS_RECONFIRM
             c.changed_at = timezone.now()
             c.save(update_fields=["status", "changed_at"])

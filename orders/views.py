@@ -17,7 +17,7 @@ from accounts.permissions import role_required
 from sap.models import PurchaseOrder, PurchaseOrderLine, WorkOrder
 
 from . import services
-from .forms import CancelForm, DrawingForm, PoFilterForm
+from .forms import SORTS, CancelForm, DrawingForm, PoFilterForm
 from .models import Drawing
 
 
@@ -37,9 +37,9 @@ def filtered_orders(request):
             qs = qs.filter(cond)
         if d.get("partner"):
             qs = qs.filter(partner=d["partner"])
-        if d.get("status"):
-            qs = qs.filter(status=d["status"])
-        if d.get("confirm"):
+        if d.get("confirm") == "closed":
+            qs = qs.exclude(status=PurchaseOrder.Status.OPEN)
+        elif d.get("confirm"):
             qs = services.confirm_state_filter(qs, d["confirm"])
         if d.get("date_from"):
             qs = qs.filter(doc_date__gte=d["date_from"])
@@ -63,11 +63,34 @@ def filtered_orders(request):
             ).distinct()
         elif quick == "new7":
             qs = qs.filter(doc_date__gte=today - timedelta(days=7))
+        elif quick == "unconfirmed":
+            qs = services.confirm_state_filter(qs, "unconfirmed")
         elif quick == "stale":
             qs = services.confirm_state_filter(qs, "todo").filter(
                 doc_date__lte=today - timedelta(days=settings.UNCONFIRMED_ALERT_DAYS)
             )
-    return form, services.with_confirm_state(qs).order_by("-doc_date", "-doc_num")
+    qs = services.with_confirm_state(qs)
+    sort = (form.cleaned_data.get("o") if form.is_valid() else "") or ""
+    field = SORTS.get(sort.lstrip("-"))
+    if field:
+        qs = qs.order_by(("-" if sort.startswith("-") else "") + field, "-doc_num")
+    else:
+        qs = qs.order_by("-doc_date", "-doc_num")
+    return form, qs
+
+
+def row_state(po):
+    """발주조회 표의 상태 칸: (글자, 색)"""
+    c = po.confirm_status
+    if c == "confirmed":
+        return "확정", "ok"
+    if c == "needs_reconfirm":
+        return "변경", "bad"
+    if c == "rejected":
+        return "거부", "muted"
+    if po.status == PurchaseOrder.Status.OPEN:
+        return "신규", "warn"
+    return ("마감", "muted") if po.status == PurchaseOrder.Status.CLOSED else ("취소", "muted")
 
 
 @role_required(Role.PURCHASER, Role.VENDOR)
@@ -76,7 +99,29 @@ def po_list(request):
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
-    ctx = {"form": form, "page": page, "querystring": params.urlencode(), "total": page.paginator.count}
+    sort = params.get("o", "")
+    params_nosort = params.copy()
+    params_nosort.pop("o", None)
+    start = (page.number - 1) * page.paginator.per_page
+    for i, po in enumerate(page, start=start + 1):
+        po.no = i
+        po.state_label, po.state_tone = row_state(po)
+        po.changed = po.confirm_status == "needs_reconfirm"
+        po.done_at = po.confirmed_at if po.confirm_status in ("confirmed", "needs_reconfirm", "rejected") else None
+        po.selectable = request.user.is_vendor and po.status == PurchaseOrder.Status.OPEN and po.confirm_status != "confirmed"
+    cols = [("doc_num", "발주번호"), ("partner", "업체명"), ("cur", "통화"), ("total", "발주금액"), ("buyer", "발주자"),
+            ("date", "발주일"), ("due", "납기일"), ("state", "상태"), (None, "발주변경"), ("done", "처리일시")]
+    headers = [
+        {"label": label, "key": key,
+         "dir": ("desc" if sort == key else "asc" if sort == "-" + key else "") if key else "",
+         "url": ("?" + (params_nosort.urlencode() + "&" if params_nosort else "") + "o=" + ("-" + key if sort == key else key)) if key else ""}
+        for key, label in cols
+    ]
+    ctx = {
+        "form": form, "page": page, "querystring": params.urlencode(), "total": page.paginator.count,
+        "new_count": services.confirm_state_filter(qs, "new").count(), "headers": headers,
+        "can_bulk": request.user.is_vendor,
+    }
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "po-results":
         return render(request, "orders/_po_table.html", ctx)
     return render(request, "orders/po_list.html", ctx)
@@ -155,6 +200,7 @@ def po_detail(request, doc_entry):
         "history": po.confirmations.select_related("confirmed_by", "canceled_by").order_by("-confirmed_at"),
         "diff": diff,
         "can_confirm": services.can_confirm(request.user, po),
+        "can_reject": services.can_reject(request.user, po),
         "can_cancel": services.can_cancel(request.user, po),
         "cancel_form": CancelForm(),
     })
@@ -167,8 +213,70 @@ def po_confirm(request, doc_entry):
     if not services.can_confirm(request.user, po):
         raise PermissionDenied
     services.confirm(request, po)
-    messages.success(request, f"발주 {po.doc_num}을(를) 확인했습니다.")
+    messages.success(request, f"발주 {po.doc_num}을(를) 수락했습니다.")
     return redirect("orders:po_detail", doc_entry=po.doc_entry)
+
+
+@require_POST
+@role_required(Role.VENDOR)
+def po_bulk(request):
+    """발주조회에서 고른 발주를 한꺼번에 수락하거나 거부."""
+    action = request.POST.get("op")
+    reason = request.POST.get("reason", "").strip()[:1000]
+    ids = [int(x) for x in request.POST.getlist("ids") if x.isdigit()][:200]
+    back = request.POST.get("next") or reverse("orders:po_list")
+    if not back.startswith("/"):
+        back = reverse("orders:po_list")
+    if action not in ("accept", "reject") or not ids:
+        messages.error(request, "발주를 하나 이상 골라 주세요.")
+        return redirect(back)
+    if action == "reject" and not reason:
+        messages.error(request, "거부 사유를 적어 주세요.")
+        return redirect(back)
+    done, skipped = [], []
+    for po in services.scoped_orders(request.user).filter(doc_entry__in=ids):
+        ok = services.can_confirm(request.user, po) if action == "accept" else services.can_reject(request.user, po)
+        if not ok:
+            skipped.append(po.doc_num)
+            continue
+        if action == "accept":
+            services.confirm(request, po)
+        else:
+            services.reject(request, po, reason)
+        done.append(po.doc_num)
+    word = "수락" if action == "accept" else "거부"
+    if done:
+        messages.success(request, f"발주 {len(done)}건을 {word}했습니다.")
+    if skipped:
+        messages.warning(request, f"{len(skipped)}건은 {word}할 수 없는 상태라 건너뛰었습니다: {', '.join(map(str, skipped[:10]))}")
+    return redirect(back)
+
+
+@require_POST
+@role_required(Role.VENDOR)
+def po_reject(request, doc_entry):
+    po = _get_po(request, doc_entry)
+    reason = request.POST.get("reason", "").strip()[:1000]
+    if not services.can_reject(request.user, po):
+        raise PermissionDenied
+    if not reason:
+        messages.error(request, "거부 사유를 적어 주세요.")
+    else:
+        services.reject(request, po, reason)
+        messages.success(request, f"발주 {po.doc_num}을(를) 거부했습니다.")
+    return redirect("orders:po_detail", doc_entry=po.doc_entry)
+
+
+@role_required(Role.PURCHASER, Role.VENDOR)
+def po_print(request, doc_entry):
+    po = _get_po(request, doc_entry)
+    lines = list(po.lines.order_by("line_num"))
+    services.log_activity(request, "po_print", f"PO {po.doc_num}", doc_entry=po.doc_entry)
+    return render(request, "orders/po_print.html", {
+        "po": po, "lines": lines, "company": settings.MAIL_COMPANY_NAME,
+        "subtotal": sum(l.line_total for l in lines), "printed_at": timezone.localtime(),
+        "blank_rows": range(max(0, 12 - len(lines))),
+    })
 
 
 @require_POST

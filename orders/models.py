@@ -8,9 +8,10 @@ from django.utils import timezone
 
 class PoConfirmation(models.Model):
     class Status(models.TextChoices):
-        CONFIRMED = "confirmed", "확인"
-        NEEDS_RECONFIRM = "needs_reconfirm", "변경됨, 재확인 필요"
-        CANCELED = "canceled", "확인 취소"
+        CONFIRMED = "confirmed", "확정"
+        NEEDS_RECONFIRM = "needs_reconfirm", "변경됨, 재수락 필요"
+        CANCELED = "canceled", "확정 취소"
+        REJECTED = "rejected", "거부"
 
     # 복사본 표가 다시 만들어져도 확인 기록이 지워지지 않도록 SAP 문서번호를 그대로 보관 (FK 제약 없음)
     po = models.ForeignKey(
@@ -28,6 +29,7 @@ class PoConfirmation(models.Model):
     )
     canceled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.TextField("취소 사유", blank=True)
+    reject_reason = models.TextField("거부 사유", blank=True)
 
     class Meta:
         ordering = ["-confirmed_at"]

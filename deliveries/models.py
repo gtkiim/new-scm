@@ -74,11 +74,17 @@ class DeliveryLine(models.Model):
     unit = models.CharField("단위", max_length=20, blank=True)
     quantity = models.DecimalField("납품 수량", max_digits=19, decimal_places=4)
     lot_no = models.CharField("LOT", max_length=50, blank=True)
+    package_qty = models.PositiveIntegerField("포장수량", null=True, blank=True)
+    price = models.DecimalField("발주단가", max_digits=19, decimal_places=4, null=True, blank=True)
     received_qty = models.DecimalField("SAP 입고 수량", max_digits=19, decimal_places=4, default=0)
 
     class Meta:
         ordering = ["line_no"]
         indexes = [models.Index(fields=["po_doc_entry", "po_line_num"])]
+
+    @property
+    def amount(self):
+        return (self.price or 0) * self.quantity
 
     @property
     def fully_received(self):

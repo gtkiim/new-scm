@@ -2,19 +2,21 @@
 {% load humanize %}
 {% block title %}발주 {{ po.doc_num }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'orders:po_list' %}">← 발주 목록</a></p>
+<p><a href="{% url 'orders:po_list' %}">← 발주조회</a></p>
 <div class="toolbar">
   <h1>발주 {{ po.doc_num }}</h1>
-  <div>
+  <div class="actions">
     <span class="badge {% if po.status != 'open' %}muted{% endif %}">SAP {{ po.get_status_display }}</span>
-    {% if current and current.status == "confirmed" %}<span class="badge ok">확인 {{ current.confirmed_at|date:"m-d H:i" }}</span>
-    {% elif current and current.status == "needs_reconfirm" %}<span class="badge bad">변경됨, 재확인 필요</span>
-    {% elif po.status == "open" %}<span class="badge warn">미확인</span>{% endif %}
+    {% if current and current.status == "confirmed" %}<span class="pill ok">확정 {{ current.confirmed_at|date:"m-d H:i" }}</span>
+    {% elif current and current.status == "needs_reconfirm" %}<span class="pill bad">변경됨, 재수락 필요</span>
+    {% elif current and current.status == "rejected" %}<span class="pill muted">거부 {{ current.confirmed_at|date:"m-d H:i" }}</span>
+    {% elif po.status == "open" %}<span class="pill warn">신규(수락대기)</span>{% endif %}
+    <a href="{% url 'orders:po_print' po.doc_entry %}" target="_blank" role="button" class="btn-outline small">발주서 출력</a>
   </div>
 </div>
 
 {% if diff %}
-<div class="notice bad"><strong>확인한 뒤 SAP에서 발주 내용이 바뀌었습니다.</strong> 바뀐 내용을 보고 다시 확인해 주세요.
+<div class="notice bad"><strong>수락한 뒤 SAP에서 발주 내용이 바뀌었습니다.</strong> 바뀐 내용을 보고 다시 수락해 주세요.
   <ul style="margin:.4rem 0 0">{% for d in diff %}<li>{{ d }}</li>{% endfor %}</ul></div>
 {% endif %}
 
@@ -47,17 +49,25 @@
   </tbody>
 </table></div>
 
+{% if current and current.status == "rejected" %}<div class="notice info">{{ current.confirmed_by.get_name }}님이 {{ current.confirmed_at|date:"Y-m-d H:i" }}에 거부했습니다 · 사유: {{ current.reject_reason }}</div>{% endif %}
 {% if can_confirm %}
-<form method="post" action="{% url 'orders:po_confirm' po.doc_entry %}">
+<div class="actions" style="margin-bottom:1rem">
+<form method="post" action="{% url 'orders:po_confirm' po.doc_entry %}" style="margin:0">
   {% csrf_token %}
-  <button type="submit">{% if current and current.status == "needs_reconfirm" %}바뀐 내용 확인{% else %}발주 확인{% endif %}</button>
-  <small class="muted">확인하면 확인한 사람, 시각, 접속 IP가 기록됩니다.</small>
+  <button type="submit" class="btn-accept">{% if current and current.status == "needs_reconfirm" %}바뀐 내용 수락{% else %}수락{% endif %}</button>
 </form>
+{% if can_reject %}
+<details style="margin:0"><summary role="button" class="btn-danger">거부</summary>
+  <form method="post" action="{% url 'orders:po_reject' po.doc_entry %}" class="inline-form" style="margin-top:.6rem">{% csrf_token %}
+    <input name="reason" maxlength="1000" required placeholder="거부 사유 (예: 납기 어려움, 12/20 가능)" aria-label="거부 사유"><button type="submit" class="btn-danger">거부하기</button></form>
+</details>{% endif %}
+<small class="muted">수락하거나 거부하면 처리한 사람, 시각, 접속 IP가 기록됩니다.</small>
+</div>
 {% endif %}
 
 {% if can_cancel %}
 <details>
-  <summary class="secondary">확인 취소 (구매관리자)</summary>
+  <summary class="secondary">확정 취소 (구매관리자)</summary>
   <form method="post" action="{% url 'orders:po_cancel' po.doc_entry %}">
     {% csrf_token %}
     <label>{{ cancel_form.reason.label }} {{ cancel_form.reason }}</label>
@@ -98,21 +108,21 @@
     <label>{{ drawing_form.note.label }} {{ drawing_form.note }}</label>
     <button type="submit">올리기</button>
   </form>
-  <small class="muted">도면은 품목에 붙습니다. 같은 품목이 들어간 다른 발주에서도 이 도면이 보이고, 가장 최근에 올린 도면이 '현재' 도면입니다. 이미 확인된 미결 발주는 '재확인 필요'로 바뀝니다.</small>
+  <small class="muted">도면은 품목에 붙습니다. 같은 품목이 들어간 다른 발주에서도 이 도면이 보이고, 가장 최근에 올린 도면이 '현재' 도면입니다. 이미 확정된 미결 발주는 '변경(재수락 필요)'로 바뀝니다.</small>
 </details>
 {% endif %}
 
-<h2 class="section">확인 이력</h2>
+<h2 class="section">처리 이력</h2>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>확인 시각</th><th>확인한 사람</th><th>IP</th><th>상태</th><th>비고</th></tr></thead>
+  <thead><tr><th>처리 시각</th><th>처리한 사람</th><th>IP</th><th>상태</th><th>비고</th></tr></thead>
   <tbody>
   {% for c in history %}
   <tr>
     <td>{{ c.confirmed_at|date:"Y-m-d H:i" }}</td><td>{{ c.confirmed_by.get_name }}</td><td>{{ c.confirmed_ip|default:"" }}</td>
-    <td>{% if c.status == "confirmed" and not c.is_current %}이전 확인{% else %}{{ c.get_status_display }}{% endif %}</td>
-    <td>{% if c.status == "canceled" %}{{ c.canceled_by.get_name }} · {{ c.canceled_at|date:"m-d H:i" }} · {{ c.cancel_reason }}{% elif c.changed_at %}변경 감지 {{ c.changed_at|date:"m-d H:i" }}{% endif %}</td>
+    <td>{% if c.status == "confirmed" and not c.is_current %}이전 확정{% elif c.status == "rejected" and not c.is_current %}이전 거부{% else %}{{ c.get_status_display }}{% endif %}</td>
+    <td>{% if c.status == "canceled" %}{{ c.canceled_by.get_name }} · {{ c.canceled_at|date:"m-d H:i" }} · {{ c.cancel_reason }}{% elif c.status == "rejected" %}{{ c.reject_reason }}{% if c.changed_at %} · 변경 감지 {{ c.changed_at|date:"m-d H:i" }}{% endif %}{% elif c.changed_at %}변경 감지 {{ c.changed_at|date:"m-d H:i" }}{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="5" class="muted">아직 확인하지 않았습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="5" class="muted">아직 수락이나 거부를 하지 않았습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 {% endblock %}

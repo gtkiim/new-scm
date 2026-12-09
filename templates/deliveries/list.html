@@ -2,38 +2,87 @@
 {% load humanize %}
 {% block title %}납품서 조회/출력{% endblock %}
 {% block content %}
-<div class="toolbar"><h1>납품서 조회/출력</h1>
-  {% if user.is_vendor %}<a href="{% url 'deliveries:create' %}" role="button">+ 납품서 생성</a>{% endif %}</div>
-<nav class="tabs" aria-label="상태">
-  {% for key, label in tabs %}<a href="?status={{ key }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-</nav>
-<form method="get" class="filters">
-  <input type="hidden" name="status" value="{{ status }}">
-  {% if user.is_purchaser %}<label>외주업체 <select name="partner"><option value="">전체</option>
-    {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>{% endif %}
-  <label>{{ filter.q.label }} {{ filter.q }}</label>
-  <label>{{ filter.date_from.label }} {{ filter.date_from }}</label>
-  <label>{{ filter.date_to.label }} {{ filter.date_to }}</label>
-  <button type="submit" class="secondary">찾기</button>
+<h1 class="page-title">납품서 조회/출력</h1>
+<form method="get" class="search-panel">
+  {% if user.is_purchaser %}<label class="sp-field"><span>업체</span><select name="partner"><option value="">전체</option>
+    {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>
+  {% else %}<label class="sp-field"><span>업체</span><input value="{% for p in own_partners %}{{ p.card_code }} {{ p.card_name }}{% if not forloop.last %}, {% endif %}{% endfor %}" readonly></label>{% endif %}
+  <label class="sp-field"><span>발주번호</span><input name="q" value="{{ q }}" placeholder="발주번호 또는 납품서번호"></label>
+  <label class="sp-field"><span>자재번호</span><input name="item" value="{{ item }}"></label>
+  <label class="sp-field"><span>입고완료여부</span><select name="done">{% for v, l in done_choices %}<option value="{{ v }}" {% if v == done %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <div class="sp-actions"><button type="submit" class="btn-search">Search</button><a href="{% url 'deliveries:list' %}" role="button" class="btn-reset">Reset</a></div>
 </form>
-<p class="muted">{{ page.paginator.count }}건</p>
-<div class="overflow"><table class="striped">
-  <thead><tr><th>납품서 번호</th>{% if user.is_purchaser %}<th>외주업체</th>{% endif %}<th>출하일</th><th>입고 예정일</th><th class="num">품목</th><th class="num">총 수량</th><th>상태</th><th>출력</th><th></th></tr></thead>
-  <tbody>
-  {% for d in page %}
-  <tr>
-    <td><a href="{% url 'deliveries:detail' d.pk %}">{{ d.number }}</a></td>
-    {% if user.is_purchaser %}<td>{{ d.partner.card_name }}</td>{% endif %}
-    <td>{{ d.ship_date|date:"Y-m-d" }}</td>
-    <td>{{ d.arrival_date|date:"Y-m-d" }}{% if d.status == "submitted" %}{% if d.arrival_date == today %} <span class="badge warn">오늘</span>{% elif d.arrival_date < today %} <span class="badge bad">지남</span>{% endif %}{% endif %}</td>
-    <td class="num">{{ d.line_count }}</td>
-    <td class="num">{{ d.total_qty|floatformat:-2|intcomma }}</td>
-    <td>{% include "deliveries/_status.html" %}</td>
-    <td class="muted">{% if d.print_count %}{{ d.print_count }}회{% else %}-{% endif %}</td>
-    <td><a href="{% url 'deliveries:print' d.pk %}" target="_blank" role="button" class="small secondary outline">출력</a></td>
-  </tr>
-  {% empty %}<tr><td colspan="9" class="muted">납품서가 없습니다.</td></tr>{% endfor %}
-  </tbody>
-</table></div>
+
+<form method="post" action="{% url 'deliveries:bulk' %}" id="dl-form">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="op" value=""><input type="hidden" name="reason" value="">
+  <div class="result-bar">
+    <span class="muted">Results : <strong>{{ page.paginator.count|intcomma }}</strong></span>
+    <div class="actions">
+      {% if user.is_vendor %}<a href="{% url 'deliveries:create' %}" role="button" class="btn-outline">+ 납품서 생성</a>{% endif %}
+      <button type="button" class="btn-outline" data-op="print">납품서</button>
+      {% if user.is_purchaser %}<button type="button" class="btn-accept" data-op="receive">입고 확인</button>{% endif %}
+      <button type="button" class="btn-danger" data-op="cancel">납품서 취소</button>
+    </div>
+  </div>
+  <div class="overflow"><table class="grid-table">
+    <thead><tr><th class="c"><input type="checkbox" id="check-all" aria-label="모두 고르기"></th><th class="c">No</th><th class="c">납품서번호</th>
+      {% if user.is_purchaser %}<th class="c">업체명</th>{% endif %}
+      <th class="c">발주번호</th><th class="c">SAP 품목코드</th><th>자재명</th><th class="num">단가</th><th class="c">차수</th>
+      <th class="c">출하일</th><th class="c">납기일</th><th class="num">납품수량</th><th class="num">포장수량</th><th class="num">금액</th>
+      <th class="c">입고완료여부</th><th class="c">입고일</th></tr></thead>
+    <tbody>
+    {% for l in page %}
+    <tr>
+      <td class="c"><input type="checkbox" name="ids" value="{{ l.pk }}" aria-label="{{ l.delivery.number }} {{ l.item_code }} 고르기"></td>
+      <td class="c muted">{{ l.no }}</td>
+      <td class="c"><a href="{% url 'deliveries:detail' l.delivery_id %}">{{ l.delivery.number }}</a></td>
+      {% if user.is_purchaser %}<td class="c">{{ l.delivery.partner.card_name }}</td>{% endif %}
+      <td class="c"><a href="{% url 'orders:po_detail' l.po_doc_entry %}">{{ l.po_doc_num }}</a></td>
+      <td class="c">{{ l.item_code }}</td><td>{{ l.description }}</td>
+      <td class="num">{{ l.price|floatformat:-2|intcomma|default:"-" }}</td>
+      <td class="c">{{ l.seq|default:"-" }}</td>
+      <td class="c">{{ l.delivery.ship_date|date:"Y-m-d" }}</td>
+      <td class="c">{{ l.due|date:"Y-m-d"|default:"-" }}</td>
+      <td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td>
+      <td class="num">{{ l.package_qty|default:"" }}</td>
+      <td class="num">{% if l.price is not None %}{{ l.amount|floatformat:0|intcomma }}{% endif %}</td>
+      <td class="c">{% if l.delivery.status == "received" %}<span class="pill ok">Y</span>{% elif l.delivery.status == "canceled" %}<span class="pill muted">취소</span>{% elif l.received_qty %}<span class="pill warn">일부</span>{% else %}<span class="pill warn">N</span>{% endif %}</td>
+      <td class="c">{{ l.delivery.received_at|date:"Y-m-d"|default:"" }}</td>
+    </tr>
+    {% empty %}<tr><td colspan="16" class="muted c">납품서가 없습니다.</td></tr>{% endfor %}
+    </tbody>
+    {% if page.paginator.count %}<tfoot><tr><th></th><th class="c">합계</th><th colspan="{% if user.is_purchaser %}9{% else %}8{% endif %}"></th>
+      <th class="num">{{ totals.qty|floatformat:-2|intcomma }}</th><th class="num">{{ totals.pkg|default:0|intcomma }}</th><th class="num">{{ totals.amt|floatformat:0|intcomma }}</th><th colspan="2"></th></tr></tfoot>{% endif %}
+  </table></div>
+</form>
 {% include "_pagination.html" %}
+<dialog id="cancel-dialog"><article>
+  <header><strong>납품서 취소</strong></header>
+  <p class="muted">고른 줄이 들어 있는 납품서 전체를 취소합니다. 입고 완료된 납품서는 취소할 수 없습니다.</p>
+  <input id="cancel-reason" maxlength="300" placeholder="취소 사유" aria-label="취소 사유">
+  <footer><button type="button" class="secondary" id="cancel-close">닫기</button> <button type="button" class="btn-danger" id="cancel-ok">취소하기</button></footer>
+</article></dialog>
+<script>
+(() => {
+  const f = document.getElementById('dl-form'); if (!f) return;
+  const all = document.getElementById('check-all');
+  all && all.addEventListener('change', () => f.querySelectorAll('input[name=ids]').forEach(c => c.checked = all.checked));
+  const ids = () => [...f.querySelectorAll('input[name=ids]:checked')].map(c => c.value);
+  const dlg = document.getElementById('cancel-dialog');
+  f.querySelectorAll('[data-op]').forEach(b => b.addEventListener('click', () => {
+    const picked = ids();
+    if (!picked.length) { alert('줄을 먼저 골라 주세요.'); return; }
+    const op = b.dataset.op;
+    if (op === 'print') { window.open('{% url "deliveries:print_many" %}?' + picked.map(i => 'ids=' + i).join('&'), '_blank'); return; }
+    if (op === 'receive') { if (confirm('고른 줄의 납품서를 입고 확인할까요?')) { f.op.value = 'receive'; f.submit(); } return; }
+    dlg.showModal(); document.getElementById('cancel-reason').focus();
+  }));
+  document.getElementById('cancel-close').onclick = () => dlg.close();
+  document.getElementById('cancel-ok').onclick = () => {
+    const r = document.getElementById('cancel-reason').value.trim();
+    if (!r) return;
+    f.op.value = 'cancel'; f.reason.value = r; f.submit();
+  };
+})();
+</script>
 {% endblock %}

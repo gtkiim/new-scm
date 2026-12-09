@@ -2,55 +2,101 @@
 {% load humanize %}
 {% block title %}납품서 생성{% endblock %}
 {% block content %}
-<div class="toolbar"><h1>납품서 생성</h1>
-  <a href="{% url 'deliveries:list' %}" role="button" class="secondary outline">납품서 조회/출력</a></div>
-<p class="page-sub">이번에 보낼 품목에만 수량을 적으세요. 미납 잔량에서 이미 납품 예정인 수량을 뺀 만큼까지 적을 수 있습니다.</p>
-
+<h1 class="page-title">납품서 생성</h1>
+<div class="info-strip">※ <strong>확정(수락)된 발주</strong> 중 납품 가능한 품목만 표시됩니다. 납품가능 수량은 잔량에서 아직 입고되지 않은 납품서 수량을 뺀 값입니다.</div>
 {% if errors %}<div class="notice error">{% for e in errors %}{{ e }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
 
-<form method="get" class="filters">
-  {% if partners|length > 1 %}<label>회사 <select name="partner" onchange="this.form.submit()">
-    {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner.pk %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}
-  </select></label>{% else %}<input type="hidden" name="partner" value="{{ partner.pk }}">{% endif %}
-  <label>발주번호·품목 <input name="q" value="{{ q }}"></label>
-  <button type="submit" class="secondary">찾기</button>
+<form method="get" class="search-panel">
+  {% if partners|length > 1 %}<label class="sp-field"><span>업체</span><select name="partner">
+    {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner.pk %}selected{% endif %}>{{ p.card_code }} {{ p.card_name }}</option>{% endfor %}</select></label>
+  {% else %}<label class="sp-field"><span>업체</span><input value="{{ partner.card_code }} {{ partner.card_name }}" readonly></label>{% endif %}
+  <label class="sp-field"><span>발주번호</span><input name="q" value="{{ q }}"></label>
+  <label class="sp-field"><span>자재번호</span><input name="item" value="{{ item }}" placeholder="품목코드 또는 이름"></label>
+  <div class="sp-actions"><button type="submit" class="btn-search">Search</button><a href="{% url 'deliveries:create' %}" role="button" class="btn-reset">Reset</a></div>
 </form>
 
 <form method="post" id="dn-form">
   {% csrf_token %}<input type="hidden" name="partner" value="{{ partner.pk }}">
-  <h3>1. 납품할 품목 <small class="muted">{{ partner.card_name }} · 납품 가능한 줄 {{ rows|length }}개</small></h3>
-  <div class="overflow"><table class="striped lines-input">
-    <thead><tr><th>발주번호</th><th>품목코드</th><th>품목명</th><th>납기일</th><th class="num">미납 잔량</th><th class="num">납품 예정</th><th class="num">납품 가능</th><th>이번 납품 수량</th><th>LOT</th></tr></thead>
+  <div class="result-bar">
+    <span class="muted">Results : <strong>{{ rows|length }}</strong></span>
+    <div class="actions"><button type="button" class="btn-accept" id="dn-open" {% if not rows %}disabled{% endif %}>납품서 생성</button></div>
+  </div>
+  <div class="overflow"><table class="grid-table" id="dn-table">
+    <thead><tr><th class="c"><input type="checkbox" id="check-all" aria-label="모두 고르기"></th><th class="c">No</th><th class="c">발주번호</th><th class="c">자재번호</th><th>자재명</th>
+      <th class="num">발주량</th><th class="num">발주단가</th><th class="num">입고량</th><th class="c">납기일</th><th class="num">납품</th><th class="num">잔량</th>
+      <th class="c">예정수량</th><th class="c">포장수량</th><th class="num">예정금액</th><th class="num">납품가능</th></tr></thead>
     <tbody>
     {% for r in rows %}
-    <tr>
-      <td><a href="{% url 'orders:po_detail' r.po.doc_entry %}" target="_blank">{{ r.po.doc_num }}</a></td>
-      <td>{{ r.item_code }}</td><td>{{ r.description|truncatechars:28 }}</td>
-      <td>{{ r.ship_date|default:r.po.doc_due_date|date:"Y-m-d" }}{% if r.ship_date and r.ship_date < today %} <span class="badge bad">지남</span>{% endif %}</td>
+    <tr data-price="{{ r.price }}" data-max="{{ r.available }}">
+      <td class="c"><input type="checkbox" name="ids" value="{{ r.pk }}" {% if r.checked %}checked{% endif %} aria-label="{{ r.po.doc_num }} {{ r.item_code }} 고르기"></td>
+      <td class="c muted">{{ forloop.counter }}</td>
+      <td class="c"><a href="{% url 'orders:po_detail' r.po.doc_entry %}" target="_blank">{{ r.po.doc_num }}</a></td>
+      <td class="c">{{ r.item_code }}</td><td>{{ r.description }}</td>
+      <td class="num">{{ r.quantity|floatformat:-2|intcomma }}</td>
+      <td class="num">{{ r.price|floatformat:-2|intcomma }}</td>
+      <td class="num">{{ r.received|floatformat:-2|intcomma }}</td>
+      {% with due=r.ship_date|default:r.po.doc_due_date %}<td class="c {% if due < today %}bad-text strong{% endif %}">{{ due|date:"Y-m-d" }}</td>{% endwith %}
+      <td class="num">{{ r.pending_qty|floatformat:-2|intcomma }}</td>
       <td class="num">{{ r.open_qty|floatformat:-2|intcomma }}</td>
-      <td class="num">{% if r.pending_qty %}{{ r.pending_qty|floatformat:-2|intcomma }}{% else %}<span class="muted">-</span>{% endif %}</td>
-      <td class="num"><strong>{{ r.available|floatformat:-2|intcomma }}</strong> {{ r.unit }}</td>
-      <td><input name="qty_{{ r.pk }}" value="{{ r.entered_qty }}" inputmode="decimal" placeholder="0" aria-label="{{ r.item_code }} 납품 수량" data-max="{{ r.available }}"></td>
-      <td><input name="lot_{{ r.pk }}" value="{{ r.entered_lot }}" maxlength="50" aria-label="{{ r.item_code }} LOT"></td>
+      <td class="c"><input class="cell-input qty" name="qty_{{ r.pk }}" value="{{ r.entered_qty }}" inputmode="decimal" placeholder="0" aria-label="{{ r.item_code }} 예정수량"></td>
+      <td class="c"><input class="cell-input pkg" name="pkg_{{ r.pk }}" value="{{ r.entered_pkg }}" inputmode="numeric" placeholder="1" aria-label="{{ r.item_code }} 포장수량"></td>
+      <td class="num amt">0</td>
+      <td class="num"><strong>{{ r.available|floatformat:-2|intcomma }}</strong></td>
     </tr>
-    {% empty %}<tr><td colspan="9" class="muted">납품할 수 있는 미결 발주가 없습니다.</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="15" class="muted c">납품할 수 있는 확정 발주가 없습니다. 발주조회에서 발주를 먼저 수락해 주세요.</td></tr>{% endfor %}
     </tbody>
+    {% if rows %}<tfoot><tr><th></th><th class="c">합계</th><th colspan="9"></th><th class="num" id="sum-qty">0</th><th class="num" id="sum-pkg">0</th><th class="num" id="sum-amt">0</th><th></th></tr></tfoot>{% endif %}
   </table></div>
 
-  <h3>2. 출하 정보</h3>
-  <section class="panel">
-    <div class="grid-2">
-      {% for field in form %}<label>{{ field.label }}{{ field }}{% if field.errors %}<small class="errorlist">{{ field.errors|join:" " }}</small>{% endif %}</label>{% endfor %}
-    </div>
-    <button type="submit" {% if not rows %}disabled{% endif %}>납품서 만들기</button>
-  </section>
+  <dialog id="dn-dialog" {% if open_dialog %}open{% endif %}>
+    <article>
+      <header><strong>출하 정보</strong></header>
+      <div class="grid-2">
+        {% for field in form %}<label>{{ field.label }}{{ field }}{% if field.errors %}<small class="errorlist">{{ field.errors|join:" " }}</small>{% endif %}</label>{% endfor %}
+      </div>
+      <p class="muted" id="dn-summary"></p>
+      <footer><button type="button" class="secondary" id="dn-close">닫기</button> <button type="submit" class="btn-accept">납품서 만들기</button></footer>
+    </article>
+  </dialog>
 </form>
 <script>
-document.getElementById('dn-form').addEventListener('input', e => {
-  const el = e.target; if (!el.dataset.max) return;
-  const v = parseFloat(el.value.replace(/,/g, '')); const max = parseFloat(el.dataset.max);
-  el.setAttribute('aria-invalid', el.value && (isNaN(v) || v <= 0 || v > max) ? 'true' : 'false');
-  if (!el.value) el.removeAttribute('aria-invalid');
-});
+(() => {
+  const t = document.getElementById('dn-table'); if (!t) return;
+  const num = v => { const n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
+  const fmt = n => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  const recalc = () => {
+    let q = 0, p = 0, a = 0;
+    t.querySelectorAll('tbody tr[data-price]').forEach(tr => {
+      const qi = tr.querySelector('.qty'), on = tr.querySelector('input[name=ids]').checked;
+      const qty = num(qi.value), amt = qty * num(tr.dataset.price);
+      tr.querySelector('.amt').textContent = fmt(amt);
+      const bad = qi.value && (qty <= 0 || qty > num(tr.dataset.max));
+      qi.setAttribute('aria-invalid', bad ? 'true' : 'false'); if (!qi.value) qi.removeAttribute('aria-invalid');
+      tr.classList.toggle('picked', on);
+      if (on) { q += qty; p += num(tr.querySelector('.pkg').value); a += amt; }
+    });
+    document.getElementById('sum-qty').textContent = fmt(q);
+    document.getElementById('sum-pkg').textContent = fmt(p);
+    document.getElementById('sum-amt').textContent = fmt(a);
+    return { q, a };
+  };
+  t.addEventListener('input', e => {
+    if (e.target.classList.contains('qty')) e.target.closest('tr').querySelector('input[name=ids]').checked = !!e.target.value;
+    recalc();
+  });
+  t.addEventListener('change', recalc);
+  const all = document.getElementById('check-all');
+  all.addEventListener('change', () => { t.querySelectorAll('input[name=ids]').forEach(c => c.checked = all.checked); recalc(); });
+  const dlg = document.getElementById('dn-dialog');
+  document.getElementById('dn-open').addEventListener('click', () => {
+    const n = t.querySelectorAll('input[name=ids]:checked').length;
+    if (!n) { alert('납품할 품목을 골라 주세요.'); return; }
+    const s = recalc();
+    document.getElementById('dn-summary').textContent = `품목 ${n}개 · 예정수량 ${fmt(s.q)} · 예정금액 ${fmt(s.a)}`;
+    dlg.showModal ? (dlg.open || dlg.showModal()) : dlg.setAttribute('open', '');
+  });
+  document.getElementById('dn-close').addEventListener('click', () => dlg.close());
+  recalc();
+})();
 </script>
 {% endblock %}

@@ -35,17 +35,22 @@ def _po_cards(qs, today, purchaser=False):
     start, end = services.week_range(today)
     open_qs = qs.filter(status=PurchaseOrder.Status.OPEN)
     cards = [
-        {"label": "확인이 필요한 발주", "value": services.confirm_state_filter(qs, "todo").count(), "f": "todo", "tone": "warn"},
+        {"label": "수락 대기 발주", "value": services.confirm_state_filter(qs, "todo").count(), "f": "todo", "tone": "warn"},
         {"label": "이번 주 납기", "value": open_qs.filter(doc_due_date__range=(start, end)).count(), "f": "due_week"},
         {"label": "납기 지난 미납", "value": open_qs.filter(doc_due_date__lt=today, lines__open_qty__gt=0).distinct().count(),
          "f": "overdue", "tone": "bad"},
     ]
     if purchaser:
         cards.append({
-            "label": f"{settings.UNCONFIRMED_ALERT_DAYS}일 넘게 확인 안 된 발주",
+            "label": f"{settings.UNCONFIRMED_ALERT_DAYS}일 넘게 수락 안 된 발주",
             "value": services.confirm_state_filter(qs, "todo").filter(
                 doc_date__lte=today - timedelta(days=settings.UNCONFIRMED_ALERT_DAYS)).count(),
             "f": "stale", "tone": "bad",
+        })
+        cards.append({
+            "label": "외주업체가 거부한 발주",
+            "value": services.confirm_state_filter(open_qs, "rejected").count(),
+            "f": "", "q": "confirm=rejected", "tone": "bad",
         })
     else:
         cards.append({"label": "최근 7일 새 발주", "value": qs.filter(doc_date__gte=today - timedelta(days=7)).count(), "f": "new7"})
