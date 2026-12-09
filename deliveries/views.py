@@ -1,6 +1,7 @@
 from datetime import date
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -172,12 +173,11 @@ def _back(request):
     return nxt if nxt.startswith("/") else reverse("deliveries:list")
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
-def delivery_print_many(request):
-    """조회 화면에서 고른 줄들의 납품서를 한 번에 출력 (한 장에 납품서 하나)."""
-    ds = _picked_deliveries(request)
-    if not ds:
-        raise Http404
+# 한 납품서를 같은 내용으로 두 장 출력: 공급자(업체) 보관용, 공급받는자(우리 회사) 보관용
+PRINT_COPIES = ("공급자 보관용", "공급받는자 보관용")
+
+
+def _render_print(request, ds):
     docs = []
     for d in ds:
         Delivery.objects.filter(pk=d.pk).update(print_count=F("print_count") + 1)
@@ -186,7 +186,18 @@ def delivery_print_many(request):
         docs.append({"d": d, "lines": lines, "barcode": services.barcode_svg(d.number),
                      "total_qty": sum(l.quantity for l in lines), "total_pkg": sum(l.package_qty or 0 for l in lines),
                      "total_amt": sum(l.amount for l in lines), "blank_rows": range(max(0, 10 - len(lines)))})
-    return render(request, "deliveries/print.html", {"docs": docs, "printed_at": timezone.localtime()})
+    return render(request, "deliveries/print.html", {
+        "docs": docs, "copies": PRINT_COPIES, "company": settings.MAIL_COMPANY_NAME,
+        "printed_at": timezone.localtime()})
+
+
+@role_required(Role.PURCHASER, Role.VENDOR)
+def delivery_print_many(request):
+    """조회 화면에서 고른 줄들의 납품서를 한 번에 출력 (한 장에 납품서 하나)."""
+    ds = _picked_deliveries(request)
+    if not ds:
+        raise Http404
+    return _render_print(request, ds)
 
 
 @require_POST
@@ -234,15 +245,7 @@ def delivery_detail(request, pk):
 @role_required(Role.PURCHASER, Role.VENDOR)
 def delivery_print(request, pk):
     d = _get(request, pk)
-    Delivery.objects.filter(pk=d.pk).update(print_count=F("print_count") + 1)
-    log_activity(request, "delivery.print", d.number)
-    lines = list(d.lines.all())
-    return render(request, "deliveries/print.html", {
-        "docs": [{"d": d, "lines": lines, "barcode": services.barcode_svg(d.number),
-                  "total_qty": sum(l.quantity for l in lines), "total_pkg": sum(l.package_qty or 0 for l in lines),
-                  "total_amt": sum(l.amount for l in lines), "blank_rows": range(max(0, 10 - len(lines)))}],
-        "printed_at": timezone.localtime(),
-    })
+    return _render_print(request, [d])
 
 
 @require_POST
