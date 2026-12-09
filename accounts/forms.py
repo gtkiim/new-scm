@@ -35,10 +35,10 @@ def temp_password(length=14):
 class UserForm(forms.ModelForm):
     partners = forms.ModelMultipleChoiceField(
         label="연결할 SAP 거래처",
-        queryset=BusinessPartner.objects.filter(active=True),
+        queryset=BusinessPartner.objects.filter(active=True).order_by("card_name"),
         required=False,
-        widget=forms.SelectMultiple(attrs={"size": 8}),
-        help_text="외주업체 계정은 반드시 하나 이상 연결해야 합니다.",
+        widget=forms.SelectMultiple(attrs={"size": 10, "id": "id_partners"}),
+        help_text="외주업체 계정은 반드시 하나 이상 연결해야 합니다. 위 칸에 회사명이나 거래처코드를 쳐서 찾고, 클릭해서 고르세요.",
     )
 
     class Meta:
@@ -52,7 +52,7 @@ class UserForm(forms.ModelForm):
         role = data.get("role")
         partners = data.get("partners")
         if role == Role.VENDOR and not partners:
-            self.add_error("partners", "협력사 계정은 거래처를 연결해야 합니다.")
+            self.add_error("partners", "외주업체 계정은 SAP 거래처를 하나 이상 연결해야 합니다.")
         if role in (Role.PURCHASER, Role.ADMIN) and partners:
             self.add_error("partners", "내부 사용자는 거래처를 연결하지 않습니다.")
         username = data.get("username", "")

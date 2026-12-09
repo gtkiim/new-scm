@@ -9,6 +9,14 @@
   {% for field in form %}
     {% if field.name == "is_active" %}
       <label>{{ field }} {{ field.label }}</label>
+    {% elif field.name == "partners" %}
+      <div id="partner-box">
+      <label>{{ field.label }}
+        <input type="search" id="partner-q" placeholder="회사명 또는 거래처코드로 찾기" autocomplete="off">
+        {{ field }}</label>
+      <p id="partner-picked" class="muted" style="margin:.2rem 0 .4rem"></p>
+      </div>
+      {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
     {% else %}
       <label>{{ field.label }} {{ field }}</label>
       {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
@@ -38,4 +46,27 @@
 </div>
 {% endif %}
 </div>
+<script>
+(() => {
+  const sel = document.getElementById('id_partners'); if (!sel) return;
+  const q = document.getElementById('partner-q'), picked = document.getElementById('partner-picked');
+  const role = document.getElementById('id_role'), box = document.getElementById('partner-box');
+  // 한 번 클릭으로 고르고 다시 클릭하면 빠지게 (Ctrl 없이)
+  sel.addEventListener('mousedown', e => {
+    if (e.target.tagName !== 'OPTION') return;
+    e.preventDefault(); e.target.selected = !e.target.selected; sel.dispatchEvent(new Event('change'));
+  });
+  const show = () => {
+    const names = [...sel.selectedOptions].map(o => o.text);
+    picked.textContent = names.length ? '고른 거래처: ' + names.join(', ') : '고른 거래처 없음';
+  };
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    for (const o of sel.options) o.hidden = t && !o.selected && !o.text.toLowerCase().includes(t);
+  });
+  const toggle = () => { box.style.opacity = role.value === 'vendor' ? 1 : .45; };
+  sel.addEventListener('change', show); role && role.addEventListener('change', toggle);
+  show(); role && toggle();
+})();
+</script>
 {% endblock %}
