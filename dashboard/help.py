@@ -4,7 +4,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import Http404
 from django.shortcuts import redirect, render
 
-UPDATED = "2026-12-09"
+UPDATED = "2026-12-10"
 
 # key: (탭 이름, 본문 템플릿, 로그인 없이 볼 수 있는지)
 GUIDES = {

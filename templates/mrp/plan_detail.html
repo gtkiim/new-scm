@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}MRP {{ plan.number }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'mrp:plan_list' %}">← 구매 MRP 목록</a></p>
+<div class="toolbar">
+  <div>
+    <span class="muted">{{ plan.number }}</span>
+    <h1 style="margin:0">{{ plan.title }}</h1>
+  </div>
+  <div class="actions">
+    {% if plan.is_locked %}<span class="badge ok">발주 완료 · 수정 불가</span>{% else %}<span class="badge">작성 중</span>{% endif %}
+    <a href="{% url 'mrp:plan_export' plan.pk %}" role="button" class="secondary outline">엑셀</a>
+    {% if not plan.is_locked %}
+    <a href="{% url 'mrp:plan_edit' plan.pk %}" role="button" class="secondary outline">상위품목 수정</a>
+    <form method="post" action="{% url 'mrp:plan_recalc' plan.pk %}" style="margin:0"
+      {% if edited_count %}onsubmit="return confirm('직접 고친 수량·업체 {{ edited_count }}건이 계산값으로 돌아갑니다. 다시 계산할까요?')"{% endif %}>
+      {% csrf_token %}<button type="submit" class="secondary">SAP 최신값으로 다시 계산</button></form>
+    {% endif %}
+    <form method="post" action="{% url 'mrp:plan_status' plan.pk %}" style="margin:0">{% csrf_token %}
+      <button type="submit" class="{% if plan.is_locked %}secondary outline{% endif %}">{% if plan.is_locked %}작성 중으로 되돌리기{% else %}B1 발주 입력 완료{% endif %}</button></form>
+  </div>
+</div>
+
+{% if plan.calc_error %}<div class="notice error">{{ plan.calc_error }} 잠시 뒤 '다시 계산'을 눌러 주세요.</div>{% endif %}
+{% for w in warnings %}<div class="notice warn">{{ w }}</div>{% endfor %}
+
+<section class="panel meta-grid">
+  <div><span class="muted">계산 시각 (SAP 재고 기준)</span><strong>{{ plan.calculated_at|date:"Y-m-d H:i"|default:"-" }}</strong></div>
+  <div><span class="muted">발주할 품목</span><strong>{{ order_count }}개 · {{ groups|length }}개 업체</strong></div>
+  <div><span class="muted">초안 금액 (최근 구매단가)</span><strong>{{ grand_total|floatformat:0|intcomma }}원</strong></div>
+  <div><span class="muted">등록</span><strong>{{ plan.created_by.get_name }} · {{ plan.created_at|date:"Y-m-d" }}</strong></div>
+</section>
+{% if plan.note %}<p class="muted" style="white-space:pre-line">{{ plan.note }}</p>{% endif %}
+
+<h3>상위품목</h3>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>#</th><th>상위품목</th><th class="num">필요수량</th><th>필요일</th><th class="num">재고 차감</th><th class="num">전개 수량</th><th>BOM</th></tr></thead>
+  <tbody>{% for d in demands %}
+  <tr><td>{{ d.line_no }}</td><td>{{ d.item_code }} <span class="muted">{{ d.item_name }}</span></td>
+    <td class="num">{{ d.quantity|floatformat:-2|intcomma }} {{ d.unit }}</td><td>{{ d.need_date|date:"Y-m-d" }}</td>
+    <td class="num">{{ d.on_hand|floatformat:-2|intcomma }}</td><td class="num"><strong>{{ d.net_qty|floatformat:-2|intcomma }}</strong></td>
+    <td>{% if d.has_bom %}<span class="badge ok">있음</span>{% else %}<span class="badge bad">없음</span>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+
+<div class="toolbar"><h3>구매오더 초안 (업체별)</h3>
+  <small class="muted">발주 마감일 = 필요일 - 제작기간. 빨간 날짜는 마감이 지난 품목입니다.</small></div>
+{% if groups %}
+<form method="post" action="{% url 'mrp:plan_save_draft' plan.pk %}">
+  {% csrf_token %}
+  <datalist id="mrp-vendors">{% for code, name in vendors %}<option value="{{ code }}" label="{{ name }}"></option>{% endfor %}</datalist>
+  {% for g in groups %}
+  <section class="panel mrp-vendor">
+    <div class="toolbar" style="margin-top:0">
+      <h3>{% if g.vendor %}{{ g.vendor.card_name }} <span class="muted">{{ g.vendor.card_code }}</span>{% else %}<span class="badge bad">업체 미지정</span>{% endif %}</h3>
+      <span>{{ g.lines|length }}개 품목 · <strong>{{ g.total|floatformat:0|intcomma }}원</strong>
+        {% if g.late %} · <span class="badge bad">마감 지남 {{ g.late }}</span>{% endif %}</span>
+    </div>
+    <div class="overflow"><table class="striped lines-input">
+      <thead><tr><th>품목</th><th>필요일</th><th class="num">제작기간</th><th>발주 마감일</th><th class="num">계산 수량</th>
+        <th>발주 수량</th><th>단위</th><th class="num">최근 단가</th><th class="num">금액</th><th>업체코드</th></tr></thead>
+      <tbody>{% for ln in g.lines %}
+      <tr>
+        <td>{{ ln.item_code }} <span class="muted">{{ ln.item_name }}</span>{% if ln.edited %} <span class="badge warn">고침</span>{% endif %}</td>
+        <td>{{ ln.need_date|date:"m-d" }}</td>
+        <td class="num">{% if ln.lead_days is None %}<span class="muted">-</span>{% else %}{{ ln.lead_days }}일{% endif %}</td>
+        <td>{% if ln.late %}<strong class="text-bad" style="color:#B42318">{{ ln.order_by|date:"Y-m-d" }}</strong>{% else %}{{ ln.order_by|date:"Y-m-d" }}{% endif %}</td>
+        <td class="num muted">{{ ln.suggested_qty|floatformat:-2|intcomma }}</td>
+        <td>{% if plan.is_locked %}{{ ln.order_qty|floatformat:-2|intcomma }}{% else %}<input name="qty_{{ ln.pk }}" value="{{ ln.order_qty|floatformat:-4 }}" inputmode="decimal" style="width:7rem;min-width:0">{% endif %}</td>
+        <td>{{ ln.unit }}</td>
+        <td class="num">{{ ln.price|floatformat:-2|intcomma }}</td>
+        <td class="num">{{ ln.amount|floatformat:0|intcomma }}</td>
+        <td>{% if plan.is_locked %}{{ ln.vendor_id|default:"-" }}{% else %}<input name="vendor_{{ ln.pk }}" value="{{ ln.vendor_id|default:'' }}" list="mrp-vendors" autocomplete="off" style="width:7rem;min-width:0">{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% endfor %}
+  {% if not plan.is_locked %}<p><button type="submit">고친 수량·업체 저장</button>
+    <small class="muted">수량을 0으로 하면 초안에서 빠집니다. 업체코드를 바꾸면 그 업체 묶음으로 옮겨집니다.</small></p>{% endif %}
+</form>
+{% elif plan.calculated_at %}
+<div class="notice success">재고와 미입고 발주로 모두 충분합니다. 새로 발주할 품목이 없습니다.</div>
+{% endif %}
+
+<details class="panel">
+  <summary><strong>계산 내역</strong> <span class="muted">하위품목 {{ lines|length }}개 (부족 없는 품목 포함)</span></summary>
+  <div class="overflow"><table class="striped">
+    <thead><tr><th>품목</th><th class="num">소요량</th><th class="num">재고</th><th class="num">미입고 발주</th><th class="num">부족분</th>
+      <th class="num">MOQ</th><th class="num">배수</th><th class="num">계산 수량</th><th>기본 업체</th><th>어느 상위품목에서</th></tr></thead>
+    <tbody>{% for ln in lines %}
+    <tr><td>{{ ln.item_code }} <span class="muted">{{ ln.item_name }}</span></td>
+      <td class="num">{{ ln.gross_qty|floatformat:-2|intcomma }}</td><td class="num">{{ ln.on_hand|floatformat:-2|intcomma }}</td>
+      <td class="num">{{ ln.on_order|floatformat:-2|intcomma }}</td>
+      <td class="num">{% if ln.shortage > 0 %}<strong>{{ ln.shortage|floatformat:-2|intcomma }}</strong>{% else %}<span class="badge ok">충분</span>{% endif %}</td>
+      <td class="num">{{ ln.moq|floatformat:-2|intcomma }}</td><td class="num">{{ ln.multiple|floatformat:-2|intcomma }}</td>
+      <td class="num">{{ ln.suggested_qty|floatformat:-2|intcomma }}</td><td>{{ ln.default_vendor_code|default:"-" }}</td>
+      <td class="muted">{% for s in ln.sources %}{{ s.parent }} {{ s.qty }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</details>
+
+{% if not plan.is_locked %}
+<form method="post" action="{% url 'mrp:plan_delete' plan.pk %}" onsubmit="return confirm('이 MRP를 지울까요?')" style="margin-top:1rem">
+  {% csrf_token %}<button type="submit" class="small btn-danger">이 MRP 지우기</button></form>
+{% endif %}
+{% endblock %}

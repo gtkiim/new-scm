@@ -67,3 +67,34 @@ class MockSource(SapSource):
     def goods_receipt_lines(self, doc_entries):
         wanted = set(doc_entries)
         return [r for r in self._rows("PDN1") if r["DocEntry"] in wanted]
+
+    def boms(self, parent_codes):
+        wanted = set(parent_codes)
+        heads = {r["Code"]: r for r in self._rows("OITT")}
+        out = []
+        for r in self._rows("ITT1"):
+            if r["Father"] in wanted and r.get("Type", 4) == 4 and r["Father"] in heads:
+                out.append({"Father": r["Father"], "Qauntity": heads[r["Father"]].get("Qauntity", 1),
+                            "Code": r["Code"], "Quantity": r["Quantity"], "ChildNum": r.get("ChildNum", 0)})
+        return out
+
+    def item_planning(self, item_codes):
+        from django.conf import settings
+
+        wanted = set(item_codes)
+        out = []
+        for r in self._rows("OITM"):
+            if r["ItemCode"] not in wanted:
+                continue
+
+            def val(field):
+                return r.get(field) if field else None
+
+            out.append({
+                "ItemCode": r["ItemCode"], "ItemName": r.get("ItemName"), "InvntryUom": r.get("InvntryUom") or r.get("BuyUnitMsr"),
+                "BuyUnitMsr": r.get("BuyUnitMsr"), "OnHand": r.get("OnHand", 0), "OnOrder": r.get("OnOrder", 0),
+                "U_MrpVendor": val(settings.SAP_ITEM_VENDOR_FIELD), "U_MrpMoq": val(settings.SAP_ITEM_MOQ_FIELD),
+                "U_MrpMultiple": val(settings.SAP_ITEM_MULTIPLE_FIELD), "U_MrpLead": val(settings.SAP_ITEM_LEAD_FIELD),
+                "U_MrpPrice": val(settings.SAP_ITEM_PRICE_FIELD),
+            })
+        return out

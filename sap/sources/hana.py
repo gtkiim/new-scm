@@ -168,13 +168,64 @@ class HanaSource(SapSource):
             rows.extend(self._query(sql, tuple(chunk)))
         return rows
 
+    def _chunked(self, sql_head, codes, tail=""):
+        rows = []
+        codes = [str(c) for c in dict.fromkeys(codes) if c]
+        for i in range(0, len(codes), 500):
+            chunk = codes[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            rows.extend(self._query(sql_head.format(marks=marks) + tail, tuple(chunk)))
+        return rows
+
+    def boms(self, parent_codes):
+        # ITT1.Type = 4 : 품목 줄 (자원·텍스트 줄은 뺌). OITT."Qauntity"는 SAP 열 이름 철자 그대로
+        sql = (
+            f'SELECT T1."Father",T0."Qauntity",T1."Code",T1."Quantity",T1."ChildNum" '
+            f'FROM {self.t("ITT1")} T1 JOIN {self.t("OITT")} T0 ON T0."Code" = T1."Father" '
+            f'WHERE T1."Type" = 4 AND T1."Father" IN ({{marks}})'
+        )
+        return self._chunked(sql, parent_codes, ' ORDER BY T1."Father",T1."ChildNum"')
+
+    @staticmethod
+    def planning_columns():
+        def col(name):
+            return q(name) if name else "NULL"
+
+        return (
+            f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder",'
+            f'{col(settings.SAP_ITEM_VENDOR_FIELD)} AS "U_MrpVendor",{col(settings.SAP_ITEM_MOQ_FIELD)} AS "U_MrpMoq",'
+            f'{col(settings.SAP_ITEM_MULTIPLE_FIELD)} AS "U_MrpMultiple",{col(settings.SAP_ITEM_LEAD_FIELD)} AS "U_MrpLead",'
+            f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice"'
+        )
+
+    def item_planning(self, item_codes):
+        sql = f'SELECT {self.planning_columns()} FROM {self.t("OITM")} WHERE "ItemCode" IN ({{marks}})'
+        return self._chunked(sql, item_codes)
+
     def ping(self):
         """접속과 각 테이블 조회 권한 확인. 결과: {테이블: 건수 또는 오류}"""
         out = {}
-        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "OSLP"]:
+        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "OSLP", "OITT", "ITT1"]:
             try:
                 row = next(self._query(f'SELECT COUNT(*) AS "N" FROM {self.t(table)}'))
                 out[table] = row["N"]
             except Exception as exc:  # 권한 없음 등
                 out[table] = f"오류: {exc}"
+        # 구매 MRP가 읽는 품목 마스터 열 (설정의 SAP_ITEM_*_FIELD)
+        try:
+            n = next(self._query(
+                f'SELECT COUNT(*) AS "N" FROM (SELECT {self.planning_columns()} FROM {self.t("OITM")} LIMIT 1)'
+            ))["N"]
+            out["OITM 구매 MRP 열"] = f"읽기 가능 ({n})"
+        except Exception as exc:
+            out["OITM 구매 MRP 열"] = f"오류: {exc}"
         return out
+
+    def planning_sample(self, limit=10):
+        """구매 MRP 값이 채워진 품목 몇 개 (check_hana --mrp)."""
+        sql = (
+            f'SELECT {self.planning_columns()} FROM {self.t("OITM")} '
+            f'WHERE "PrchseItem" = \'Y\' AND "ItemCode" IN (SELECT DISTINCT "Code" FROM {self.t("ITT1")} WHERE "Type" = 4) '
+            f'LIMIT {int(limit)}'
+        )
+        return list(self._query(sql))

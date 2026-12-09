@@ -51,3 +51,14 @@ class SapSource(ABC):
     @abstractmethod
     def goods_receipt_lines(self, doc_entries: list[int]) -> Iterable[dict]:
         """PDN1 줄 (BaseType=22면 BaseEntry/BaseLine이 발주와 줄)"""
+
+    # ── 구매 MRP용 (계산할 때 그때그때 읽음) ──
+
+    @abstractmethod
+    def boms(self, parent_codes: list[str]) -> Iterable[dict]:
+        """OITT + ITT1 (품목 줄만). 열: Father, Qauntity(머리 기준 수량), Code(하위품목), Quantity"""
+
+    @abstractmethod
+    def item_planning(self, item_codes: list[str]) -> Iterable[dict]:
+        """OITM 재고·계획 값. 열: ItemCode, ItemName, InvntryUom, BuyUnitMsr, OnHand, OnOrder,
+        U_MrpVendor, U_MrpMoq, U_MrpMultiple, U_MrpLead, U_MrpPrice (설정의 SAP_ITEM_*_FIELD 열을 이 이름으로)"""

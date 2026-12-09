@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p><a href="{% if plan %}{% url 'mrp:plan_detail' plan.pk %}{% else %}{% url 'mrp:plan_list' %}{% endif %}">← 돌아가기</a></p>
+<h1>{{ title }}</h1>
+<form method="post" class="panel" id="mrp-form">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="grid-2">
+    <label>{{ form.title.label }} {{ form.title }} {{ form.title.errors }}</label>
+    <label>{{ form.note.label }} {{ form.note }}</label>
+  </div>
+
+  <h3>상위품목</h3>
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}<div class="notice error">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
+  <div class="overflow"><table class="lines-input" id="mrp-demands">
+    <thead><tr><th>#</th><th>상위품목코드</th><th>품목명</th><th>필요수량</th><th>필요일</th></tr></thead>
+    <tbody>
+    {% for f in formset %}
+      <tr><td class="muted">{{ forloop.counter }}</td><td>{{ f.item_code }}{{ f.item_code.errors }}</td>
+        <td class="mrp-name muted"></td>
+        <td>{{ f.quantity }}{{ f.quantity.errors }}</td><td>{{ f.need_date }}{{ f.need_date.errors }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <datalist id="mrp-items"></datalist>
+  <p><button type="button" class="secondary outline small" id="mrp-add-row">+ 줄 추가</button></p>
+  <small class="muted">품목코드나 품목명 두 글자 이상을 넣으면 SAP 품목을 찾아 줍니다. 빈 줄은 무시합니다.
+    필요일은 상위품목을 만들기 시작해야 하는 날(하위품목이 들어와 있어야 하는 날)입니다.</small>
+
+  <div style="margin-top:1.5rem"><button type="submit">{% if plan %}저장하고 다시 계산{% else %}등록하고 계산{% endif %}</button></div>
+</form>
+<script src="{% static 'js/mrp.js' %}" data-lookup="{% url 'mrp:item_lookup' %}"></script>
+{% endblock %}

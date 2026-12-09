@@ -150,8 +150,60 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
             pdn1.append({"DocEntry": gentry, "LineNum": i, "BaseType": 22, "BaseEntry": po["DocEntry"],
                          "BaseLine": ln["LineNum"], "ItemCode": ln["ItemCode"], "Quantity": ln["Quantity"] - ln["OpenQty"]})
 
+    oitt, itt1 = add_mrp_data(oitm, por1, supplier_groups, seed)
+
     return {"_meta": {"generated_for": _iso(today), "seed": seed, "note": "가짜 테스트 데이터"},
-            "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OPDN": opdn, "PDN1": pdn1, "OWOR": owor}
+            "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OPDN": opdn, "PDN1": pdn1, "OWOR": owor,
+            "OITT": oitt, "ITT1": itt1}
+
+
+# 완제품 BOM (하위품목코드, 수량). 머리 기준 수량(Qauntity)이 100인 BOM도 하나 둠
+BOMS = {
+    "FG-20001": (1, [("RM-10001", 0.2), ("RM-10002", 0.012), ("RM-10007", 0.001), ("PK-10002", 1), ("PK-10003", 1),
+                     ("PK-10006", 1), ("LB-10001", 1), ("LB-10002", 1), ("PK-10007", 0.05)]),
+    "FG-20002": (1, [("RM-10001", 0.18), ("RM-10004", 0.002), ("PK-10002", 1), ("PK-10004", 1), ("PK-10006", 1),
+                     ("LB-10003", 1), ("LB-10004", 1), ("PK-10007", 0.05)]),
+    "FG-20003": (100, [("RM-10001", 3.5), ("RM-10002", 0.5), ("RM-10005", 0.05), ("PK-10001", 100), ("PK-10004", 100),
+                       ("PK-10005", 100), ("LB-10001", 100), ("LB-10005", 100), ("PK-10007", 4)]),
+    "FG-20004": (1, [("RM-10001", 0.02), ("RM-10006", 0.001), ("PK-10001", 1), ("PK-10003", 1), ("PK-10005", 1),
+                     ("LB-10003", 1), ("LB-10005", 1)]),
+}
+
+
+def add_mrp_data(oitm, por1, supplier_groups, seed):
+    """품목 마스터의 재고·구매 값(기본 공급업체, MOQ, 배수, 리드타임, 최근 구매단가)과 BOM(OITT/ITT1)."""
+    rnd = random.Random(seed * 31 + 5)
+    vendor_by_group = {}
+    for card, prefix in supplier_groups.items():
+        vendor_by_group.setdefault(prefix, card)
+    on_order = {}
+    for ln in por1:
+        if ln["LineStatus"] == "O":
+            on_order[ln["ItemCode"]] = on_order.get(ln["ItemCode"], 0) + ln["OpenQty"]
+    for it in oitm:
+        prefix = it["ItemCode"].split("-")[0]
+        it["InvntryUom"] = it["BuyUnitMsr"]
+        it["OnOrder"] = on_order.get(it["ItemCode"], 0)
+        if prefix == "FG":
+            it.update(OnHand=rnd.choice([0, 0, 120, 500, 1500]), CardCode=None, MinOrdrQty=0, OrdrMulti=0,
+                      LeadTime=0, LastPurPrc=0, PrchseItem="N")
+            continue
+        kg = it["BuyUnitMsr"] == "KG"
+        it.update(
+            OnHand=rnd.choice([0, 25, 50, 100, 300, 800]) if kg else rnd.choice([0, 500, 1000, 3000, 8000, 20000]),
+            CardCode=vendor_by_group.get(prefix),
+            MinOrdrQty=rnd.choice([25, 50, 100, 200]) if kg else rnd.choice([1000, 2000, 5000, 10000]),
+            OrdrMulti=25 if kg else rnd.choice([0, 500, 1000]),
+            LeadTime=rnd.choice([3, 5, 7, 10, 14, 21]),
+            LastPurPrc=rnd.choice([3200, 4800, 8500, 12000, 25000]) if kg else rnd.choice([120, 250, 380, 450, 900, 1500]),
+            PrchseItem="Y",
+        )
+    oitt, itt1 = [], []
+    for father, (base_qty, comps) in BOMS.items():
+        oitt.append({"Code": father, "Qauntity": base_qty, "TreeType": "P"})
+        for i, (code, qty) in enumerate(comps):
+            itt1.append({"Father": father, "ChildNum": i, "Code": code, "Quantity": qty, "Type": 4})
+    return oitt, itt1
 
 
 def post_receipt(data: dict, card_code: str, picks: list[tuple[int, int, float]], num_at_card: str = "",
