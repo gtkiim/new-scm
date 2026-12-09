@@ -183,9 +183,12 @@ def _render_print(request, ds):
         Delivery.objects.filter(pk=d.pk).update(print_count=F("print_count") + 1)
         log_activity(request, "delivery.print", d.number)
         lines = list(d.lines.all())
+        for l in lines:  # B1 구매입고: 발주번호로 "복사 원본 → 구매오더", 품목코드로 품목 확인
+            l.po_bc = services.barcode_svg(str(l.po_doc_num), module_height=7)
+            l.item_bc = services.barcode_svg(l.item_code, module_height=7)
         docs.append({"d": d, "lines": lines, "barcode": services.barcode_svg(d.number),
                      "total_qty": sum(l.quantity for l in lines), "total_pkg": sum(l.package_qty or 0 for l in lines),
-                     "total_amt": sum(l.amount for l in lines), "blank_rows": range(max(0, 10 - len(lines)))})
+                     "total_amt": sum(l.amount for l in lines), "blank_rows": range(max(0, 8 - len(lines)))})
     return render(request, "deliveries/print.html", {
         "docs": docs, "copies": PRINT_COPIES, "company": settings.MAIL_COMPANY_NAME,
         "printed_at": timezone.localtime()})

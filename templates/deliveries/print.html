@@ -16,7 +16,9 @@ body { font-family: "Noto Sans KR", sans-serif; color: #111; margin: 0; backgrou
 table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; font-weight: 700; }
 .info th { width: 16%; text-align: left; } .num { text-align: right; } .c { text-align: center; }
-.lines td { height: 24px; } .sign { margin-top: 18px; } .sign td { height: 60px; width: 25%; vertical-align: top; }
+.lines td { height: 24px; }
+.lines td.bc { text-align: center; padding: 3px 4px 1px; } .lines td.bc svg { display: block; height: 8mm; width: auto; max-width: 100%; margin: 0 auto; } .lines td.bc div { font-size: 10px; letter-spacing: .5px; } .sign { margin-top: 18px; } .sign td { height: 60px; width: 25%; vertical-align: top; }
+.bc-help { margin: 8px 0 0; font-size: 10px; color: #333; }
 .foot { margin-top: 10px; color: #555; font-size: 10px; display: flex; justify-content: space-between; }
 .stamp { color: #B42318; border: 2px solid #B42318; padding: 2px 8px; font-weight: 700; }
 .bar small { display: block; margin-top: 6px; color: #555; font-size: 12px; }
@@ -41,12 +43,13 @@ th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; f
   <table class="lines">
     <thead><tr><th class="c">No</th><th>발주번호</th><th>품목코드</th><th>품목명</th><th class="num">수량</th><th class="c">단위</th><th class="num">포장</th><th class="num">단가</th><th class="num">금액</th><th class="c">검수</th></tr></thead>
     <tbody>
-    {% for l in lines %}<tr><td class="c">{{ l.line_no }}</td><td>{{ l.po_doc_num }}</td><td>{{ l.item_code }}</td><td>{{ l.description }}</td><td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td><td class="c">{{ l.unit }}</td><td class="num">{{ l.package_qty|default:"" }}</td><td class="num">{{ l.price|floatformat:-2|intcomma|default:"" }}</td><td class="num">{% if l.price is not None %}{{ l.amount|floatformat:0|intcomma }}{% endif %}</td><td></td></tr>{% endfor %}
+    {% for l in lines %}<tr><td class="c">{{ l.line_no }}</td><td class="bc">{{ l.po_bc|safe }}<div>{{ l.po_doc_num }}</div></td><td class="bc">{{ l.item_bc|safe }}<div>{{ l.item_code }}</div></td><td>{{ l.description }}</td><td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td><td class="c">{{ l.unit }}</td><td class="num">{{ l.package_qty|default:"" }}</td><td class="num">{{ l.price|floatformat:-2|intcomma|default:"" }}</td><td class="num">{% if l.price is not None %}{{ l.amount|floatformat:0|intcomma }}{% endif %}</td><td></td></tr>{% endfor %}
     {% for _ in doc.blank_rows %}<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
     <tr><th colspan="4">합계 ({{ lines|length }}개 품목)</th><th class="num">{{ doc.total_qty|floatformat:-2|intcomma }}</th><th></th><th class="num">{{ doc.total_pkg|default:"" }}</th><th></th><th class="num">{{ doc.total_amt|floatformat:0|intcomma }}</th><th></th></tr>
     </tbody>
   </table>
   <table class="sign"><tr><th>출하 담당</th><th>운송 담당</th><th>입고 검수</th><th>구매 확인</th></tr><tr><td></td><td></td><td></td><td></td></tr></table>
+  <p class="bc-help">B1 구매입고: 업체 선택 → 복사 원본 → 구매오더에서 <b>발주번호 바코드</b>를 찍어 발주를 불러오고, <b>품목코드 바코드</b>로 품목을 확인한 뒤 받은 수량을 입력하세요. 맨 위 바코드는 SCM 납품서 번호입니다.</p>
   <div class="foot"><span>새 SCM 출력 {{ printed_at|date:"Y-m-d H:i" }}</span><span>상태: {{ d.get_status_display }}</span></div>
 </div>
 {% endfor %}{% endwith %}{% endfor %}

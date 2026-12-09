@@ -280,14 +280,14 @@ def receipts_for(d):
     )
 
 
-def barcode_svg(text):
-    """납품서 번호를 Code128 바코드 SVG로. 입고 때 스캐너로 바로 찾을 수 있게."""
+def barcode_svg(text, module_height=12):
+    """Code128 바코드 SVG. 납품서 번호(SCM 스캔용), 줄마다 발주번호·품목코드(B1 구매입고용)."""
     import barcode
     from barcode.writer import SVGWriter
 
     buf = BytesIO()
     barcode.Code128(text, writer=SVGWriter()).write(
-        buf, options={"module_height": 12, "module_width": 0.3, "font_size": 0, "text_distance": 1, "quiet_zone": 2}
+        buf, options={"module_height": module_height, "module_width": 0.3, "font_size": 0, "text_distance": 1, "quiet_zone": 2}
     )
     svg = buf.getvalue().decode()
     return svg[svg.index("<svg"):]
