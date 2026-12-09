@@ -72,3 +72,40 @@ def test_failed_send_is_retried_then_given_up(users, synced, settings, monkeypat
     assert send_pending() == (0, 0)  # 최대 횟수에 닿으면 그만
     o = Outbox.objects.get()
     assert o.attempts == 2 and "smtp down" in o.last_error and o.sent_at is None
+
+
+def test_keepalive_once_a_day(settings, monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    import notify.services as ns
+
+    calls = []
+
+    class Conn:
+        def open(self):
+            calls.append(1)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(ns, "get_connection", lambda: Conn())
+    monkeypatch.setattr(ns, "_last_keepalive", None)
+    settings.EMAIL_HOST = ""
+    assert ns.keepalive() is False
+    settings.EMAIL_HOST = "smtp.example"
+    now = timezone.now()
+    assert ns.keepalive(now) is True
+    assert ns.keepalive(now + timedelta(hours=3)) is False
+    assert ns.keepalive(now + timedelta(hours=25)) is True
+    assert len(calls) == 2
+
+
+@pytest.mark.django_db
+def test_send_test_mail_command(settings):
+    from django.core.management import call_command
+
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    call_command("send_test_mail", "me@example.com")
+    assert mail.outbox[0].to == ["me@example.com"]

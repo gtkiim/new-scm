@@ -104,3 +104,30 @@ def send_pending(limit=200):
 
 def failed_q():
     return Q(sent_at__isnull=True, attempts__gte=settings.MAIL_MAX_ATTEMPTS)
+
+
+_last_keepalive = None
+
+
+def keepalive(now=None):
+    """하루 한 번 메일 서버에 로그인만 했다가 끊음.
+
+    메일플러그 앱 비밀번호는 2주 동안 로그인에 쓰지 않으면 자동으로 지워지므로,
+    새 발주가 한동안 없어도 비밀번호가 살아 있게 함. 돌려주는 값: 로그인 시도 여부.
+    """
+    global _last_keepalive
+    if not settings.EMAIL_HOST:
+        return False
+    now = now or timezone.now()
+    if _last_keepalive and now - _last_keepalive < timezone.timedelta(hours=24):
+        return False
+    _last_keepalive = now
+    conn = get_connection()
+    try:
+        conn.open()
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    return True

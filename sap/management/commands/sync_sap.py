@@ -21,14 +21,16 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS(f"[{run.started_at:%H:%M:%S}] 성공 ({counts})"))
             else:
                 self.stderr.write(f"[{run.started_at:%H:%M:%S}] 실패: {run.error}")
-            from notify.services import send_pending
+            from notify.services import keepalive, send_pending
 
             try:
                 sent, failed = send_pending()
                 if sent or failed:
                     self.stdout.write(f"  메일: 보냄 {sent}, 실패 {failed}")
+                if loop and keepalive():
+                    self.stdout.write("  메일 서버 로그인 확인 (하루 한 번)")
             except Exception as exc:  # 메일 문제로 동기화가 멈추면 안 됨
-                self.stderr.write(f"  메일 보내기 오류: {exc}")
+                self.stderr.write(f"  메일 오류: {exc}")
             if not loop:
                 break
             full = False
