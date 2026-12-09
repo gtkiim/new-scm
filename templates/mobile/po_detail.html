@@ -1,0 +1,33 @@
+{% extends "mobile/base.html" %}{% load humanize %}
+{% block back %}<a href="{% url 'm:po_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
+{% block heading %}발주 {{ po.doc_num }}{% endblock %}
+{% block content %}
+<section class="mbox">
+  <div class="mrow-top"><strong>{{ po.partner.card_name }}</strong><span class="pill {{ po.state_tone }}">{{ po.state_label }}</span></div>
+  <dl class="mdl">
+    <dt>발주일</dt><dd>{{ po.doc_date|date:"Y-m-d" }}</dd>
+    <dt>납기일</dt><dd>{{ po.doc_due_date|date:"Y-m-d" }}</dd>
+    <dt>구매 담당</dt><dd>{{ po.buyer_name }}</dd>
+    <dt>합계금액</dt><dd>{{ po.doc_total|floatformat:0|intcomma }} {{ po.currency }}</dd>
+  </dl>
+</section>
+<h2 class="mh2">품목 {{ lines|length }}개</h2>
+{% for ln in lines %}
+<section class="mline">
+  <div class="mrow-top"><strong>{{ ln.description }}</strong><span class="muted">{{ ln.item_code }}</span></div>
+  <div class="mrow-meta"><span>수량 {{ ln.quantity|floatformat:-2|intcomma }} {{ ln.unit }}</span><span>잔량 {{ ln.open_qty|floatformat:-2|intcomma }}</span></div>
+  <div class="mrow-meta"><span>단가 {{ ln.price|floatformat:-2|intcomma }}</span><span>납기 {{ ln.ship_date|date:"m-d" }}</span></div>
+</section>
+{% endfor %}
+{% if can_confirm or can_reject %}
+<div class="mactions">
+  {% if can_confirm %}<form method="post" action="{% url 'm:po_accept' po.doc_entry %}">{% csrf_token %}<button type="submit" class="mbtn primary">수락</button></form>{% endif %}
+  {% if can_reject %}<button type="button" class="mbtn danger" onclick="document.getElementById('rej').showModal()">거부</button>{% endif %}
+</div>
+<dialog id="rej" class="mdialog"><form method="post" action="{% url 'm:po_reject' po.doc_entry %}">{% csrf_token %}
+  <h3>발주 {{ po.doc_num }} 거부</h3><textarea name="reason" rows="3" placeholder="거부 사유 (구매 담당자에게 전달됩니다)" required></textarea>
+  <div class="mactions"><button type="button" class="mbtn" onclick="this.closest('dialog').close()">닫기</button><button type="submit" class="mbtn danger">거부하기</button></div>
+</form></dialog>
+{% endif %}
+<p class="mlink"><a href="{% url 'orders:po_print' po.doc_entry %}">발주서 보기 / PDF</a></p>
+{% endblock %}

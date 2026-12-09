@@ -1,0 +1,6 @@
+<form class="msearch" method="get">
+  <input type="hidden" name="f" value="{{ f }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ placeholder }}" enterkeyhint="search">
+  <button type="submit">찾기</button>
+</form>
+<nav class="mchips">{% for key, label in filters %}<a href="?f={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}"{% if key == f %} class="on"{% endif %}>{{ label }}</a>{% endfor %}</nav>

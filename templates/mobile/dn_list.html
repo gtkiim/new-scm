@@ -1,0 +1,12 @@
+{% extends "mobile/base.html" %}{% load humanize %}
+{% block heading %}납품서{% endblock %}
+{% block content %}
+{% include "mobile/_filters.html" with placeholder="납품서 번호 또는 업체명" %}
+{% for d in rows %}
+<a class="mrow" href="{% url 'm:dn_detail' d.number %}">
+  <div class="mrow-top"><strong>{{ d.number }}</strong>{% include "mobile/_dn_status.html" %}</div>
+  {% if user.is_purchaser %}<div class="mrow-name">{{ d.partner.card_name }}</div>{% endif %}
+  <div class="mrow-meta"><span>입고 예정 {{ d.arrival_date|date:"m-d" }}</span><span>품목 {{ d.lines.all|length }}개</span></div>
+</a>
+{% empty %}<p class="mempty">해당하는 납품서가 없습니다.</p>{% endfor %}
+{% endblock %}

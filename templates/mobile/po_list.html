@@ -1,0 +1,13 @@
+{% extends "mobile/base.html" %}{% load humanize %}
+{% block heading %}발주{% endblock %}
+{% block content %}
+{% include "mobile/_filters.html" with placeholder="발주번호 또는 업체명" %}
+{% for po in rows %}
+<a class="mrow" href="{% url 'm:po_detail' po.doc_entry %}">
+  <div class="mrow-top"><strong>{{ po.doc_num }}</strong><span class="pill {{ po.state_tone }}">{{ po.state_label }}</span></div>
+  {% if user.is_purchaser %}<div class="mrow-name">{{ po.partner.card_name }}</div>{% endif %}
+  <div class="mrow-meta"><span>납기 {{ po.doc_due_date|date:"m-d" }}</span><span>{{ po.doc_total|floatformat:0|intcomma }} {{ po.currency }}</span></div>
+</a>
+{% empty %}<p class="mempty">해당하는 발주가 없습니다.</p>{% endfor %}
+{% if rows|length == 50 %}<p class="mempty">최근 50건만 보입니다. 검색으로 좁혀 주세요.</p>{% endif %}
+{% endblock %}

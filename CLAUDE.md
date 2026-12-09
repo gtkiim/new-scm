@@ -14,3 +14,9 @@
 - `dashboard/help.py`의 `UPDATED` 날짜를 바꾼다.
 - 앱의 상단 "도움말"과 로그인 화면 링크로 열린다. 외주업체용은 로그인 없이 볼 수 있다.
 - `tests/test_help.py`가 설명서에 쓴 이미지가 모두 있는지 확인한다.
+
+## 휴대폰·단말기 화면
+
+- `/m/` (`mobile/`, `templates/mobile/`, `static/css/mobile.css`). PC 화면과 같은 서비스 함수를 쓴다.
+- 휴대폰 브라우저는 홈에서 `/m/`으로 자동 이동한다. "PC 화면으로"를 누르면 쿠키로 PC 화면을 유지한다.
+- PC 화면을 바꾸면 같은 기능의 모바일 화면도 맞는지 본다. 설명서의 모바일 캡처는 `static/help/img/m-*.png`.

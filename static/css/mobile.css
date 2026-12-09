@@ -1,0 +1,67 @@
+/* 휴대폰·휴대용 단말기 화면 (/m/). 큰 글씨, 큰 버튼, 한 손 조작. */
+:root { --b: #154998; --b2: #0E3672; --soft: #E1EAF7; --bg: #EEF3FA; --line: #D6E0EE; --t: #1D1F23; --mu: #5B5F66; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; font-size: 16px; color: var(--t); background: var(--bg); padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+a { color: var(--b); }
+.mh { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px; background: var(--b); color: #fff; }
+.mh h1 { flex: 1; margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-logo img { height: 26px; display: block; }
+.mh-back { color: #fff; text-decoration: none; font-size: 34px; line-height: 1; padding: 0 8px 4px 0; }
+.mh-user { font-size: 13px; color: #CFE0F7; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mm { padding: 14px; max-width: 640px; margin: 0 auto; }
+.mhello { margin: 4px 2px 12px; color: var(--mu); }
+.mcards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mcard { display: flex; flex-direction: column; gap: 6px; padding: 14px; background: #fff; border-radius: 14px; text-decoration: none; color: var(--t); border: 1px solid var(--line); min-height: 96px; }
+.mcard span { font-size: 14px; color: var(--mu); }
+.mcard strong { font-size: 32px; line-height: 1; }
+.mcard.warn strong { color: #B54708; } .mcard.bad strong { color: #B42318; } .mcard.zero strong { color: #A0A4AA; }
+.mbig { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 16px 0; height: 60px; border-radius: 14px; background: var(--b); color: #fff; font-size: 18px; font-weight: 700; text-decoration: none; border: 0; width: 100%; }
+.mbig.ghost { background: #fff; color: var(--b); border: 2px solid var(--b); }
+.mbig svg, .mtab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.msearch { display: flex; gap: 8px; margin-bottom: 10px; }
+.msearch input { flex: 1; height: 46px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 16px; }
+.msearch button { height: 46px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--b); color: #fff; font-size: 16px; }
+.mchips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
+.mchips::-webkit-scrollbar { display: none; }
+.mchips a { flex: none; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); text-decoration: none; color: var(--t); font-size: 14px; }
+.mchips a.on { background: var(--b); border-color: var(--b); color: #fff; font-weight: 700; }
+.mrow, .mline, .mbox { display: block; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; text-decoration: none; color: var(--t); }
+.mrow:active { background: var(--soft); }
+.mrow-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mrow-top strong { font-size: 17px; }
+.mrow-name { margin-top: 2px; font-size: 15px; }
+.mrow-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 14px; color: var(--mu); }
+.mqty { font-size: 18px; font-weight: 700; color: var(--t); }
+.muted { color: var(--mu); font-size: 13px; }
+.pill { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; background: #EEF0F3; color: #5B5F66; white-space: nowrap; }
+.pill.ok { background: #E4F3E9; color: #11643A; } .pill.warn { background: #FEF0C7; color: #93370D; } .pill.bad { background: #FEE4E2; color: #B42318; }
+.mdl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0 0; font-size: 15px; }
+.mdl dt { color: var(--mu); } .mdl dd { margin: 0; }
+.mh2 { font-size: 15px; margin: 18px 2px 8px; color: var(--mu); font-weight: 500; }
+.mactions { display: flex; gap: 8px; margin: 14px 0; }
+.mactions > * { flex: 1; }
+.mactions form { margin: 0; display: flex; }
+.mbtn { width: 100%; height: 54px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-size: 17px; font-weight: 700; color: var(--t); }
+.mbtn.primary { background: var(--b); border-color: var(--b); color: #fff; }
+.mbtn.danger { background: #fff; border-color: #B42318; color: #B42318; }
+.mdialog { border: 0; border-radius: 16px; padding: 18px; width: min(92vw, 420px); }
+.mdialog h3 { margin: 0 0 10px; }
+.mdialog textarea, .mreceive input, .mscan input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 16px; font-family: inherit; }
+.mreceive { margin: 16px 0; display: grid; gap: 10px; }
+.mscan { display: grid; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.mscan label { font-weight: 700; }
+.mscan input { height: 60px; font-size: 22px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.mhint { margin: 10px 4px; }
+#cam { width: 100%; border-radius: 12px; background: #000; }
+.mnote { padding: 12px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 15px; border: 1px solid; }
+.mnote.success { background: #ECFDF3; border-color: #ABEFC6; color: #067647; }
+.mnote.error { background: #FEF3F2; border-color: #FECDCA; color: #B42318; }
+.mempty { text-align: center; color: var(--mu); padding: 24px 0; }
+.mlink { text-align: center; margin: 16px 0; }
+.mf { margin: 28px 0 8px; text-align: center; font-size: 14px; color: var(--mu); }
+.mf form { display: inline; } .mf button { background: none; border: 0; color: var(--b); font-size: 14px; padding: 0; text-decoration: underline; font-family: inherit; }
+.mtab { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.mtab a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 6px; font-size: 12px; color: var(--mu); text-decoration: none; }
+.mtab a.on { color: var(--b); font-weight: 700; }
+.mscan input::placeholder { font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; }

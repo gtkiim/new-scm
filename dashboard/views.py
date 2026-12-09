@@ -59,6 +59,9 @@ def _po_cards(qs, today, purchaser=False):
 
 @login_required
 def home(request):
+    from mobile.views import wants_mobile
+    if wants_mobile(request) and request.user.role in (Role.VENDOR, Role.PURCHASER):
+        return redirect("m:home")
     user = request.user
     today = timezone.localdate()
     ctx = {"last_login": _last_login_info(user), "today": today}

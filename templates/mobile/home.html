@@ -1,0 +1,15 @@
+{% extends "mobile/base.html" %}
+{% block heading %}오늘 할 일{% endblock %}
+{% block content %}
+<p class="mhello">{{ user.get_name }}님, 안녕하세요.</p>
+<div class="mcards">
+  {% for label, n, url, qs, tone in cards %}
+  <a class="mcard {% if n %}{{ tone }}{% else %}zero{% endif %}" href="{% url url %}?{{ qs }}"><span>{{ label }}</span><strong>{{ n }}</strong></a>
+  {% endfor %}
+</div>
+{% if user.is_purchaser %}
+<a class="mbig" href="{% url 'm:scan' %}"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>납품서 바코드 스캔</a>
+{% else %}
+<a class="mbig" href="{% url 'm:po_list' %}?f=new">수락할 발주 보기</a>
+{% endif %}
+{% endblock %}
