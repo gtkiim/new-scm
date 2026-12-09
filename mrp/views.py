@@ -37,7 +37,7 @@ def _save_demands(plan, formset):
                                  quantity=d["quantity"], need_date=d["need_date"])
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 def item_lookup(request):
     """등록 화면에서 품목코드를 넣으면 품목명을 보여 주는 작은 조회 (JSON)."""
     from django.http import JsonResponse
@@ -56,7 +56,7 @@ def _calc(request, plan):
     log_activity(request, "mrp_calc", plan.number, ok=not plan.calc_error)
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_list(request):
     qs = MrpPlan.objects.select_related("created_by").annotate(
         demand_count=Count("demands", distinct=True),
@@ -76,7 +76,7 @@ def plan_list(request):
                                                   "querystring": params.urlencode()})
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_create(request):
     form = PlanForm(request.POST or None)
     formset = DemandFormSet(request.POST or None, prefix="d", initial=[{}] * 5)
@@ -95,7 +95,7 @@ def plan_create(request):
     return render(request, "mrp/plan_form.html", {"form": form, "formset": formset, "title": "MRP 등록"})
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_edit(request, pk):
     plan = get_object_or_404(MrpPlan, pk=pk)
     if plan.is_locked:
@@ -118,7 +118,7 @@ def plan_edit(request, pk):
                                                   "title": f"MRP 수정: {plan.number}"})
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_detail(request, pk):
     plan = get_object_or_404(MrpPlan.objects.select_related("created_by"), pk=pk)
     groups = services.draft_groups(plan)
@@ -132,7 +132,7 @@ def plan_detail(request, pk):
     })
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
 def plan_recalc(request, pk):
     plan = get_object_or_404(MrpPlan, pk=pk)
@@ -153,7 +153,7 @@ def _parse_qty(raw):
     return v if v >= 0 else None
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
 def plan_save_draft(request, pk):
     """초안의 발주 수량과 업체 고치기."""
@@ -198,7 +198,7 @@ def plan_save_draft(request, pk):
     return redirect("mrp:plan_detail", pk=plan.pk)
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
 def plan_status(request, pk):
     plan = get_object_or_404(MrpPlan, pk=pk)
@@ -211,7 +211,7 @@ def plan_status(request, pk):
     return redirect("mrp:plan_detail", pk=plan.pk)
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
 def plan_delete(request, pk):
     plan = get_object_or_404(MrpPlan, pk=pk)
@@ -229,7 +229,7 @@ def _num(v):
     return float(v) if v is not None else None
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_export(request, pk):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill

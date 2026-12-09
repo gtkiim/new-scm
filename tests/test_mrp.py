@@ -143,11 +143,17 @@ def test_excel_export(client, plan):
     assert wb["구매오더 초안"].max_row - 1 == plan.lines.filter(order_qty__gt=0).count()
 
 
-def test_vendors_and_admin_cannot_open_mrp(client, login, users):
-    for key in ("sup1", "admin"):
+def test_vendors_cannot_open_mrp_but_admin_can(client, login, users, plan):
+    for key in ("sup1", "sup2", "prod"):
         login(users[key])
-        assert client.get(reverse("mrp:plan_list")).status_code == 403
-        assert client.get(reverse("mrp:plan_create")).status_code == 403
+        assert "구매 MRP" not in client.get(reverse("dashboard:home")).content.decode()
+        for url in (reverse("mrp:plan_list"), reverse("mrp:plan_create"), reverse("mrp:plan_detail", args=[plan.pk]),
+                    reverse("mrp:plan_export", args=[plan.pk]), reverse("mrp:item_lookup") + "?q=FG"):
+            assert client.get(url).status_code == 403, url
+        assert client.post(reverse("mrp:plan_save_draft", args=[plan.pk])).status_code == 403
+    login(users["admin"])
+    assert "구매 MRP" in client.get(reverse("dashboard:home")).content.decode()
+    assert client.get(reverse("mrp:plan_detail", args=[plan.pk])).status_code == 200
 
 
 def test_sap_read_failure_keeps_plan_and_shows_error(client, login, users, settings, tmp_path):
