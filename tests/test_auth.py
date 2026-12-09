@@ -142,3 +142,13 @@ def test_last_login_notice_shows_failures(client):
     post_login(client, "han", PW)
     resp = client.get(reverse("dashboard:home"))
     assert "비밀번호가 2번 틀렸습니다" in resp.content.decode()
+
+
+def test_client_ip_sources(rf):
+    from accounts.ip import client_ip
+
+    r = rf.get("/", REMOTE_ADDR="172.18.0.5", HTTP_X_FORWARDED_FOR="192.168.0.77")
+    assert client_ip(r) == "192.168.0.77"
+    r = rf.get("/", REMOTE_ADDR="172.18.0.6", HTTP_CF_CONNECTING_IP="203.0.113.9", HTTP_X_FORWARDED_FOR="203.0.113.9")
+    assert client_ip(r) == "203.0.113.9"
+    assert client_ip(rf.get("/", REMOTE_ADDR="10.0.0.1")) == "10.0.0.1"

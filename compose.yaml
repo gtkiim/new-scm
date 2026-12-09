@@ -48,6 +48,19 @@ services:
     depends_on:
       - app
 
+  # 외부 접속: Cloudflare Tunnel. 포트를 열지 않고 서버가 Cloudflare로 나가는 연결을 맺습니다.
+  # .env에 COMPOSE_PROFILES=tunnel 과 CLOUDFLARE_TUNNEL_TOKEN=... 을 넣으면 함께 뜹니다.
+  # Cloudflare 화면에서 이 터널의 공개 주소(scm-hypt.co.kr)는 서비스 http://app:8000 으로 연결합니다.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - app
+
 volumes:
   pgdata:
   appvar:
