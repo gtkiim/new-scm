@@ -19,3 +19,13 @@
 		header_up -Cf-Connecting-Ip
 	}
 }
+
+# 기존 SCM (hypt-scm.co.kr → 사내 192.168.0.57)
+# 방화벽이 80/443을 모두 이 서버로 넘기므로, 기존 SCM 주소로 온 접속은 기존 서버로 그대로 전달
+# http는 https로 강제 이동하지 않고 예전처럼 그대로 씀 (기존 프로그램이 http 기준일 수 있음)
+http://hypt-scm.co.kr, http://www.hypt-scm.co.kr {
+	reverse_proxy 192.168.0.57:80
+}
+https://hypt-scm.co.kr {
+	reverse_proxy 192.168.0.57:80
+}
