@@ -114,12 +114,13 @@ HANA 연결 확인: `docker compose exec app python manage.py check_hana`
 - [ ] 위 'HANA 연결 후 확인할 것' 3가지 값 맞추기
 - [ ] 파일럿 협력사 계정 만들기
 
-## 외부 접속 (Cloudflare Tunnel)
+## 외부 접속
 
-회사 방화벽에서 포트를 열 수 없어서 Cloudflare Tunnel로 외부 접속을 받습니다. 서버가 Cloudflare로 나가는 연결만 맺고, 들어오는 포트는 열지 않습니다.
+지금 구성: 방화벽(AXGATE)에서 80/443을 192.168.0.148로 넘기고, Caddy가 `scm-hypt.co.kr` 인증서를 Let's Encrypt에서 자동으로 받고 갱신합니다.
 
-- 외부: `https://scm-hypt.co.kr` → Cloudflare → `cloudflared` 컨테이너 → `app:8000` (인증서는 Cloudflare가 관리)
-- 사내: `https://192.168.0.148` → Caddy(자체 인증서) → `app:8000`
-- `.env`: `SCM_DOMAIN=192.168.0.148`, `DJANGO_ALLOWED_HOSTS`와 `DJANGO_CSRF_TRUSTED_ORIGINS`에 두 주소 모두, `COMPOSE_PROFILES=tunnel`, `CLOUDFLARE_TUNNEL_TOKEN=`(Cloudflare 화면에서 복사, 서버에만)
-- Cloudflare 터널의 공개 주소는 서비스 `HTTP`, URL `app:8000`으로 연결
-- 접속 IP: 외부는 `CF-Connecting-IP`, 사내는 Caddy가 넣는 `X-Forwarded-For`를 씀 (`accounts/ip.py`)
+- `.env`: `SCM_DOMAIN=scm-hypt.co.kr`, (선택) `SCM_INTERNAL_ADDR=192.168.0.148`, `DJANGO_ALLOWED_HOSTS`와 `DJANGO_CSRF_TRUSTED_ORIGINS`에 쓰는 주소 모두
+- 접속 IP: Caddy가 넣는 `X-Forwarded-For` (`accounts/ip.py`)
+
+### 예비: Cloudflare Tunnel
+
+포트를 열 수 없는 곳에 옮길 때를 위해 남겨 둔 선택 사항입니다. `.env`에 `COMPOSE_PROFILES=tunnel`과 `CLOUDFLARE_TUNNEL_TOKEN=`(Cloudflare 화면에서 복사, 서버에만)을 넣으면 `cloudflared`가 함께 뜨고, Cloudflare 터널의 공개 주소는 서비스 `HTTP`, URL `app:8000`으로 연결합니다. 이때 접속 IP는 `CF-Connecting-IP`를 씁니다.

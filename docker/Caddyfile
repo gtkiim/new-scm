@@ -1,12 +1,12 @@
-# 사내 접속용. SCM_DOMAIN=서버 IP(예: 192.168.0.148)로 두면 자체 인증서로 HTTPS가 열립니다
-# (브라우저에 '안전하지 않음' 경고가 한 번 뜸).
-# 외부 접속(https://scm-hypt.co.kr)은 Caddy를 거치지 않고 Cloudflare Tunnel(cloudflared)이 앱으로 바로 보냅니다.
+# SCM_DOMAIN=scm-hypt.co.kr : 방화벽에서 80/443을 이 서버로 넘기면 Let's Encrypt 인증서를 자동으로 받고 갱신
+# SCM_INTERNAL_ADDR=192.168.0.148 : (선택) 사내에서 IP로도 접속 (자체 인증서라 경고가 한 번 뜸)
+# 포트를 열 수 없을 때는 Cloudflare Tunnel(compose.yaml의 cloudflared, 선택)을 씀
 {
 	# IP 주소로 접속하면 브라우저가 서버 이름(SNI)을 보내지 않으므로 기본 인증서를 지정
 	default_sni {$SCM_DOMAIN}
 }
 
-{$SCM_DOMAIN} {
+{$SCM_DOMAIN} {$SCM_INTERNAL_ADDR} {
 	encode gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
