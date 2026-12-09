@@ -1,4 +1,4 @@
-{% load humanize %}<!DOCTYPE html>
+{% load humanize static %}<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>발주서 {{ po.doc_num }}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap">
 <style>
@@ -6,8 +6,9 @@
 * { box-sizing: border-box; }
 body { font-family: "Noto Sans KR", sans-serif; color: #111; margin: 0; background: #E9EEF5; font-size: 12px; }
 .sheet { width: 210mm; min-height: 297mm; margin: 16px auto; padding: 14mm; background: #fff; }
-.bar { text-align: center; margin: 12px; } .bar button { font-size: 14px; padding: 8px 20px; background: #1F5CC1; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+.bar { text-align: center; margin: 12px; } .bar button { font-size: 14px; padding: 8px 20px; background: #154998; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
 .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 8px; }
+.head .logo { height: 34px; width: auto; display: block; margin-bottom: 6px; }
 .head h1 { font-size: 26px; letter-spacing: 12px; margin: 0; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; font-weight: 700; }
@@ -21,7 +22,7 @@ th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; f
 <div class="bar"><button onclick="window.print()">인쇄 / PDF로 저장</button></div>
 <div class="sheet">
   <div class="head">
-    <h1>발 주 서{% if po.status == "canceled" %}<span class="stamp">취소</span>{% elif po.status == "closed" %}<span class="stamp">마감</span>{% endif %}</h1>
+    <div><img class="logo" src="{% static 'img/hypt-logo-blue.png' %}" alt="HYPT"><h1>발 주 서{% if po.status == "canceled" %}<span class="stamp">취소</span>{% elif po.status == "closed" %}<span class="stamp">마감</span>{% endif %}</h1></div>
     <div>발주번호 <strong style="font-size:16px">{{ po.doc_num }}</strong></div>
   </div>
   <table class="info">

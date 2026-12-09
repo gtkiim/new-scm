@@ -1,8 +1,9 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
 {% block title %}로그인{% endblock %}
 {% block login_content %}
+<div class="login-logo"><img src="{% static 'img/hypt-logo-white.png' %}" alt="HYPT"><div>공급망 관리 시스템</div></div>
 <article class="login-box">
-  <header><h2 style="margin:0">새 SCM 로그인</h2></header>
+  <header><h2 style="margin:0">SCM 로그인</h2></header>
   <form method="post" autocomplete="on">
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="notice error">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}

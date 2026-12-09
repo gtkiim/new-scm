@@ -6,15 +6,16 @@
   <title>{% block title %}새 SCM{% endblock %} · 새 SCM</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+  <link rel="icon" href="{% static 'img/hypt-logo-blue.png' %}">
   <link rel="stylesheet" href="{% static 'vendor/pico.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/pw-toggle.js' %}" defer></script>
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body{% if not user.is_authenticated %} class="login-page"{% endif %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 {% if user.is_authenticated %}
 <header class="topbar">
-  <a href="{% url 'dashboard:home' %}" class="tb-brand">새 SCM</a>
+  <a href="{% url 'dashboard:home' %}" class="tb-brand"><img src="{% static 'img/hypt-logo-white.png' %}" alt="HYPT"><span>SCM</span></a>
   <nav class="tb-menu" aria-label="메뉴">
     {% for g in MENU %}
     <div class="tb-group{% if g == MENU_GROUP %} active{% endif %}">
@@ -49,7 +50,7 @@
     </div>
     {% if SHOW_PILOT_BANNER %}<div class="pilot">시범 운영 중입니다. 파일럿 기간에는 기존 SCM의 발주 확인이 공식 기록입니다.</div>{% endif %}
     <div class="page">
-      <nav class="crumbs" aria-label="현재 위치">HOME{% if MENU_GROUP %} › {{ MENU_GROUP.label }} › {{ MENU_ITEM.label }}{% endif %}</nav>
+      {% if MENU_GROUP %}<nav class="crumbs" aria-label="현재 위치">HOME › {{ MENU_GROUP.label }} › {{ MENU_ITEM.label }}</nav>{% endif %}
       {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
       {% block content %}{% endblock %}
     </div>
