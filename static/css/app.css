@@ -135,3 +135,7 @@ button.small, .overflow td form button { width: auto; }
 .side-nav a.sub { padding-left: 24px; font-size: 14px; }
 .barcode-sm svg { height: 34px; width: auto; display: block; }
 input[aria-invalid=true] { border-color: #B42318 !important; }
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 3rem !important; }
+.pw-toggle { position: absolute; right: .35rem; top: calc(var(--pico-form-element-spacing-vertical) * .5); width: 2.4rem; height: 2.4rem; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; background: none !important; border: 0 !important; color: var(--scm-muted) !important; box-shadow: none !important; }
+.pw-toggle:hover { color: var(--scm-blue) !important; }
