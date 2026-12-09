@@ -124,3 +124,11 @@ HANA 연결 확인: `docker compose exec app python manage.py check_hana`
 ### 예비: Cloudflare Tunnel
 
 포트를 열 수 없는 곳에 옮길 때를 위해 남겨 둔 선택 사항입니다. `.env`에 `COMPOSE_PROFILES=tunnel`과 `CLOUDFLARE_TUNNEL_TOKEN=`(Cloudflare 화면에서 복사, 서버에만)을 넣으면 `cloudflared`가 함께 뜨고, Cloudflare 터널의 공개 주소는 서비스 `HTTP`, URL `app:8000`으로 연결합니다. 이때 접속 IP는 `CF-Connecting-IP`를 씁니다.
+
+## 새 발주 메일 알림
+
+SAP에 새 발주가 생기면(동기화 때 처음 보는 미결 발주) 그 거래처에 연결된 **사용 중인 외주업체 계정의 이메일**로 알림을 보냅니다.
+
+- 맨 처음 전체 복사 때는 옛 발주라 보내지 않습니다. 같은 발주는 같은 사람에게 한 번만 보냅니다.
+- 메일은 대기열(`notify.Outbox`)에 쌓였다가 동기화가 끝난 뒤 보내고, 실패하면 다음 동기화 때 다시 보냅니다(최대 5번).
+- `.env`의 `EMAIL_HOST` 등이 비어 있으면 보내지 않고 sync 로그에만 찍습니다. 메일 비밀번호는 서버의 `.env`에만 둡니다.

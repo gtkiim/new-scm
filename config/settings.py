@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "orders",
     "quotes",
     "deliveries",
+    "notify",
     "dashboard",
 ]
 
@@ -209,6 +210,24 @@ SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "")
 SAP_RECEIPT_INITIAL_DAYS = int(env("SAP_RECEIPT_INITIAL_DAYS", "60"))
 # 직접 입고 확인한 납품서는 SAP 입고가 들어올 때까지 이 기간 동안 잔량에서 빼 둠
 DELIVERY_MANUAL_RECEIVE_HOLD_DAYS = int(env("DELIVERY_MANUAL_RECEIVE_HOLD_DAYS", "14"))
+
+# ── 메일 ──
+# 메일 서버 정보가 없으면(EMAIL_HOST 비움) 보내지 않고 화면 로그에만 찍음
+SITE_URL = env("SITE_URL", "https://localhost")
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = 20
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "scm@localhost")
+MAIL_COMPANY_NAME = env("MAIL_COMPANY_NAME", "HYPT")
+MAIL_NOTIFY_NEW_PO = env_bool("MAIL_NOTIFY_NEW_PO", True)
+MAIL_MAX_ATTEMPTS = int(env("MAIL_MAX_ATTEMPTS", "5"))
 
 # 화면 상단 '시범 운영' 안내
 SHOW_PILOT_BANNER = env_bool("SHOW_PILOT_BANNER", True)

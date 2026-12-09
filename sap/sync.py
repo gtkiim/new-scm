@@ -57,7 +57,8 @@ def run_sync(source=None, full=False):
     try:
         if own_source:
             source = get_source()
-        run.full = full or _watermark("OPOR") is None
+        initial = _watermark("OPOR") is None
+        run.full = full or initial
         today = timezone.localdate()
         initial_from = today - timedelta(days=settings.SAP_INITIAL_DAYS)
 
@@ -86,10 +87,13 @@ def run_sync(source=None, full=False):
                 for ln in source.purchase_order_lines(entries):
                     lines_by_doc.setdefault(int(ln["DocEntry"]), []).append(ln)
             changed_pos = []
+            new_pos = []
             for r in headers:
                 entry, fields = mapping.po_fields(r)
                 _ensure_partner(fields["partner_id"])
-                po, _ = PurchaseOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
+                po, created = PurchaseOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
+                if created:
+                    new_pos.append(po)
                 # 줄은 지우고 새로 만들지 않고 고쳐 씀 (납품서가 발주 줄을 가리키고 있음)
                 seen = []
                 for ln in lines_by_doc.get(entry, []):
@@ -140,6 +144,14 @@ def run_sync(source=None, full=False):
             from orders.services import flag_changed_orders
 
             counts["재확인 필요로 바뀐 발주"] = flag_changed_orders(changed_pos)
+
+            # 새 발주 → 외주업체 메일 대기열 (맨 처음 복사 때는 옛 발주라 보내지 않음)
+            if not initial:
+                from notify.services import queue_new_po
+
+                counts["새 발주 메일"] = sum(
+                    queue_new_po(po) for po in new_pos if po.status == PurchaseOrder.Status.OPEN
+                )
 
         run.success = True
     except Exception as exc:
