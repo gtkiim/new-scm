@@ -1,0 +1,20 @@
+{% load static %}
+<div class="help">
+  <div class="help-head">
+    <h1>사용 설명서</h1>
+    <nav class="help-tabs">
+      {% for key, label in guides %}<a href="{% url 'help_page' key %}"{% if key == guide %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+      {% if not user.is_authenticated %}<a href="{% url 'accounts:login' %}">로그인 화면으로</a>{% endif %}
+    </nav>
+  </div>
+  <div class="help-layout">
+    <aside class="help-toc"><strong>목차</strong><ol id="help-toc"></ol></aside>
+    <article class="help-body" id="help-body">{% include body %}
+      <p class="muted help-updated">설명서 기준: {{ updated }} · 화면은 예시 자료입니다.</p>
+    </article>
+  </div>
+</div>
+<script>
+(function(){var ol=document.getElementById('help-toc');document.querySelectorAll('#help-body h2').forEach(function(h,i){
+  h.id='s'+(i+1);var li=document.createElement('li');var a=document.createElement('a');a.href='#'+h.id;a.textContent=h.textContent;li.appendChild(a);ol.appendChild(li);});})();
+</script>

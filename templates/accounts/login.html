@@ -12,6 +12,6 @@
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit">로그인</button>
   </form>
-  <footer><small class="muted">비밀번호를 잊었거나 계정이 잠기면 구매 담당자나 시스템관리자에게 문의해 주세요. 30분 동안 아무 동작이 없으면 자동으로 로그아웃됩니다.</small></footer>
+  <footer><small class="muted">비밀번호를 잊었거나 계정이 잠기면 구매 담당자나 시스템관리자에게 문의해 주세요. 30분 동안 아무 동작이 없으면 자동으로 로그아웃됩니다.</small><br><a href="{% url 'help_page' 'vendor' %}" target="_blank" rel="noopener"><small>처음 사용하시나요? 사용 설명서 보기</small></a></footer>
 </article>
 {% endblock %}

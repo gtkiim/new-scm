@@ -2,7 +2,8 @@
 <html lang="ko"><head><meta charset="utf-8"><title>납품서 {% for doc in docs %}{{ doc.d.number }}{% if not forloop.last %}, {% endif %}{% endfor %}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap">
 <style>
-@page { size: A4; margin: 14mm; }
+@page { size: A4 portrait; margin: 14mm; }
+html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 * { box-sizing: border-box; }
 body { font-family: "Noto Sans KR", sans-serif; color: #111; margin: 0; background: #E9EEF5; font-size: 12px; }
 .sheet + .sheet { page-break-before: always; }
@@ -18,10 +19,12 @@ th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; f
 .lines td { height: 24px; } .sign { margin-top: 18px; } .sign td { height: 60px; width: 25%; vertical-align: top; }
 .foot { margin-top: 10px; color: #555; font-size: 10px; display: flex; justify-content: space-between; }
 .stamp { color: #B42318; border: 2px solid #B42318; padding: 2px 8px; font-weight: 700; }
-@media print { body { background: #fff; } .sheet { margin: 0; padding: 0; width: auto; min-height: 0; } .bar { display: none; } }
+.bar small { display: block; margin-top: 6px; color: #555; font-size: 12px; }
+/* 인쇄: 어느 PC든 A4(210mm) - 좌우 여백 14mm = 182mm 폭으로 고정, 화면 맞춤 배율은 풀기 */
+@media print { body { background: #fff; } .sheet { margin: 0; padding: 0; width: 182mm; min-height: 0; zoom: 1 !important; break-inside: avoid; } .bar { display: none; } }
 </style></head>
 <body>
-<div class="bar"><button onclick="window.print()">인쇄 / PDF로 저장</button></div>
+<div class="bar"><button onclick="window.print()">인쇄 / PDF로 저장</button><small>화면에서는 창 크기에 맞춰 보여 주고, 인쇄하면 어느 PC에서나 A4 용지 크기로 똑같이 나옵니다. 인쇄 창의 배율은 "기본값(100%)"으로 두세요.</small></div>
 {% for doc in docs %}{% with d=doc.d lines=doc.lines %}{% for copy in copies %}
 <div class="sheet">
   <div class="head">
@@ -47,4 +50,9 @@ th, td { border: 1px solid #555; padding: 5px 6px; } th { background: #EEF2F7; f
   <div class="foot"><span>새 SCM 출력 {{ printed_at|date:"Y-m-d H:i" }}</span><span>상태: {{ d.get_status_display }}</span></div>
 </div>
 {% endfor %}{% endwith %}{% endfor %}
+<script>
+/* 화면 크기, 윈도 배율(125%·150%), 브라우저 확대에 따라 A4가 커 보이거나 작아 보이지 않도록 창 폭에 맞춤 */
+(function(){function fit(){var w=Math.min(window.innerWidth-32,900);document.querySelectorAll('.sheet').forEach(function(el){el.style.zoom=1;var z=w/el.offsetWidth;el.style.zoom=Math.max(0.5,Math.min(z,1.4));});}
+window.addEventListener('resize',fit);fit();})();
+</script>
 </body></html>

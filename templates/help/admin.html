@@ -1,0 +1,51 @@
+{% load static %}
+<p class="lead">SCM 시스템관리자용 설명서입니다. 계정 관리, 접속 기록, SAP 연동 상태 확인과 서버 운영 방법을 다룹니다.</p>
+
+<h2>계정 만들기</h2>
+<p><b>시스템관리 › 사용자</b>에서 <b>계정 만들기</b>를 누릅니다.</p>
+<figure><img src="{% static 'help/img/a-users.png' %}" alt="사용자 목록" loading="lazy"><figcaption>사용자 목록. 아이디를 누르면 수정 화면이 열립니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/a-user-new.png' %}" alt="계정 만들기" loading="lazy"><figcaption>계정 만들기</figcaption></figure>
+<ol>
+  <li><b>아이디:</b> 이메일이나 영문 아이디를 씁니다. 사업자번호는 쓰지 마세요.</li>
+  <li><b>이름, 이메일, 연락처</b>를 적습니다. 외주업체 계정의 이메일로 새 발주 알림 메일이 갑니다.</li>
+  <li><b>역할:</b> 외주업체, 구매담당, 시스템관리자 중에서 고릅니다.</li>
+  <li><b>연결할 SAP 거래처:</b> 외주업체 계정은 반드시 SAP 거래처를 연결해야 합니다. 회사명이나 거래처코드로 찾아 고릅니다. 연결한 거래처의 발주와 납품서만 보입니다.</li>
+  <li>저장하면 <b>임시 비밀번호</b>가 한 번만 나옵니다. 아이디와 임시 비밀번호를 나눠서(메일 본문과 전화 등) 전달하세요. 사용자는 첫 로그인 때 비밀번호를 바꿔야 합니다.</li>
+</ol>
+
+<h2>비밀번호 초기화, 잠금 풀기, 계정 중지</h2>
+<ul>
+  <li><b>비밀번호 초기화:</b> 사용자 수정 화면의 <b>비밀번호 초기화</b>를 누르면 새 임시 비밀번호가 나옵니다.</li>
+  <li><b>잠금 풀기:</b> 비밀번호를 5번 틀리면 30분 동안 잠깁니다. 기다리지 않고 풀려면 <b>잠금 풀기</b>를 누릅니다.</li>
+  <li><b>계정 중지:</b> 퇴사자나 거래가 끝난 업체는 계정을 지우지 말고 "사용" 체크를 해제해 주세요. 기록은 남고 로그인만 막힙니다.</li>
+  <li>비밀번호는 10자 이상, 최근 3개와 다르게, 180일마다 바꾸도록 되어 있습니다.</li>
+</ul>
+
+<h2>접속 기록</h2>
+<p><b>시스템관리 › 접속 기록</b>에서 로그인 성공과 실패, 접속한 IP를 봅니다. 모르는 IP에서 실패가 반복되면 해당 계정의 비밀번호를 초기화하세요.</p>
+<figure><img src="{% static 'help/img/a-logins.png' %}" alt="접속 기록" loading="lazy"><figcaption>접속 기록</figcaption></figure>
+
+<h2>SAP 연동 상태</h2>
+<p>SCM은 약 5분마다 SAP B1(HANA)에서 거래처, 발주, 작업지시, 입고를 <b>읽기 전용</b>으로 가져옵니다. SAP에는 아무것도 쓰지 않습니다.</p>
+<figure><img src="{% static 'help/img/a-sync.png' %}" alt="연동 상태" loading="lazy"><figcaption>SAP 연동 상태. 항목별 마지막 성공 시각과 오류가 나옵니다.</figcaption></figure>
+<ul>
+  <li><b>지금 동기화</b>를 누르면 5분을 기다리지 않고 바로 가져옵니다.</li>
+  <li>모든 화면 오른쪽 위 SAP 시각 옆에 "오류"가 뜨면 이 화면에서 원인을 확인하세요. 대개 SAP 서버 점검이나 비밀번호 변경 때문입니다.</li>
+</ul>
+
+<h2>서버 운영</h2>
+<p>SCM은 사내 서버(192.168.0.148)의 <code>/srv/scm/app</code> 폴더에서 Docker로 돌아갑니다. 서버에 로그인해서 아래 명령을 씁니다.</p>
+<table class="help-table">
+  <thead><tr><th>하려는 일</th><th>명령</th></tr></thead>
+  <tbody>
+    <tr><td>새 버전 반영</td><td><code>cd /srv/scm/app &amp;&amp; git pull &amp;&amp; docker compose up -d --build</code></td></tr>
+    <tr><td>상태 보기</td><td><code>cd /srv/scm/app &amp;&amp; docker compose ps</code></td></tr>
+    <tr><td>최근 오류 보기</td><td><code>cd /srv/scm/app &amp;&amp; docker compose logs --tail 100 app sync</code></td></tr>
+    <tr><td>시험 메일 보내기</td><td><code>cd /srv/scm/app &amp;&amp; docker compose exec app python manage.py send_test_mail 받는주소</code></td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>비밀번호, 메일 계정 같은 비밀 값은 서버의 <code>.env</code> 파일에만 넣습니다. 채팅이나 메일로 주고받지 마세요.</li>
+  <li>공인 주소 https://scm-hypt.co.kr 은 방화벽(AXGATE)에서 80/443을 이 서버로 넘겨 씁니다. 인증서는 자동으로 갱신됩니다.</li>
+  <li>기존 SCM 주소 http://hypt-scm.co.kr 로 온 접속은 이 서버가 기존 서버(192.168.0.57)로 넘겨 줍니다.</li>
+</ul>

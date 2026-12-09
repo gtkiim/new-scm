@@ -15,6 +15,6 @@ class PasswordChangeRequiredMiddleware:
         if user is not None and user.is_authenticated:
             if user.must_change_password or user.password_expired():
                 allowed = {reverse(n) for n in self.allowed_names}
-                if request.path not in allowed and not request.path.startswith("/static/"):
+                if request.path not in allowed and not request.path.startswith(("/static/", "/help/")):
                     return redirect("accounts:password_change")
         return self.get_response(request)

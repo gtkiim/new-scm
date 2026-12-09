@@ -15,7 +15,7 @@
 <body{% if not user.is_authenticated %} class="login-page"{% endif %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 {% if user.is_authenticated %}
 <header class="topbar">
-  <a href="{% url 'dashboard:home' %}" class="tb-brand"><img src="{% static 'img/hypt-logo-white.png' %}" alt="HYPT"><span>SCM</span></a>
+  <a href="{% url 'dashboard:home' %}" class="tb-brand"><img src="{% static 'img/hypt-logo-white.png' %}" alt="HYPT"></a>
   <nav class="tb-menu" aria-label="메뉴">
     {% for g in MENU %}
     <div class="tb-group{% if g == MENU_GROUP %} active{% endif %}">
@@ -27,6 +27,7 @@
   <div class="tb-right">
     <span class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}" title="SAP에서 마지막으로 가져온 시각"><span class="dot"></span>{% if SAP_SYNCED_AT %}SAP {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 오류{% endif %}</span>
     <span class="tb-user">{% for p in user.partners.all|slice:":1" %}{{ p.card_name }} · {% endfor %}{{ user.get_name }}</span>
+    <a href="{% url 'help' %}" class="tb-link tb-help" target="_blank" rel="noopener">도움말</a>
     <a href="{% url 'accounts:password_change' %}" class="tb-link">비밀번호 변경</a>
     <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" class="tb-link tb-logout">로그아웃</button></form>
   </div>
@@ -37,8 +38,6 @@
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <a href="{% url 'dashboard:home' %}" class="rail-btn" aria-label="HOME">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></a>
-    {% if user.is_purchaser %}<a href="{% url 'quotes:rfq_create' %}" class="rail-btn" aria-label="견적문의 등록" title="견적문의 등록">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>{% endif %}
   </nav>
   <div class="drawer" id="drawer" hidden>
     {% for g in MENU %}<div class="drawer-group"><strong>{{ g.label }}</strong>{% for it in g.items %}<a href="{{ it.url }}">{{ it.label }}</a>{% endfor %}</div>{% endfor %}

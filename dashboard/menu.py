@@ -14,7 +14,6 @@ def build(user):
         {"label": "발주관리", "show": work, "items": [
             _item("po", "발주조회", "orders:po_list", [("orders", "po_")]),
             _item("wo", "작업지시", "orders:wo_list", [("orders", "wo_list")]),
-            _item("rfq", "견적문의", "quotes:rfq_list", [("quotes", "")]),
         ]},
         {"label": "납품관리", "show": work, "items": [
             _item("dn_new", "납품서 생성", "deliveries:create", [("deliveries", "create")], show=v),
@@ -22,6 +21,10 @@ def build(user):
         ]},
         {"label": "품질관리", "show": work, "items": [
             _item("ncr", "시정조치(NCR)", "dashboard:ncr_list", [("dashboard", "ncr_list")]),
+        ]},
+        {"label": "견적문의", "show": work, "items": [
+            _item("rfq", "견적문의 조회", "quotes:rfq_list", [("quotes", "")]),
+            _item("rfq_new", "견적문의 등록", "quotes:rfq_create", [("quotes", "rfq_create")], show=p),
         ]},
         {"label": "시스템관리", "show": a, "items": [
             _item("users", "사용자", "accounts:user_list", [("accounts", "user_")]),

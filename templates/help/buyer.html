@@ -1,0 +1,77 @@
+{% load static %}
+<p class="lead">HYPT 구매 담당자용 설명서입니다. 발주는 SAP B1에서 등록하고, SCM은 SAP을 <b>읽기만</b> 합니다. SCM에서 하는 일은 SAP에 아무것도 올리지 않습니다.</p>
+
+<div class="help-flow">
+  <span>1. SAP에 발주 등록</span><span>2. 약 5분 안에 SCM에 표시, 업체에 메일</span><span>3. 업체 수락 확인</span><span>4. 업체 납품서 확인</span><span>5. SAP 입고 처리하면 자동 완료</span>
+</div>
+
+<h2>로그인과 화면</h2>
+<p>주소는 <b>https://scm-hypt.co.kr</b> 입니다. 사내에서도 같은 주소를 씁니다. 처음 로그인하면 비밀번호를 바꿔야 합니다(10자 이상).</p>
+<figure><img src="{% static 'help/img/b-home.png' %}" alt="구매 첫 화면" loading="lazy"><figcaption>구매 담당 첫 화면. 수락 대기, 납기 지난 미납, 3일 넘게 수락 안 된 발주, 업체가 거부한 발주를 숫자로 보여 줍니다. 아래에는 협력사별 확인이 필요한 발주 건수가 나옵니다.</figcaption></figure>
+<ul>
+  <li>숫자 상자를 누르면 그 조건으로 걸러진 발주조회가 열립니다.</li>
+  <li>오른쪽 위 "SAP 12/08 09:19"는 SAP에서 마지막으로 가져온 시각입니다. 빨간색 "오류"가 붙으면 연동이 멈춘 것이니 시스템관리자에게 알려 주세요.</li>
+</ul>
+
+<h2>발주조회</h2>
+<figure><img src="{% static 'help/img/b-po-list.png' %}" alt="발주조회" loading="lazy"><figcaption>발주조회. 업체, 상태, 발주번호(또는 품목), 발주일 기간으로 찾습니다.</figcaption></figure>
+<ul>
+  <li><b>Results</b> 옆에 전체 건수와 "신규(수락대기)" 건수가 나옵니다.</li>
+  <li><b>상태:</b> 신규(업체 수락 전), 확정(수락), 변경(수락 뒤 SAP에서 바뀌어 재수락 필요), 거부(업체가 거부), 마감.</li>
+  <li><b>발주변경</b>이 Y면 업체가 수락한 뒤 SAP에서 수량, 단가, 납기가 바뀐 발주입니다. 업체가 다시 수락해야 합니다.</li>
+  <li><b>처리일시</b>는 업체가 수락하거나 거부한 시각입니다.</li>
+  <li>표 제목을 눌러 정렬하고, <b>엑셀</b>로 지금 조건 그대로 내려받습니다.</li>
+  <li>맨 오른쪽 <b>발주서</b> 아이콘으로 발주서를 인쇄하거나 PDF로 저장해 업체에 보낼 수 있습니다.</li>
+</ul>
+<div class="tip">업체가 거부한 발주는 발주 상세의 처리 이력에서 거부 사유를 볼 수 있습니다. SAP에서 발주를 고치면 SCM에서 다시 "신규"가 되고, 업체가 다시 수락할 수 있습니다.</div>
+
+<h2>발주 상세, 도면 올리기</h2>
+<figure><img src="{% static 'help/img/b-po-detail.png' %}" alt="발주 상세" loading="lazy"><figcaption>발주 상세. 오른쪽 위에 SAP 상태, 확정 여부, 발주서 출력 버튼이 있습니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/b-po-drawings.png' %}" alt="도면" loading="lazy"><figcaption>도면 칸. 품목별로 도면을 올리고 개정(Rev.)을 관리합니다.</figcaption></figure>
+<ul>
+  <li>도면은 <b>품목</b>에 붙습니다. 한 번 올리면 그 품목이 들어간 모든 발주에서 업체가 내려받을 수 있습니다.</li>
+  <li>새 개정을 올리면 최신 도면이 "현재"가 됩니다. 잘못 올린 도면은 <b>사용 중지</b>를 누르면 업체 화면에서 사라집니다.</li>
+  <li>업체가 이미 수락한 발주를 잘못 수락했다면 <b>확정 취소 (구매관리자)</b>를 열어 사유를 적고 취소할 수 있습니다.</li>
+</ul>
+<figure><img src="{% static 'help/img/po-print.png' %}" alt="발주서" loading="lazy"><figcaption>발주서 인쇄 화면</figcaption></figure>
+
+<h2>작업지시</h2>
+<p><b>발주관리 › 작업지시</b>에서 SAP의 작업지시(생산오더)를 업체별로 봅니다.</p>
+<figure><img src="{% static 'help/img/b-wo-list.png' %}" alt="작업지시" loading="lazy"><figcaption>작업지시 목록</figcaption></figure>
+
+<h2>견적문의 보내기</h2>
+<p>위쪽 메뉴 <b>견적문의 › 견적문의 등록</b>을 누릅니다.</p>
+<figure><img src="{% static 'help/img/b-rfq-form.png' %}" alt="견적문의 등록" loading="lazy"><figcaption>견적문의 등록</figcaption></figure>
+<ol>
+  <li>제목, 회신 기한, 요청 내용(재질, 표면처리, 포장 등)을 적습니다.</li>
+  <li>품목 줄에 품목명, 규격, 수량, 단위를 적습니다. 품목코드는 없어도 됩니다.</li>
+  <li>도면 파일을 첨부하고 견적을 받을 업체를 고른 뒤 저장합니다. 고른 업체 화면에 바로 나타납니다.</li>
+</ol>
+<figure><img src="{% static 'help/img/b-rfq-detail.png' %}" alt="견적문의 상세" loading="lazy"><figcaption>견적문의 상세</figcaption></figure>
+<figure><img src="{% static 'help/img/b-rfq-replies.png' %}" alt="업체 회신" loading="lazy"><figcaption>외주업체 회신 칸. 업체별 회신 여부, 금액, 납기, 첨부 견적서를 비교합니다.</figcaption></figure>
+<ul>
+  <li>회신하지 않은 업체에는 <b>독촉하기</b>(한 업체) 또는 <b>미회신 업체 모두 독촉하기</b>를 누릅니다. 업체 화면에 독촉 표시가 붙습니다.</li>
+  <li>진행 중에는 도면을 추가하거나 뺄 수 있습니다(최소 한 장).</li>
+  <li>업체를 정하면 <b>완료 처리</b>를 누르고 메모를 남깁니다. 완료 후에는 업체가 회신을 고칠 수 없습니다.</li>
+</ul>
+
+<h2>납품서 확인과 입고</h2>
+<p><b>납품관리 › 납품서 조회/출력</b>에서 업체가 만든 납품서를 품목 줄 단위로 봅니다. 업체, 발주번호(또는 납품서 번호), 자재번호, 입고완료여부로 찾습니다.</p>
+<figure><img src="{% static 'help/img/b-dn-list.png' %}" alt="납품서 조회" loading="lazy"><figcaption>납품서 조회/출력</figcaption></figure>
+<ul>
+  <li><b>입고 자동 완료:</b> SAP에서 입고(구매입고, OPDN) 처리를 하면 몇 분 안에 해당 납품서가 자동으로 입고 완료(Y)로 바뀝니다. 일부만 입고되면 "일부"로 표시됩니다.</li>
+  <li>SAP 입고 없이 SCM에서 직접 입고 확인이 필요하면, 줄을 체크하고 <b>입고 확인</b>을 누릅니다.</li>
+  <li><b>납품서</b> 버튼은 체크한 납품서를 공급자 보관용, 공급받는자 보관용 2장씩 인쇄합니다.</li>
+  <li>업체가 납품서를 취소하면 상태가 "취소"가 되고, 그 수량은 업체가 다시 납품서를 만들 수 있게 돌아갑니다.</li>
+</ul>
+<figure><img src="{% static 'help/img/dn-print.png' %}" alt="납품서 인쇄" loading="lazy"><figcaption>납품서 인쇄 화면(공급자 보관용, 공급받는자 보관용 2장 중 첫 장)</figcaption></figure>
+
+<h2>업체 계정 요청</h2>
+<p>새 업체가 SCM을 써야 하면 시스템관리자에게 업체명(SAP 거래처), 담당자 이름, 이메일, 연락처를 알려 주세요. 새 발주 알림 메일은 그 이메일로 갑니다. 업체가 비밀번호를 잊었을 때도 시스템관리자가 임시 비밀번호를 다시 발급합니다.</p>
+
+<h2>자주 묻는 질문</h2>
+<dl class="faq">
+  <dt>SAP에 발주를 넣었는데 SCM에 안 보여요.</dt><dd>약 5분마다 가져옵니다. 오른쪽 위 SAP 시각이 오래됐거나 "오류"가 보이면 시스템관리자에게 알려 주세요.</dd>
+  <dt>업체가 메일을 못 받았대요.</dt><dd>업체 계정에 등록된 이메일을 시스템관리자에게 확인해 주세요. 처음 연동할 때 들어온 예전 발주에는 메일이 가지 않습니다.</dd>
+  <dt>SCM에서 수락하면 SAP 발주도 바뀌나요?</dt><dd>아니요. SCM은 SAP에 아무것도 쓰지 않습니다. 수락, 거부, 납품서는 SCM에만 기록됩니다.</dd>
+</dl>

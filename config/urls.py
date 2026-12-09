@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from dashboard.help import help_index, help_page
 from dashboard.views import healthz
 
 admin.site.site_header = "새 SCM 관리 (비상용)"
@@ -12,5 +13,7 @@ urlpatterns = [
     path("quotes/", include("quotes.urls")),
     path("deliveries/", include("deliveries.urls")),
     path("django-admin/", admin.site.urls),
+    path("help/", help_index, name="help"),
+    path("help/<slug:guide>/", help_page, name="help_page"),
     path("healthz", healthz),
 ]
