@@ -238,6 +238,17 @@ def post_receipt(data: dict, card_code: str, picks: list[tuple[int, int, float]]
     return num
 
 
+def cancel_po(data: dict, doc_num: int, today: date | None = None) -> None:
+    """B1 구매오더 취소 흉내: CANCELED=Y, 문서·줄 닫힘, UpdateDate 갱신."""
+    today = today or date.today()
+    po = next(p for p in data["OPOR"] if p["DocNum"] == doc_num)
+    po["CANCELED"], po["DocStatus"], po["UpdateDate"] = "Y", "C", _iso(today)
+    po["UpdateTS"] = po.get("UpdateTS", 0) + 1
+    for ln in data["POR1"]:
+        if ln["DocEntry"] == po["DocEntry"]:
+            ln["LineStatus"] = "C"
+
+
 def cancel_receipt(data: dict, doc_num: int, today: date | None = None) -> None:
     """입고 취소 흉내: 원래 입고를 취소됨(Y)으로 바꾸고 미납 잔량을 되돌림."""
     today = today or date.today()

@@ -15,6 +15,9 @@
   </div>
 </div>
 
+{% if po.status == "canceled" %}
+<div class="notice bad"><strong>SAP(B1)에서 취소된 발주입니다.</strong> 더 이상 수락하거나 납품서를 만들 수 없습니다.{% if pending_dns %} 이 발주로 만든 입고 전 납품서: {% for n in pending_dns %}<b>{{ n }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}. 출하 전이면 납품서를 취소하고, 이미 보냈다면 구매 담당자와 처리 방법을 확인해 주세요.{% endif %}</div>
+{% endif %}
 {% if diff %}
 <div class="notice bad"><strong>수락한 뒤 SAP에서 발주 내용이 바뀌었습니다.</strong> 바뀐 내용을 보고 다시 수락해 주세요.
   <ul style="margin:.4rem 0 0">{% for d in diff %}<li>{{ d }}</li>{% endfor %}</ul></div>

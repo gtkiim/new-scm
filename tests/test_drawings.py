@@ -19,7 +19,12 @@ def pdf(name="도면.pdf", size=100):
 
 
 def vendor_po(user):
-    return PurchaseOrder.objects.filter(status="open", partner__in=user.partners.all()).first()
+    po = PurchaseOrder.objects.filter(status="open", partner__in=user.partners.all()).first()
+    if po is None:
+        # 예시 데이터는 오늘 날짜 기준이라 업체에 열린 발주가 없을 수 있다
+        po = PurchaseOrder.objects.filter(status="open").order_by("doc_entry").first()
+        user.partners.add(po.partner)
+    return po
 
 
 def upload(client, po, item, rev, f=None, note=""):

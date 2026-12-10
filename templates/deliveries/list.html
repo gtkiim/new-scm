@@ -46,7 +46,7 @@
       <td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td>
       <td class="num">{{ l.package_qty|default:"" }}</td>
       <td class="num">{% if l.price is not None %}{{ l.amount|floatformat:0|intcomma }}{% endif %}</td>
-      <td class="c">{% if l.delivery.status == "received" %}<span class="pill ok">Y</span>{% elif l.delivery.status == "canceled" %}<span class="pill muted">취소</span>{% elif l.received_qty %}<span class="pill warn">일부</span>{% else %}<span class="pill warn">N</span>{% endif %}</td>
+      <td class="c">{% if l.delivery.status == "received" %}<span class="pill ok">Y</span>{% elif l.delivery.status == "canceled" %}<span class="pill muted">취소</span>{% elif l.received_qty %}<span class="pill warn">일부</span>{% else %}<span class="pill warn">N</span>{% endif %}{% if l.delivery.status == "submitted" and l.po_line.po.status == "canceled" %} <span class="pill bad" title="SAP에서 발주가 취소됐습니다">발주취소</span>{% endif %}</td>
       <td class="c">{{ l.delivery.received_at|date:"Y-m-d"|default:"" }}</td>
     </tr>
     {% empty %}<tr><td colspan="16" class="muted c">납품서가 없습니다.</td></tr>{% endfor %}

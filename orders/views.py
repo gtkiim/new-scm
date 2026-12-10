@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import Role
 from accounts.permissions import role_required
+from notify.services import pending_deliveries_for
 from sap.models import PurchaseOrder, PurchaseOrderLine, WorkOrder
 
 from . import services
@@ -38,9 +39,11 @@ def filtered_orders(request):
         if d.get("partner"):
             qs = qs.filter(partner=d["partner"])
         if d.get("confirm") == "closed":
-            qs = qs.exclude(status=PurchaseOrder.Status.OPEN)
+            qs = qs.filter(status=PurchaseOrder.Status.CLOSED)
+        elif d.get("confirm") == "canceled":
+            qs = qs.filter(status=PurchaseOrder.Status.CANCELED)
         elif d.get("confirm"):
-            qs = services.confirm_state_filter(qs, d["confirm"])
+            qs = services.confirm_state_filter(qs, d["confirm"]).exclude(status=PurchaseOrder.Status.CANCELED)
         if d.get("date_from"):
             qs = qs.filter(doc_date__gte=d["date_from"])
         if d.get("date_to"):
@@ -82,6 +85,8 @@ def filtered_orders(request):
 def row_state(po):
     """발주조회 표의 상태 칸: (글자, 색)"""
     c = po.confirm_status
+    if po.status == PurchaseOrder.Status.CANCELED:  # SAP에서 취소되면 수락 여부와 관계없이 취소
+        return "취소", "bad"
     if c == "confirmed":
         return "확정", "ok"
     if c == "needs_reconfirm":
@@ -90,7 +95,7 @@ def row_state(po):
         return "거부", "muted"
     if po.status == PurchaseOrder.Status.OPEN:
         return "신규", "warn"
-    return ("마감", "muted") if po.status == PurchaseOrder.Status.CLOSED else ("취소", "muted")
+    return "마감", "muted"
 
 
 @role_required(Role.PURCHASER, Role.VENDOR)
@@ -203,6 +208,7 @@ def po_detail(request, doc_entry):
         "can_reject": services.can_reject(request.user, po),
         "can_cancel": services.can_cancel(request.user, po),
         "cancel_form": CancelForm(),
+        "pending_dns": pending_deliveries_for(po) if po.status == PurchaseOrder.Status.CANCELED else [],
     })
 
 

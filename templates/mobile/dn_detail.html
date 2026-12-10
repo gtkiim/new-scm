@@ -2,6 +2,7 @@
 {% block back %}<a href="{% url 'm:dn_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
 {% block heading %}{{ d.number }}{% endblock %}
 {% block content %}
+{% if canceled_pos %}<div class="mnote error">SAP에서 취소된 발주가 들어 있습니다: {% for n in canceled_pos %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 <section class="mbox">
   <div class="mrow-top"><strong>{{ d.partner.card_name }}</strong>{% include "mobile/_dn_status.html" %}</div>
   <dl class="mdl">

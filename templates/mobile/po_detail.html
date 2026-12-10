@@ -2,6 +2,7 @@
 {% block back %}<a href="{% url 'm:po_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
 {% block heading %}발주 {{ po.doc_num }}{% endblock %}
 {% block content %}
+{% if po.status == "canceled" %}<div class="mnote error">SAP(B1)에서 취소된 발주입니다. 더 이상 납품서를 만들 수 없습니다.</div>{% endif %}
 <section class="mbox">
   <div class="mrow-top"><strong>{{ po.partner.card_name }}</strong><span class="pill {{ po.state_tone }}">{{ po.state_label }}</span></div>
   <dl class="mdl">

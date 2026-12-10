@@ -88,9 +88,15 @@ def run_sync(source=None, full=False):
                     lines_by_doc.setdefault(int(ln["DocEntry"]), []).append(ln)
             changed_pos = []
             new_pos = []
+            canceled_pos = []
+            prev_status = dict(PurchaseOrder.objects.filter(doc_entry__in=entries).values_list("doc_entry", "status"))
             for r in headers:
                 entry, fields = mapping.po_fields(r)
                 _ensure_partner(fields["partner_id"])
+                # B1에서 구매오더를 취소하면 CANCELED=Y, UpdateDate가 바뀌어 여기로 다시 들어옴
+                if (prev_status.get(entry) not in (None, PurchaseOrder.Status.CANCELED)
+                        and fields["status"] == PurchaseOrder.Status.CANCELED):
+                    canceled_pos.append(entry)
                 po, created = PurchaseOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
                 if created:
                     new_pos.append(po)
@@ -152,6 +158,15 @@ def run_sync(source=None, full=False):
                 counts["새 발주 메일"] = sum(
                     queue_new_po(po) for po in new_pos if po.status == PurchaseOrder.Status.OPEN
                 )
+            # SAP에서 취소된 발주 → 외주업체에 취소 알림 (납품 예정 납품서가 있으면 함께 알림)
+            if canceled_pos:
+                counts["취소된 발주"] = len(canceled_pos)
+                if not initial:
+                    from notify.services import queue_canceled_po
+
+                    counts["발주 취소 메일"] = sum(
+                        queue_canceled_po(po) for po in PurchaseOrder.objects.filter(doc_entry__in=canceled_pos)
+                    )
 
         run.success = True
     except Exception as exc:

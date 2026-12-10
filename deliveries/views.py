@@ -117,7 +117,7 @@ def delivery_list(request):
     ).exclude(delivery__status=Delivery.Status.CANCELED).values("po_doc_entry").annotate(n=Count("pk")).values("n")
     qs = (
         DeliveryLine.objects.filter(delivery__in=scoped)
-        .select_related("delivery", "delivery__partner", "po_line")
+        .select_related("delivery", "delivery__partner", "po_line", "po_line__po")
         .annotate(seq=Subquery(order, output_field=IntegerField()))
     )
     if done == "N":
@@ -240,6 +240,7 @@ def delivery_detail(request, pk):
     return render(request, "deliveries/detail.html", {
         "d": d, "lines": lines, "receipts": list(services.receipts_for(d)),
         "partial": d.status == Delivery.Status.SUBMITTED and any(l.received_qty for l in lines),
+        "canceled_pos": services.canceled_po_nums(d) if d.status == Delivery.Status.SUBMITTED else [],
         "can_receive": services.can_receive(request.user, d), "can_cancel": services.can_cancel(request.user, d),
         "receive_form": ReceiveForm(), "cancel_form": CancelForm(),
     })

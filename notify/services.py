@@ -44,7 +44,7 @@ def po_new_message(po):
         f"납기일: {po.doc_due_date:%Y-%m-%d}\n"
         f"구매 담당: {po.buyer_name or '-'}\n"
         f"품목 {len(lines)}개:\n{rows}{more}\n\n"
-        f"아래 주소에서 발주 내용을 보고 '발주 확인'을 눌러 주세요.\n{url}\n\n"
+        f"아래 주소에서 발주 내용을 보고 '수락' 또는 '거부'를 눌러 주세요.\n{url}\n\n"
         f"이 메일은 보내기 전용입니다. 문의는 구매 담당자에게 해 주세요.\n"
     )
     return subject, body
@@ -61,6 +61,54 @@ def queue_new_po(po):
             subject, body = po_new_message(po)
         _, created = Outbox.objects.get_or_create(
             kind="po_new", ref=str(po.doc_entry), to=to, defaults={"subject": subject, "body": body}
+        )
+        n += int(created)
+    return n
+
+
+def pending_deliveries_for(po):
+    """이 발주 줄이 들어간, 아직 입고 전인 납품서 번호들."""
+    from deliveries.models import Delivery
+
+    return list(
+        Delivery.objects.filter(status=Delivery.Status.SUBMITTED, lines__po_doc_entry=po.doc_entry)
+        .distinct().order_by("number").values_list("number", flat=True)
+    )
+
+
+def po_cancel_message(po):
+    url = f"{settings.SITE_URL.rstrip('/')}/orders/po/{po.doc_entry}/"
+    dns = pending_deliveries_for(po)
+    dn_text = (
+        f"\n이 발주로 만든 납품 예정 납품서가 있습니다: {', '.join(dns)}\n"
+        f"아직 보내지 않았다면 출하하지 마시고, 구매 담당자와 처리 방법을 확인해 주세요.\n"
+        if dns else ""
+    )
+    subject = f"[{settings.MAIL_COMPANY_NAME}] 발주 취소 {po.doc_num}"
+    body = (
+        f"{po.partner.card_name} 담당자님, 안녕하세요.\n\n"
+        f"{settings.MAIL_COMPANY_NAME}에서 아래 발주를 취소했습니다.\n\n"
+        f"발주번호: {po.doc_num}\n"
+        f"발주일: {po.doc_date:%Y-%m-%d}\n"
+        f"구매 담당: {po.buyer_name or '-'}\n"
+        f"{dn_text}\n"
+        f"이 발주는 더 이상 납품서를 만들 수 없습니다.\n{url}\n\n"
+        f"이 메일은 보내기 전용입니다. 문의는 구매 담당자에게 해 주세요.\n"
+    )
+    return subject, body
+
+
+def queue_canceled_po(po):
+    """발주 취소 알림을 대기열에 넣음. 새 발주 알림을 켜 두었을 때만 보냄."""
+    if not settings.MAIL_NOTIFY_NEW_PO:
+        return 0
+    n = 0
+    subject = body = None
+    for to in vendor_emails(po.partner_id):
+        if subject is None:
+            subject, body = po_cancel_message(po)
+        _, created = Outbox.objects.get_or_create(
+            kind="po_cancel", ref=str(po.doc_entry), to=to, defaults={"subject": subject, "body": body}
         )
         n += int(created)
     return n

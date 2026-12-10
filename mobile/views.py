@@ -65,14 +65,14 @@ def home(request):
     today = timezone.localdate()
     cards = [
         ("수락 대기 발주", osvc.confirm_state_filter(pos, "new").count(), "m:po_list", "f=new", "warn"),
-        ("변경되어 재수락 필요", osvc.confirm_state_filter(pos, "needs_reconfirm").count(), "m:po_list", "f=changed", "bad"),
+        ("변경되어 재수락 필요", osvc.confirm_state_filter(pos, "needs_reconfirm").filter(status=PurchaseOrder.Status.OPEN).count(), "m:po_list", "f=changed", "bad"),
         ("오늘 입고 예정 납품서", dns.filter(status=Delivery.Status.SUBMITTED, arrival_date=today).count(), "m:dn_list", "f=today", "warn"),
         ("입고 대기 납품서", dns.filter(status=Delivery.Status.SUBMITTED).count(), "m:dn_list", "f=open", ""),
     ]
     return render(request, "mobile/home.html", {"cards": cards, "tab": "home"})
 
 
-PO_FILTERS = [("new", "수락 대기"), ("changed", "변경"), ("confirmed", "확정"), ("all", "전체")]
+PO_FILTERS = [("new", "수락 대기"), ("changed", "변경"), ("confirmed", "확정"), ("canceled", "취소"), ("all", "전체")]
 
 
 @role_required(Role.PURCHASER, Role.VENDOR)
@@ -83,9 +83,11 @@ def po_list(request):
     if f == "new":
         qs = osvc.confirm_state_filter(qs, "new")
     elif f == "changed":
-        qs = osvc.confirm_state_filter(qs, "needs_reconfirm")
+        qs = osvc.confirm_state_filter(qs, "needs_reconfirm").filter(status=PurchaseOrder.Status.OPEN)
     elif f == "confirmed":
         qs = osvc.confirm_state_filter(qs, "confirmed").filter(status=PurchaseOrder.Status.OPEN)
+    elif f == "canceled":
+        qs = qs.filter(status=PurchaseOrder.Status.CANCELED)
     if q:
         qs = qs.filter(doc_num=int(q)) if q.isdigit() else qs.filter(partner__card_name__icontains=q)
     rows = list(qs.order_by("-doc_date", "-doc_num")[:50])
@@ -162,6 +164,7 @@ def dn_detail(request, number):
         "total_qty": sum(l.quantity for l in lines),
         "total_pkg": sum(l.package_qty or 0 for l in lines),
         "can_receive": dsvc.can_receive(request.user, d),
+        "canceled_pos": dsvc.canceled_po_nums(d) if d.status == Delivery.Status.SUBMITTED else [],
     })
 
 

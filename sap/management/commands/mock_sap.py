@@ -7,12 +7,12 @@ from sap import mock_data
 class Command(BaseCommand):
     help = (
         "SAP 모양 테스트 데이터: generate(새로 만들기) / simulate(SAP 변경 흉내) / "
-        "receive 납품서번호(그 납품서대로 SAP 입고한 것처럼)"
+        "receive 납품서번호(그 납품서대로 SAP 입고한 것처럼) / cancel 발주번호(B1에서 구매오더 취소한 것처럼)"
     )
 
     def add_arguments(self, parser):
-        parser.add_argument("action", choices=["generate", "simulate", "receive"])
-        parser.add_argument("number", nargs="?", help="receive: 납품서 번호 (예: D2612-0001)")
+        parser.add_argument("action", choices=["generate", "simulate", "receive", "cancel"])
+        parser.add_argument("number", nargs="?", help="receive: 납품서 번호 (예: D2612-0001) / cancel: 발주번호")
         parser.add_argument("--seed", type=int, default=None)
         parser.add_argument("--no-ref", action="store_true", help="receive: 참조번호에 납품서 번호를 적지 않음")
 
@@ -31,6 +31,14 @@ class Command(BaseCommand):
             for note in mock_data.simulate_changes(data, seed=seed):
                 self.stdout.write(f"- {note}")
             mock_data.save(data, path)
+        elif action == "cancel":
+            data = mock_data.load(path)
+            try:
+                mock_data.cancel_po(data, int(number))
+            except (StopIteration, TypeError, ValueError):
+                raise CommandError(f"발주 {number}이(가) 없습니다.")
+            mock_data.save(data, path)
+            self.stdout.write(self.style.SUCCESS(f"발주 {number}을(를) 취소했습니다. 'python manage.py sync_sap' 후 SCM에 반영됩니다."))
         else:
             from deliveries.models import Delivery
 

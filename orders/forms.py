@@ -8,7 +8,8 @@ CONFIRM_CHOICES = [
     ("confirmed", "확정"),
     ("needs_reconfirm", "변경(재수락 필요)"),
     ("rejected", "거부"),
-    ("closed", "마감·취소"),
+    ("closed", "마감"),
+    ("canceled", "취소(SAP)"),
 ]
 
 QUICK_CHOICES = [

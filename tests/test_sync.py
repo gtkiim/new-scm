@@ -20,7 +20,7 @@ def test_initial_sync_copies_only_suppliers_and_recent_orders(synced):
 
 
 def test_incremental_sync_and_reconfirm(synced, users, rf):
-    po = PurchaseOrder.objects.filter(status="open", partner__in=users["sup1"].partners.all()).first()
+    po = PurchaseOrder.objects.filter(status="open").order_by("doc_entry").first()  # 날짜에 따라 업체가 달라짐
     PoConfirmation.objects.create(po=po, confirmed_by=users["sup1"], snapshot=po.snapshot())
 
     # SAP에서 그 발주의 수량이 바뀜

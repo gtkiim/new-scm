@@ -291,3 +291,14 @@ def barcode_svg(text, module_height=12):
     )
     svg = buf.getvalue().decode()
     return svg[svg.index("<svg"):]
+
+
+def canceled_po_nums(d):
+    """이 납품서에 들어간 발주 중 SAP에서 취소된 발주번호들 (입고 전 납품서에서 경고용)."""
+    from sap.models import PurchaseOrder
+
+    entries = {l.po_doc_entry for l in d.lines.all()}
+    return list(
+        PurchaseOrder.objects.filter(doc_entry__in=entries, status=PurchaseOrder.Status.CANCELED)
+        .order_by("doc_num").values_list("doc_num", flat=True)
+    )

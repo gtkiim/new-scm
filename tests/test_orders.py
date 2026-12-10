@@ -9,7 +9,12 @@ pytestmark = pytest.mark.django_db
 
 
 def own_open_po(user):
-    return PurchaseOrder.objects.filter(status="open", partner__in=user.partners.all()).first()
+    po = PurchaseOrder.objects.filter(status="open", partner__in=user.partners.all()).first()
+    if po is None:
+        # 예시 데이터는 오늘 날짜 기준이라 업체에 열린 발주가 없을 수 있다
+        po = PurchaseOrder.objects.filter(status="open").order_by("doc_entry").first()
+        user.partners.add(po.partner)
+    return po
 
 
 def test_supplier_sees_only_own_orders(client, login, users):
@@ -150,9 +155,14 @@ def test_bulk_accept_reject_and_print(client, login, users):
     from sap.models import BusinessPartner
     from tests.conftest import make_user
 
-    v7 = make_user("v7", Role.VENDOR, [BusinessPartner.objects.get(pk="V1007")])
+    from django.db.models import Count
+
+    # 목 데이터는 오늘 날짜 기준으로 만들어지므로, 미결 발주가 3건 이상인 업체를 골라 씀
+    code = (PurchaseOrder.objects.filter(status="open").values("partner_id").annotate(n=Count("pk"))
+            .filter(n__gte=3).order_by("partner_id").values_list("partner_id", flat=True).first())
+    v7 = make_user("v7", Role.VENDOR, [BusinessPartner.objects.get(pk=code)])
     login(v7)
-    pos = list(PurchaseOrder.objects.filter(partner_id="V1007", status="open").order_by("doc_entry")[:3])
+    pos = list(PurchaseOrder.objects.filter(partner_id=code, status="open").order_by("doc_entry")[:3])
     assert len(pos) == 3
     body = client.get(reverse("orders:po_list")).content.decode()
     assert "신규(수락대기)" in body and "INCOTERMS" not in body and "구매그룹" not in body
@@ -169,7 +179,7 @@ def test_bulk_accept_reject_and_print(client, login, users):
     resp = client.get(reverse("orders:po_print", args=[pos[0].pk]))
     assert resp.status_code == 200 and "발 주 서" in resp.content.decode()
     # 다른 업체 발주는 수락 못 함
-    other = PurchaseOrder.objects.filter(partner_id="V1002", status="open").first()
+    other = PurchaseOrder.objects.filter(status="open").exclude(partner_id=code).first()
     client.post(reverse("orders:po_bulk"), {"op": "accept", "ids": [other.pk]})
     assert not PoConfirmation.objects.filter(po=other).exists()
     assert client.get(reverse("orders:po_print", args=[other.pk])).status_code == 404

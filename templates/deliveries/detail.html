@@ -12,6 +12,7 @@
 {% elif partial %}<div class="notice warn">SAP에서 일부만 입고됐습니다. 남은 수량이 입고되면 자동으로 입고 완료로 바뀝니다.</div>
 {% elif d.status == "canceled" %}<div class="notice info">{{ d.canceled_at|date:"Y-m-d H:i" }}에 {{ d.canceled_by.get_name }}님이 취소했습니다 · {{ d.cancel_reason }}</div>{% endif %}
 
+{% if canceled_pos %}<div class="notice bad"><strong>SAP(B1)에서 취소된 발주가 들어 있습니다:</strong> {% for n in canceled_pos %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}. 출하 전이면 이 납품서를 취소해 주세요. 이미 보냈다면 구매 담당자와 처리 방법을 확인해 주세요.</div>{% endif %}
 <section class="panel meta-grid">
   <div><span class="muted">외주업체</span><strong>{{ d.partner.card_name }}</strong></div>
   <div><span class="muted">출하일</span><strong>{{ d.ship_date|date:"Y-m-d" }}</strong></div>
