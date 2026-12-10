@@ -253,3 +253,19 @@ def test_production_detail_lists_only_make_items_with_short_toggle(client, login
 def test_lists_are_numbered(client, login, users, plan):
     html = client.get(reverse("mrp:plan_list")).content.decode()
     assert '<th class="c">No</th>' in html and '<td class="c muted">1</td>' in html
+
+
+def test_buy_list_excel_has_four_columns(client, plan):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    resp = client.get(reverse("mrp:plan_order_list", args=[plan.pk]))
+    ws = load_workbook(BytesIO(resp.content)).active
+    rows = list(ws.values)
+    assert rows[0] == ("업체명", "품목코드", "수량", "납기")
+    drafts = plan.lines.filter(order_qty__gt=0).select_related("vendor")
+    assert len(rows) - 1 == drafts.count()
+    ln = drafts.first()
+    assert (ln.vendor.card_name, ln.item_code, float(ln.order_qty)) in {r[:3] for r in rows[1:]}
+    assert client.get(reverse("mrp:prod_order_list", args=[plan.pk])).status_code == 404

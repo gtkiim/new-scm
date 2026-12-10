@@ -10,7 +10,8 @@
   </div>
   <div class="actions">
     {% if plan.is_locked %}<span class="badge ok">발주 완료 · 수정 불가</span>{% else %}<span class="badge">작성 중</span>{% endif %}
-    <a href="{% url P|add:'export' plan.pk %}" role="button" class="secondary outline">엑셀</a>
+    {% if not production %}<a href="{% url P|add:'order_list' plan.pk %}" role="button" class="secondary outline" title="업체명, 품목코드, 수량, 납기">구매 목록 엑셀</a>{% endif %}
+    <a href="{% url P|add:'export' plan.pk %}" role="button" class="secondary outline">{% if production %}엑셀{% else %}전체 엑셀{% endif %}</a>
     {% if not plan.is_locked %}
     <a href="{% url P|add:'edit' plan.pk %}" role="button" class="secondary outline">상위품목 수정</a>
     <form method="post" action="{% url P|add:'recalc' plan.pk %}" style="margin:0"

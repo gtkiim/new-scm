@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -5,7 +6,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -251,6 +252,37 @@ def plan_delete(request, pk, kind=MrpPlan.Kind.PURCHASE):
 
 def _num(v):
     return float(v) if v is not None else None
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def plan_order_list(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    """구매 MRP: 구매할 품목만 업체명·품목코드·수량·납기 네 칸으로 (발주 입력용)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    plan = _get(kind, pk)
+    if plan.is_production:
+        raise Http404
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "구매 목록"
+    ws.append(["업체명", "품목코드", "수량", "납기"])
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for g in services.draft_groups(plan):
+        name = g["vendor"].card_name if g["vendor"] else "업체 미지정"
+        for ln in sorted(g["lines"], key=lambda x: (x.need_date or date.max, x.item_code)):
+            ws.append([name, ln.item_code, _num(ln.order_qty), ln.need_date])
+            ws.cell(ws.max_row, 4).number_format = "yyyy-mm-dd"
+    for col, w in zip("ABCD", [26, 16, 12, 12]):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A2"
+    buf = BytesIO()
+    wb.save(buf)
+    log_activity(request, "mrp_order_list", plan.number)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="buy_list_{plan.number}_{timezone.localdate():%Y%m%d}.xlsx"'
+    return resp
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
