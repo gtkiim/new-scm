@@ -16,6 +16,7 @@ ROUTES = [
     ("<int:pk>/status/", views.plan_status, "status"),
     ("<int:pk>/delete/", views.plan_delete, "delete"),
     ("<int:pk>/excel/", views.plan_export, "export"),
+    ("<int:pk>/buy-list/", views.plan_order_list, "order_list"),
 ]
 
 urlpatterns = [path("items/", views.item_lookup, name="item_lookup")]

@@ -8,10 +8,10 @@
   <button type="submit" class="secondary">찾기</button>
 </form>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>아이디</th><th>이름</th><th>역할</th><th>거래처</th><th>상태</th><th class="hide-sm">마지막 로그인</th></tr></thead>
+  <thead><tr><th class="c">No</th><th>아이디</th><th>이름</th><th>역할</th><th>거래처</th><th>상태</th><th class="hide-sm">마지막 로그인</th></tr></thead>
   <tbody>
   {% for u in users %}
-    <tr>
+    <tr><td class="c muted">{% if users.start_index %}{{ users.start_index|add:forloop.counter0 }}{% else %}{{ forloop.counter }}{% endif %}</td>
       <td><a href="{% url 'accounts:user_edit' u.pk %}">{{ u.username }}</a></td>
       <td>{{ u.get_name }}</td>
       <td>{{ u.get_role_display }}</td>
@@ -24,7 +24,7 @@
       </td>
       <td class="hide-sm">{{ u.last_login|date:"Y-m-d H:i"|default:"-" }}</td>
     </tr>
-  {% empty %}<tr><td colspan="6" class="muted">계정이 없습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="7" class="muted">계정이 없습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 {% endblock %}

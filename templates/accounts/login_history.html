@@ -23,15 +23,15 @@
 <p class="muted">{{ page.paginator.count }}건</p>
 <div class="overflow"><table class="striped">
 {% if tab == "activity" %}
-  <thead><tr><th>시각</th><th>사용자</th><th>동작</th><th>대상</th><th>IP</th></tr></thead>
-  <tbody>{% for a in page %}<tr><td>{{ a.at|date:"Y-m-d H:i:s" }}</td><td>{{ a.user.username|default:"(동기화)" }}</td><td>{{ a.action }}</td><td>{{ a.target }}</td><td>{{ a.ip|default:"" }}</td></tr>
-  {% empty %}<tr><td colspan="5" class="muted">기록이 없습니다.</td></tr>{% endfor %}</tbody>
+  <thead><tr><th class="c">No</th><th>시각</th><th>사용자</th><th>동작</th><th>대상</th><th>IP</th></tr></thead>
+  <tbody>{% for a in page %}<tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td><td>{{ a.at|date:"Y-m-d H:i:s" }}</td><td>{{ a.user.username|default:"(동기화)" }}</td><td>{{ a.action }}</td><td>{{ a.target }}</td><td>{{ a.ip|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">기록이 없습니다.</td></tr>{% endfor %}</tbody>
 {% else %}
-  <thead><tr><th>시각</th><th>아이디</th><th>구분</th><th>IP</th><th class="hide-sm">브라우저</th></tr></thead>
-  <tbody>{% for e in page %}<tr><td>{{ e.at|date:"Y-m-d H:i:s" }}</td><td>{{ e.username }}</td>
+  <thead><tr><th class="c">No</th><th>시각</th><th>아이디</th><th>구분</th><th>IP</th><th class="hide-sm">브라우저</th></tr></thead>
+  <tbody>{% for e in page %}<tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td><td>{{ e.at|date:"Y-m-d H:i:s" }}</td><td>{{ e.username }}</td>
     <td><span class="badge {% if e.kind == 'success' %}ok{% elif e.kind == 'failed' %}warn{% elif e.kind == 'locked' %}bad{% else %}muted{% endif %}">{{ e.get_kind_display }}</span></td>
     <td>{{ e.ip|default:"" }}</td><td class="hide-sm muted"><small>{{ e.user_agent|truncatechars:60 }}</small></td></tr>
-  {% empty %}<tr><td colspan="5" class="muted">기록이 없습니다.</td></tr>{% endfor %}</tbody>
+  {% empty %}<tr><td colspan="6" class="muted">기록이 없습니다.</td></tr>{% endfor %}</tbody>
 {% endif %}
 </table></div>
 {% include "_pagination.html" %}

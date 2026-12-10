@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -5,7 +6,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -123,7 +124,7 @@ def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
         return _detail(plan)
-    initial = [{"item_code": d.item_code, "quantity": d.quantity.normalize(), "need_date": d.need_date}
+    initial = [{"item_code": d.item_code, "quantity": f"{d.quantity.normalize():f}", "need_date": d.need_date}
                for d in plan.demands.all()] + [{}] * 3
     form = PlanForm(request.POST or None, instance=plan)
     formset = DemandFormSet(request.POST or None, prefix="d", initial=initial)
@@ -147,11 +148,12 @@ def plan_detail(request, pk, kind=MrpPlan.Kind.PURCHASE):
     totals = plan.lines.filter(order_qty__gt=0).aggregate(n=Count("pk"))
     return render(request, "mrp/plan_detail.html", _ctx(kind, **{
         "plan": plan, "demands": plan.demands.all(), "groups": groups, "warnings": services.warnings(plan),
-        "lines": plan.lines.select_related("vendor").order_by("item_code"), "today": timezone.localdate(),
+        # 생산 MRP는 조달방법이 생산인 품목만 보여 줌
+        "lines": (plan.lines.filter(in_scope=True) if plan.is_production else plan.lines).select_related("vendor").order_by("item_code"), "today": timezone.localdate(),
         "order_count": totals["n"], "grand_total": sum((g["total"] for g in groups), Decimal("0")),
         "vendors": BusinessPartner.objects.filter(active=True).values_list("card_code", "card_name"),
         "edited_count": plan.lines.filter(edited=True).count(),
-        "other_short": plan.lines.filter(in_scope=False, shortage__gt=0).count(),
+        "other_short": 0 if plan.is_production else plan.lines.filter(in_scope=False, shortage__gt=0).count(),
     }))
 
 
@@ -205,7 +207,7 @@ def plan_save_draft(request, pk, kind=MrpPlan.Kind.PURCHASE):
                     continue
                 new_vendor = code or None
             if new_qty != ln.order_qty or new_vendor != ln.vendor_id:
-                changed.append({"item": ln.item_code, "qty": [str(ln.order_qty.normalize()), str(new_qty.normalize())],
+                changed.append({"item": ln.item_code, "qty": [f"{ln.order_qty.normalize():f}", f"{new_qty.normalize():f}"],
                                 "vendor": [ln.vendor_id, new_vendor]})
                 ln.order_qty, ln.vendor_id = new_qty, new_vendor
                 ln.edited = new_qty != ln.suggested_qty or (new_vendor or "") != ln.default_vendor_code
@@ -253,6 +255,37 @@ def _num(v):
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
+def plan_order_list(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    """구매 MRP: 구매할 품목만 업체명·품목코드·수량·납기 네 칸으로 (발주 입력용)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    plan = _get(kind, pk)
+    if plan.is_production:
+        raise Http404
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "구매 목록"
+    ws.append(["업체명", "품목코드", "수량", "납기"])
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for g in services.draft_groups(plan):
+        name = g["vendor"].card_name if g["vendor"] else "업체 미지정"
+        for ln in sorted(g["lines"], key=lambda x: (x.need_date or date.max, x.item_code)):
+            ws.append([name, ln.item_code, _num(ln.order_qty), ln.need_date])
+            ws.cell(ws.max_row, 4).number_format = "yyyy-mm-dd"
+    for col, w in zip("ABCD", [26, 16, 12, 12]):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A2"
+    buf = BytesIO()
+    wb.save(buf)
+    log_activity(request, "mrp_order_list", plan.number)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="buy_list_{plan.number}_{timezone.localdate():%Y%m%d}.xlsx"'
+    return resp
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -288,7 +321,8 @@ def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
     sheet(ws, ["품목코드", "품목명", "단위", "소요량", "재고", "미입고 발주", "부족분", "MOQ", "주문 배수", "계산 수량",
                "발주 수량", "기본 공급업체", "발주 업체", "조달방법", "제작기간(일)", "필요일", "발주 마감일", "최근 구매단가", "어느 상위품목에서"],
           [12, 26, 6, 11, 11, 11, 11, 9, 9, 11, 11, 12, 12, 9, 10, 12, 12, 12, 40])
-    for ln in plan.lines.order_by("item_code"):
+    calc_lines = plan.lines.filter(in_scope=True) if plan.is_production else plan.lines
+    for ln in calc_lines.order_by("item_code"):
         src = ", ".join(f"{s['parent']} {s['qty']}" for s in ln.sources)
         ws.append([ln.item_code, ln.item_name, ln.unit, _num(ln.gross_qty), _num(ln.on_hand), _num(ln.on_order),
                    _num(ln.shortage), _num(ln.moq), _num(ln.multiple), _num(ln.suggested_qty), _num(ln.order_qty),
