@@ -84,6 +84,17 @@ class HanaSource(SapSource):
             params = (updated_since,)
         return list(self._query(sql, params))
 
+    def partners_by_codes(self, codes):
+        rows = []
+        for i in range(0, len(codes), 200):
+            part = codes[i:i + 200]
+            sql = (
+                f'SELECT "CardCode","CardName","CardType","GroupCode","validFor","frozenFor","Phone1",'
+                f'"UpdateDate","UpdateTS" FROM {self.t("OCRD")} WHERE "CardCode" IN ({",".join("?" * len(part))})'
+            )
+            rows += list(self._query(sql, tuple(part)))
+        return rows
+
     def items(self, updated_since):
         spec = q(settings.SAP_ITEM_SPEC_FIELD) if settings.SAP_ITEM_SPEC_FIELD else "''"
         sql = (

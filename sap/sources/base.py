@@ -28,6 +28,10 @@ class SapSource(ABC):
     def partners(self, updated_since: date | None) -> Iterable[dict]:
         """OCRD (공급·생산 거래처, CardType='S')"""
 
+    def partners_by_codes(self, codes: list[str]) -> Iterable[dict]:
+        """OCRD를 코드로 직접 읽음 (날짜·구분과 상관없이). 발주에만 먼저 나온 거래처를 채울 때."""
+        return []
+
     @abstractmethod
     def items(self, updated_since: date | None) -> Iterable[dict]:
         """OITM"""

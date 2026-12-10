@@ -44,9 +44,27 @@ def _since(entity, full):
     return timezone.localtime(wm).date() if wm else None
 
 
-def _ensure_partner(code):
-    """발주에 나온 거래처가 아직 복사되지 않았으면 자리만 만들어 둠."""
-    BusinessPartner.objects.get_or_create(card_code=code, defaults={"card_name": code})
+def _ensure_partner(code, name=""):
+    """발주에 나온 거래처가 아직 복사되지 않았으면 자리만 만들어 둠.
+    이름은 발주서에 적힌 업체명으로 채우고, 코드만 들어간 자리는 이름을 고쳐 둠."""
+    name = (name or "").strip()
+    bp, created = BusinessPartner.objects.get_or_create(card_code=code, defaults={"card_name": name or code})
+    if not created and name and bp.card_name == bp.card_code:
+        bp.card_name = name
+        bp.save(update_fields=["card_name"])
+
+
+def _fill_placeholder_partners(source):
+    """이름이 코드뿐인 거래처를 OCRD에서 코드로 직접 읽어 채움.
+    새로 등록한 업체가 날짜 조건 등으로 거래처 동기화에서 빠졌을 때를 메움."""
+    codes = [c for c, n in BusinessPartner.objects.values_list("card_code", "card_name") if c == n]
+    if not codes:
+        return 0
+    rows = list(source.partners_by_codes(codes))
+    for r in rows:
+        code, fields = mapping.partner_fields(r)
+        BusinessPartner.objects.update_or_create(card_code=code, defaults=fields)
+    return len(rows)
 
 
 def run_sync(source=None, full=False):
@@ -92,7 +110,7 @@ def run_sync(source=None, full=False):
             prev_status = dict(PurchaseOrder.objects.filter(doc_entry__in=entries).values_list("doc_entry", "status"))
             for r in headers:
                 entry, fields = mapping.po_fields(r)
-                _ensure_partner(fields["partner_id"])
+                _ensure_partner(fields["partner_id"], r.get("CardName"))
                 # B1에서 구매오더를 취소하면 CANCELED=Y, UpdateDate가 바뀌어 여기로 다시 들어옴
                 if (prev_status.get(entry) not in (None, PurchaseOrder.Status.CANCELED)
                         and fields["status"] == PurchaseOrder.Status.CANCELED):
@@ -120,6 +138,11 @@ def run_sync(source=None, full=False):
                     _ensure_partner(fields["partner_id"])
                 WorkOrder.objects.update_or_create(doc_entry=entry, defaults=fields)
             counts["작업지시"] = len(rows)
+
+            # 발주·작업지시에만 먼저 나온 거래처는 OCRD에서 코드로 다시 읽어 채움
+            filled = _fill_placeholder_partners(source)
+            if filled:
+                counts["거래처 보충"] = filled
             _bump("OWOR", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in rows])
 
             # 입고 (OPDN/PDN1) → 납품서 자동 입고 완료

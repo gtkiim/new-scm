@@ -39,6 +39,10 @@ class MockSource(SapSource):
     def partners(self, updated_since):
         return [r for r in self._since(self._rows("OCRD"), updated_since) if r.get("CardType") == "S"]
 
+    def partners_by_codes(self, codes):
+        want = set(codes)
+        return [r for r in self._rows("OCRD") if r.get("CardCode") in want]
+
     def items(self, updated_since):
         return self._since(self._rows("OITM"), updated_since)
 
