@@ -69,6 +69,7 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
         supplier_groups[codes[name]] = groups[i % len(groups)]
 
     opor, por1 = [], []
+    price_rnd, prices = random.Random(seed * 17 + 3), {}
     entry, docnum = 3000, 26000
     day = today - timedelta(days=380)
     while day <= today:
@@ -89,6 +90,13 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
             for ln, (code, name, unit) in enumerate(picks):
                 qty = rnd.choice([100, 200, 300, 500, 1000, 2000, 5000]) if unit == "EA" else rnd.choice([25, 50, 100, 200, 500])
                 price = rnd.choice([120, 250, 380, 450, 900, 1500]) if unit == "EA" else rnd.choice([3200, 4800, 8500, 12000, 25000])
+                # 업체·품목마다 단가를 유지하다 가끔 올리거나 내림 (단가변동 화면용). 위 rnd 호출 순서는 그대로 둠
+                if (card, code) not in prices:
+                    prices[(card, code)] = price
+                elif price_rnd.random() < 0.06:
+                    rate = price_rnd.choice([-0.12, -0.08, -0.05, -0.03, 0.03, 0.05, 0.07, 0.1, 0.15])
+                    prices[(card, code)] = max(10, round(prices[(card, code)] * (1 + rate) / 10) * 10)
+                price = prices[(card, code)]
                 if closed or canceled:
                     open_qty = 0 if closed else qty
                 elif due < today:

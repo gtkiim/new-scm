@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load humanize analysis_tags %}
+{% block title %}업체별 구매금액{% endblock %}
+{% block content %}
+<h1 class="page-title">업체별 구매금액</h1>
+<form method="get" class="search-panel">
+  <label class="sp-field sp-date"><span>기간(발주일)</span><input type="date" name="date_from" value="{{ date_from|date:'Y-m-d' }}"><em>~</em><input type="date" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></label>
+  <label class="sp-field"><span>비교</span><select name="compare">{% for v, l in compare_choices %}<option value="{{ v }}" {% if v == compare %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label class="sp-field"><span>업체</span><input name="q" value="{{ q }}" placeholder="업체명 또는 코드"></label>
+  <div class="sp-actions">
+    <button type="submit" class="btn-search">Search</button>
+    <a href="{% url 'analysis:spend' %}" role="button" class="btn-reset">Reset</a>
+  </div>
+</form>
+{% with extra="compare="|add:compare %}{% include "analysis/_period.html" %}{% endwith %}
+<p class="period-note">이번 기간 <strong>{{ date_from|date:"Y-m-d" }} ~ {{ date_to|date:"Y-m-d" }}</strong> 와(과) 비교 기간 <strong>{{ prev_from|date:"Y-m-d" }} ~ {{ prev_to|date:"Y-m-d" }}</strong> 의 발주 금액(공급가액, 부가세 제외). 발주일 기준이고 취소된 발주는 뺍니다.</p>
+
+{% for t in totals %}
+<div class="cards">
+  <div class="card"><span class="label">이번 기간 구매금액{% if totals|length > 1 %} ({{ t.currency }}){% endif %}</span><span class="value">{{ t.amount|floatformat:0|intcomma }}</span><span class="muted">{{ t.vendors }}개 업체 · 발주 {{ t.orders|intcomma }}건</span></div>
+  <div class="card"><span class="label">비교 기간 구매금액</span><span class="value">{{ t.prev_amount|floatformat:0|intcomma }}</span><span class="muted">발주 {{ t.prev_orders|intcomma }}건</span></div>
+  <div class="card"><span class="label">증감액</span><span class="value">{{ t.diff|money_delta }}</span><span class="muted">{% if t.rate is not None %}{{ t.rate|pct }}{% else %}비교 기간 발주 없음{% endif %}</span></div>
+</div>
+{% endfor %}
+
+<div class="result-bar">
+  <span class="muted">업체 <strong>{{ rows|length }}</strong>곳 · 제목을 누르면 정렬합니다</span>
+  <div class="actions"><a href="{% url 'analysis:spend_export' %}?{{ querystring }}" role="button" class="btn-outline small">엑셀</a></div>
+</div>
+<div class="overflow"><table class="grid-table">
+  <thead><tr>{% for h in headers %}<th class="{{ h.cls|default:'c' }}">{% if h.url %}<a href="{{ h.url }}" class="sort {{ h.dir }}">{{ h.label }}<span aria-hidden="true">⇅</span></a>{% else %}{{ h.label }}{% endif %}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="c muted">{{ forloop.counter }}</td>
+      <td><a href="{% url 'orders:po_list' %}?partner={{ r.code|urlencode }}&date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}" title="이번 기간 발주 보기">{{ r.name }}</a> <small>{{ r.code }}</small></td>
+      <td class="c">{{ r.currency|default:"-" }}</td>
+      <td class="num">{{ r.orders|intcomma }}</td>
+      <td class="num"><strong>{{ r.amount|floatformat:0|intcomma }}</strong></td>
+      <td><div class="share"><i style="width:{{ r.share|floatformat:0 }}px"></i><span>{{ r.share|floatformat:1 }}%</span></div></td>
+      <td class="num">{{ r.prev_amount|floatformat:0|intcomma }}</td>
+      <td class="num">{{ r.diff|money_delta }}</td>
+      <td class="num">{% if r.rate is not None %}{{ r.rate|pct }}{% elif r.amount %}<span class="pill">신규</span>{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="9" class="muted c">두 기간 모두 발주가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+  {% if rows %}<tfoot>{% for t in totals %}<tr>
+    <th colspan="2">합계{% if totals|length > 1 %} ({{ t.currency }}){% endif %}</th><th class="c">{{ t.currency|default:"-" }}</th>
+    <th class="num">{{ t.orders|intcomma }}</th><th class="num">{{ t.amount|floatformat:0|intcomma }}</th><th>100%</th>
+    <th class="num">{{ t.prev_amount|floatformat:0|intcomma }}</th><th class="num">{{ t.diff|money_delta }}</th><th class="num">{{ t.rate|pct }}</th>
+  </tr>{% endfor %}</tfoot>{% endif %}
+</table></div>
+{% endblock %}

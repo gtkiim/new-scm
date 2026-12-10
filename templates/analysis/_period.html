@@ -1,0 +1,3 @@
+<div class="presets" aria-label="빠른 기간">
+  {% for key, label in presets %}<a href="?p={{ key }}{% if extra %}&{{ extra }}{% endif %}" {% if preset == key %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</div>
