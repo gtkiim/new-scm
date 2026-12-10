@@ -269,7 +269,9 @@ def plan_order_list(request, pk, kind=MrpPlan.Kind.PURCHASE):
     ws.append(["업체명", "품목코드", "수량", "납기"])
     for c in ws[1]:
         c.font = Font(bold=True)
-    for g in services.draft_groups(plan):
+    for i, g in enumerate(services.draft_groups(plan)):
+        if i:
+            ws.append([])  # 업체가 바뀌면 빈 줄 하나
         name = g["vendor"].card_name if g["vendor"] else "업체 미지정"
         for ln in sorted(g["lines"], key=lambda x: (x.need_date or date.max, x.item_code)):
             ws.append([name, ln.item_code, _num(ln.order_qty), ln.need_date])

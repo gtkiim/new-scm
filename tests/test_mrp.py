@@ -265,6 +265,12 @@ def test_buy_list_excel_has_four_columns(client, plan):
     rows = list(ws.values)
     assert rows[0] == ("업체명", "품목코드", "수량", "납기")
     drafts = plan.lines.filter(order_qty__gt=0).select_related("vendor")
+    vendors = {ln.vendor_id for ln in drafts}
+    blanks = [i for i, r in enumerate(rows) if not any(r)]
+    assert len(blanks) == len(vendors) - 1  # 업체가 바뀔 때마다 빈 줄
+    for i in blanks:
+        assert rows[i - 1][0] != rows[i + 1][0]
+    rows = [r for r in rows if any(r)]
     assert len(rows) - 1 == drafts.count()
     ln = drafts.first()
     assert (ln.vendor.card_name, ln.item_code, float(ln.order_qty)) in {r[:3] for r in rows[1:]}
