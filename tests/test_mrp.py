@@ -231,3 +231,25 @@ def test_production_mrp_screens(client, login, users):
     login(users["sup1"])
     assert client.get(reverse("mrp:prod_detail", args=[plan.pk])).status_code == 403
     assert client.get(reverse("mrp:prod_list")).status_code == 403
+
+
+def test_edit_form_shows_plain_quantity_not_exponent(client, login, users):
+    login(users["buyer"])
+    client.post(reverse("mrp:plan_create"), demand_post([("FG-20001", 200, date(2027, 1, 1))]))
+    plan = MrpPlan.objects.get()
+    html = client.get(reverse("mrp:plan_edit", args=[plan.pk])).content.decode()
+    assert 'value="200"' in html and "2E+2" not in html
+
+
+def test_production_detail_lists_only_make_items_with_short_toggle(client, login, users):
+    login(users["buyer"])
+    client.post(reverse("mrp:prod_create"), demand_post([("FG-20001", 30000, date(2027, 1, 1))]))
+    plan = MrpPlan.objects.get()
+    html = client.get(reverse("mrp:prod_detail", args=[plan.pk])).content.decode()
+    assert "SB-10001" in html and "RM-10001" not in html and "PK-10002" not in html
+    assert "필요품목만" in html and "구매 MRP에서 다룹니다" not in html
+
+
+def test_lists_are_numbered(client, login, users, plan):
+    html = client.get(reverse("mrp:plan_list")).content.decode()
+    assert '<th class="c">No</th>' in html and '<td class="c muted">1</td>' in html

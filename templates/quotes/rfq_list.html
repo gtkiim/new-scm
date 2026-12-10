@@ -20,12 +20,12 @@
 </form>
 <p class="muted">{{ page.paginator.count }}건</p>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>번호</th><th>제목</th>
+  <thead><tr><th class="c">No</th><th>번호</th><th>제목</th>
     {% if user.is_purchaser %}<th>회신</th>{% endif %}
     <th>회신 기한</th>{% if user.is_vendor %}<th>내 회신</th>{% endif %}<th>도면</th><th>상태</th></tr></thead>
   <tbody>
   {% for r in page %}
-  <tr>
+  <tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td>
     <td><a href="{% url 'quotes:rfq_detail' r.pk %}">{{ r.number }}</a></td>
     <td>{{ r.title|truncatechars:40 }}</td>
     {% if user.is_purchaser %}<td>{{ r.vendor_replied }} / {{ r.vendor_total }}곳</td>{% endif %}
@@ -38,7 +38,7 @@
     <td>{{ r.file_count }}장</td>
     <td>{% if r.status == "completed" %}<span class="badge muted">완료</span>{% else %}<span class="badge">진행 중</span>{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="7" class="muted">견적문의가 없습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="8" class="muted">견적문의가 없습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 {% include "_pagination.html" %}

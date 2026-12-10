@@ -11,10 +11,10 @@
 </form>
 <p class="muted">{{ page.paginator.count }}건{% if f %} · <a href="{% url 'orders:wo_list' %}">조건 지우기</a>{% endif %}</p>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>작업지시번호</th>{% if user.is_purchaser %}<th>외주업체</th>{% endif %}<th>품목</th><th class="num">지시 수량</th><th class="num">완료</th><th>시작일</th><th>납기일</th><th>상태</th></tr></thead>
+  <thead><tr><th class="c">No</th><th>작업지시번호</th>{% if user.is_purchaser %}<th>외주업체</th>{% endif %}<th>품목</th><th class="num">지시 수량</th><th class="num">완료</th><th>시작일</th><th>납기일</th><th>상태</th></tr></thead>
   <tbody>
   {% for w in page %}
-  <tr>
+  <tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td>
     <td>{{ w.doc_num }}</td>{% if user.is_purchaser %}<td>{{ w.partner.card_name|default:"-" }}</td>{% endif %}
     <td>{{ w.item_name }} <small class="muted">{{ w.item_code }}</small></td>
     <td class="num">{{ w.planned_qty|floatformat:-2|intcomma }}</td><td class="num">{{ w.completed_qty|floatformat:-2|intcomma }}</td>
@@ -22,7 +22,7 @@
     <td>{{ w.due_date|date:"Y-m-d" }}{% if w.due_date < today and w.status in "planned released" %} <span class="badge bad">지연</span>{% endif %}</td>
     <td><span class="badge {% if w.status == 'released' %}ok{% elif w.status == 'planned' %}{% else %}muted{% endif %}">{{ w.get_status_display }}</span></td>
   </tr>
-  {% empty %}<tr><td colspan="8" class="muted">작업지시가 없습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="9" class="muted">작업지시가 없습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 {% include "_pagination.html" %}

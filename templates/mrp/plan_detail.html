@@ -59,10 +59,10 @@
         {% if g.late %} · <span class="badge bad">마감 지남 {{ g.late }}</span>{% endif %}</span>
     </div>
     <div class="overflow"><table class="striped lines-input">
-      <thead><tr><th>품목</th><th>필요일</th><th class="num">제작기간</th><th>{% if production %}착수{% else %}발주{% endif %} 마감일</th><th class="num">계산 수량</th>
+      <thead><tr><th class="c">No</th><th>품목</th><th>필요일</th><th class="num">제작기간</th><th>{% if production %}착수{% else %}발주{% endif %} 마감일</th><th class="num">계산 수량</th>
         <th>{% if production %}생산{% else %}발주{% endif %} 수량</th><th>단위</th>{% if not production %}<th class="num">최근 단가</th><th class="num">금액</th>{% endif %}{% if not production %}<th>업체코드</th>{% endif %}</tr></thead>
       <tbody>{% for ln in g.lines %}
-      <tr>
+      <tr><td class="c muted">{{ forloop.counter }}</td>
         <td>{{ ln.item_code }} <span class="muted">{{ ln.item_name }}</span>{% if ln.edited %} <span class="badge warn">고침</span>{% endif %}</td>
         <td>{{ ln.need_date|date:"m-d" }}</td>
         <td class="num">{% if ln.lead_days is None %}<span class="muted">-</span>{% else %}{{ ln.lead_days }}일{% endif %}</td>
@@ -84,13 +84,15 @@
 <div class="notice success">재고와 미입고{% if production %}(진행 중인 생산오더 포함){% else %} 발주{% endif %}로 모두 충분합니다. 새로 {% if production %}생산{% else %}발주{% endif %}할 {{ method }} 품목이 없습니다.</div>
 {% endif %}
 
-<details class="panel">
+<details class="panel" id="mrp-calc">
   <summary><strong>계산 내역</strong> <span class="muted">하위품목 {{ lines|length }}개 (부족 없는 품목 포함)</span></summary>
+  <p style="margin:.6rem 0"><button type="button" class="secondary outline small" id="mrp-only-short" aria-pressed="false">필요품목만</button>
+    <small class="muted">누르면 재고가 충분한 품목을 숨깁니다. 다시 누르면 모두 보입니다.</small></p>
   <div class="overflow"><table class="striped">
-    <thead><tr><th>품목</th><th class="num">소요량</th><th class="num">재고</th><th class="num">미입고</th><th class="num">부족분</th>
+    <thead><tr><th class="c">No</th><th>품목</th><th class="num">소요량</th><th class="num">재고</th><th class="num">미입고</th><th class="num">부족분</th>
       <th class="num">MOQ</th><th class="num">배수</th><th class="num">계산 수량</th>{% if not production %}<th>기본 업체</th>{% endif %}<th>어느 상위품목에서</th></tr></thead>
     <tbody>{% for ln in lines %}
-    <tr><td>{{ ln.item_code }} <span class="muted">{{ ln.item_name }}</span></td>
+    <tr class="{% if ln.shortage <= 0 %}mrp-enough{% endif %}"><td class="c muted mrp-no">{{ forloop.counter }}</td><td>{{ ln.item_code }} <span class="muted">{{ ln.item_name }}</span></td>
       <td class="num">{{ ln.gross_qty|floatformat:-2|intcomma }}</td><td class="num">{{ ln.on_hand|floatformat:-2|intcomma }}</td>
       <td class="num">{{ ln.on_order|floatformat:-2|intcomma }}</td>
       <td class="num">{% if ln.shortage > 0 %}<strong>{{ ln.shortage|floatformat:-2|intcomma }}</strong>{% else %}<span class="badge ok">충분</span>{% endif %}{% if not ln.in_scope %} <span class="badge muted">{{ method }} 아님</span>{% endif %}</td>
@@ -100,6 +102,24 @@
     {% endfor %}</tbody>
   </table></div>
 </details>
+<script>
+(function () {
+  var btn = document.getElementById("mrp-only-short");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    var on = btn.getAttribute("aria-pressed") !== "true";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.textContent = on ? "모두 보기" : "필요품목만";
+    btn.classList.toggle("outline", !on);
+    var n = 0;
+    document.querySelectorAll("#mrp-calc tbody tr").forEach(function (tr) {
+      var hide = on && tr.classList.contains("mrp-enough");
+      tr.hidden = hide;
+      if (!hide) tr.querySelector(".mrp-no").textContent = ++n;
+    });
+  });
+})();
+</script>
 
 {% if not plan.is_locked %}
 <form method="post" action="{% url P|add:'delete' plan.pk %}" onsubmit="return confirm('이 {{ kind_label }}를 지울까요?')" style="margin-top:1rem">

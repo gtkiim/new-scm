@@ -123,7 +123,7 @@ def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
         return _detail(plan)
-    initial = [{"item_code": d.item_code, "quantity": d.quantity.normalize(), "need_date": d.need_date}
+    initial = [{"item_code": d.item_code, "quantity": f"{d.quantity.normalize():f}", "need_date": d.need_date}
                for d in plan.demands.all()] + [{}] * 3
     form = PlanForm(request.POST or None, instance=plan)
     formset = DemandFormSet(request.POST or None, prefix="d", initial=initial)
@@ -147,11 +147,12 @@ def plan_detail(request, pk, kind=MrpPlan.Kind.PURCHASE):
     totals = plan.lines.filter(order_qty__gt=0).aggregate(n=Count("pk"))
     return render(request, "mrp/plan_detail.html", _ctx(kind, **{
         "plan": plan, "demands": plan.demands.all(), "groups": groups, "warnings": services.warnings(plan),
-        "lines": plan.lines.select_related("vendor").order_by("item_code"), "today": timezone.localdate(),
+        # 생산 MRP는 조달방법이 생산인 품목만 보여 줌
+        "lines": (plan.lines.filter(in_scope=True) if plan.is_production else plan.lines).select_related("vendor").order_by("item_code"), "today": timezone.localdate(),
         "order_count": totals["n"], "grand_total": sum((g["total"] for g in groups), Decimal("0")),
         "vendors": BusinessPartner.objects.filter(active=True).values_list("card_code", "card_name"),
         "edited_count": plan.lines.filter(edited=True).count(),
-        "other_short": plan.lines.filter(in_scope=False, shortage__gt=0).count(),
+        "other_short": 0 if plan.is_production else plan.lines.filter(in_scope=False, shortage__gt=0).count(),
     }))
 
 
@@ -205,7 +206,7 @@ def plan_save_draft(request, pk, kind=MrpPlan.Kind.PURCHASE):
                     continue
                 new_vendor = code or None
             if new_qty != ln.order_qty or new_vendor != ln.vendor_id:
-                changed.append({"item": ln.item_code, "qty": [str(ln.order_qty.normalize()), str(new_qty.normalize())],
+                changed.append({"item": ln.item_code, "qty": [f"{ln.order_qty.normalize():f}", f"{new_qty.normalize():f}"],
                                 "vendor": [ln.vendor_id, new_vendor]})
                 ln.order_qty, ln.vendor_id = new_qty, new_vendor
                 ln.edited = new_qty != ln.suggested_qty or (new_vendor or "") != ln.default_vendor_code
@@ -288,7 +289,8 @@ def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
     sheet(ws, ["품목코드", "품목명", "단위", "소요량", "재고", "미입고 발주", "부족분", "MOQ", "주문 배수", "계산 수량",
                "발주 수량", "기본 공급업체", "발주 업체", "조달방법", "제작기간(일)", "필요일", "발주 마감일", "최근 구매단가", "어느 상위품목에서"],
           [12, 26, 6, 11, 11, 11, 11, 9, 9, 11, 11, 12, 12, 9, 10, 12, 12, 12, 40])
-    for ln in plan.lines.order_by("item_code"):
+    calc_lines = plan.lines.filter(in_scope=True) if plan.is_production else plan.lines
+    for ln in calc_lines.order_by("item_code"):
         src = ", ".join(f"{s['parent']} {s['qty']}" for s in ln.sources)
         ws.append([ln.item_code, ln.item_name, ln.unit, _num(ln.gross_qty), _num(ln.on_hand), _num(ln.on_order),
                    _num(ln.shortage), _num(ln.moq), _num(ln.multiple), _num(ln.suggested_qty), _num(ln.order_qty),
