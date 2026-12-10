@@ -5,11 +5,14 @@
 <p><b>시스템관리 › 사용자</b>에서 <b>계정 만들기</b>를 누릅니다.</p>
 <figure><img src="{% static 'help/img/a-users.png' %}" alt="사용자 목록" loading="lazy"><figcaption>사용자 목록. 아이디를 누르면 수정 화면이 열립니다.</figcaption></figure>
 <figure><img src="{% static 'help/img/a-user-new.png' %}" alt="계정 만들기" loading="lazy"><figcaption>계정 만들기</figcaption></figure>
+<figure><img src="{% static 'help/img/a-user-approver.png' %}" alt="승인권자와 알림톡" loading="lazy"><figcaption>계정 화면 아래쪽의 구매 승인권자, 카카오 알림톡 받기</figcaption></figure>
 <ol>
   <li><b>아이디:</b> 이메일이나 영문 아이디를 씁니다. 사업자번호는 쓰지 마세요.</li>
   <li><b>이름, 이메일, 연락처</b>를 적습니다. 외주업체 계정의 이메일로 새 발주 알림 메일이 갑니다.</li>
   <li><b>역할:</b> 외주업체, 구매담당, 시스템관리자 중에서 고릅니다.</li>
   <li><b>연결할 거래처:</b> 외주업체 계정은 반드시 ERP 거래처를 연결해야 합니다. 회사명이나 거래처코드로 찾아 고릅니다. 연결한 거래처의 발주와 납품서만 보입니다.</li>
+  <li><b>구매 승인권자:</b> 구매 MRP와 자동 발주 제안 초안을 승인하는 사람(구매담당 또는 시스템관리자)에게 체크합니다. 한 명이라도 있으면 그때부터 구매 초안은 승인을 받아야 "발주 입력 완료"로 바꿀 수 있습니다. 외주업체 계정은 승인권자가 될 수 없습니다.</li>
+  <li><b>카카오 알림톡 받기:</b> 알림톡을 켠 뒤(아래 "알림 설정") 이 칸을 체크한 사람에게 메일과 함께 알림톡이 갑니다. 연락처에 휴대폰 번호가 있어야 합니다.</li>
   <li>저장하면 <b>임시 비밀번호</b>가 한 번만 나옵니다. 아이디와 임시 비밀번호를 나눠서(메일 본문과 전화 등) 전달하세요. 사용자는 첫 로그인 때 비밀번호를 바꿔야 합니다.</li>
 </ol>
 
@@ -31,6 +34,26 @@
 <ul>
   <li><b>지금 동기화</b>를 누르면 5분을 기다리지 않고 바로 가져옵니다.</li>
   <li>모든 화면 오른쪽 위 연동 시각 옆에 "오류"가 뜨면 이 화면에서 원인을 확인하세요. 대개 ERP 서버 점검이나 비밀번호 변경 때문입니다.</li>
+</ul>
+
+<h2>알림 설정</h2>
+<p>메일(새 발주·취소·변경, 발주 거부, 견적 회신, 승인 요청·결과, 매일 납기 알림, 단가 계약 만료)은 ERP 연동과 같은 프로그램(<code>sync</code>)이 보냅니다. 매일 알림은 정한 시각 이후 첫 연동 때 하루 한 번 보내고, 같은 때 자동 발주 제안도 하나 만듭니다. 서버의 <code>.env</code>에서 바꿉니다.</p>
+<table class="help-table">
+  <thead><tr><th>값</th><th>뜻 (기본값)</th></tr></thead>
+  <tbody>
+    <tr><td><code>ALERT_DAILY_HOUR</code></td><td>매일 알림을 보내는 시각 (8)</td></tr>
+    <tr><td><code>ALERT_VENDOR_DAILY</code></td><td>외주업체에 납기 임박·지연 메일을 매일 보낼지 (1, 끄려면 0)</td></tr>
+    <tr><td><code>ALERT_DUE_SOON_DAYS</code></td><td>납기 며칠 전부터 업체에 알릴지 (3)</td></tr>
+    <tr><td><code>ALERT_UNCONFIRMED_DAYS</code></td><td>발주 뒤 며칠 동안 업체가 확인하지 않으면 구매담당에게 알릴지 (2)</td></tr>
+    <tr><td><code>ALERT_CONTRACT_DAYS</code></td><td>단가 계약 만료 며칠 전부터 알릴지 (30)</td></tr>
+    <tr><td><code>AUTO_SUGGEST_DAILY</code></td><td>매일 자동 발주 제안을 만들지 (1)</td></tr>
+    <tr><td><code>SAP_USAGE_TRANS_TYPES</code></td><td>자동 발주 제안에서 사용량으로 보는 ERP 재고 거래 유형 (60,15,13: 출고, 납품, 판매 송장)</td></tr>
+    <tr><td><code>KAKAO_PROVIDER</code></td><td>카카오 알림톡 발송 대행사. 비워 두면 알림톡 없이 메일만 (비어 있음)</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><b>카카오 알림톡</b>은 발송 대행사(NHN Cloud, 솔라피 등) 계약, 카카오 비즈니스 채널, 문구(템플릿) 심사가 끝나야 보낼 수 있습니다. 계약이 정해지면 대행사 연결을 추가하고 <code>KAKAO_PROVIDER</code>와 대행사 키를 <code>.env</code>에 넣습니다. 지금은 <code>log</code>로 두면 실제로 보내지 않고 서버 기록에만 남겨 시험할 수 있습니다.</li>
+  <li>업체 평가는 ERP 입고와 구매 반품 기록을 씁니다. 새 버전은 처음에 1년 치를 가져옵니다. 이미 운영 중인 서버는 반영한 뒤 한 번 <code>docker compose exec app python manage.py sync_sap --full</code>을 돌려 주세요.</li>
 </ul>
 
 <h2>서버 운영</h2>

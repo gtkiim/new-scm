@@ -99,10 +99,29 @@ class RfqVendor(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     replied_at = models.DateTimeField(null=True, blank=True)
+    # 구매담당이 견적 비교 후 고른 업체
+    selected = models.BooleanField("선정", default=False)
+    selected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    selected_at = models.DateTimeField(null=True, blank=True)
+    select_reason = models.CharField("선정 사유", max_length=300, blank=True)
 
     class Meta:
         ordering = ["rfq", "partner__card_name"]
         constraints = [models.UniqueConstraint(fields=["rfq", "partner"], name="uniq_rfq_vendor")]
+
+
+class RfqReplyPrice(models.Model):
+    """외주업체가 회신한 품목별 단가 (선택). 견적 비교와 단가 계약에 씀. 품목 줄은 번호(line_no)로 가리킴."""
+
+    vendor = models.ForeignKey(RfqVendor, on_delete=models.CASCADE, related_name="line_prices")
+    line_no = models.PositiveIntegerField()
+    price = models.DecimalField("단가(원)", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["vendor", "line_no"]
+        constraints = [models.UniqueConstraint(fields=["vendor", "line_no"], name="uniq_reply_price")]
 
 
 class RfqReplyFile(models.Model):

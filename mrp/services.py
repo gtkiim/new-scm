@@ -229,3 +229,163 @@ def warnings(plan: MrpPlan):
     if no_lead:
         out.append(f"제작기간이 없는 품목 {len(no_lead)}개는 필요일을 발주 마감일로 보았습니다: {', '.join(no_lead[:10])}")
     return out
+
+
+# ── 자동 발주 제안 ──
+#
+# 사람이 상위품목을 넣지 않아도, 조달방법이 '구매'인 품목 전체를 보고
+#   하루 사용량 = 최근 N일 사용량(출고) ÷ N
+#   안전재고   = 품목 마스터 최소 재고(MinLevel), 없으면 하루 사용량 × 안전 일수
+#   발주점     = 하루 사용량 × 제작기간 + 안전재고
+#   재고 + 미입고 발주가 발주점 이하이면
+#   목표 재고  = 하루 사용량 × (제작기간 + 확보 일수) + 안전재고
+#   발주 수량  = 목표 재고 - (재고 + 미입고) → MOQ·주문 배수 반영
+#   필요일     = 오늘 + (재고 + 미입고 - 안전재고) ÷ 하루 사용량 (재고가 안전재고까지 떨어지는 날)
+#   발주 마감일 = 필요일 - 제작기간
+
+AUTO_DEFAULTS = {"usage_days": 90, "cover_days": 14, "safety_days": 7}
+
+
+@dataclass
+class AutoOut:
+    item_code: str
+    item_name: str = ""
+    unit: str = ""
+    daily: Decimal = ZERO
+    safety: Decimal = ZERO
+    target: Decimal = ZERO
+    on_hand: Decimal = ZERO
+    on_order: Decimal = ZERO
+    shortage: Decimal = ZERO
+    moq: Decimal = ZERO
+    multiple: Decimal = ZERO
+    order_qty: Decimal = ZERO
+    vendor_code: str = ""
+    lead_days: int | None = None
+    need_date: date | None = None
+    order_by: date | None = None
+    price: Decimal = ZERO
+    usage: Decimal = ZERO
+
+
+def auto_calculate(items: list[dict], usage_rows: list[dict], today: date, usage_days=90, cover_days=14, safety_days=7):
+    """SAP 행만 받아 계산하는 순수 함수. 발주가 필요한 품목만 돌려줌."""
+    usage = {}
+    for r in usage_rows:
+        usage[r["ItemCode"]] = usage.get(r["ItemCode"], ZERO) + dec(r.get("Qty"))
+    out = []
+    for p in items:
+        code = p["ItemCode"]
+        used = max(usage.get(code, ZERO), ZERO)
+        daily = used / Decimal(usage_days) if usage_days else ZERO
+        min_level = dec(p.get("MinLevel"))
+        safety = min_level if min_level > 0 else daily * Decimal(safety_days)
+        lead_raw = p.get("U_MrpLead")
+        lead = int(dec(lead_raw)) if lead_raw not in (None, "") else None
+        on_hand, on_order = dec(p.get("OnHand")), dec(p.get("OnOrder"))
+        available = max(on_hand, ZERO) + max(on_order, ZERO)
+        reorder = daily * Decimal(lead or 0) + safety
+        if daily <= 0 and safety <= 0:
+            continue
+        if available > reorder:
+            continue
+        target = daily * Decimal((lead or 0) + cover_days) + safety
+        shortage = target - available
+        qty = order_quantity(shortage, dec(p.get("U_MrpMoq")), dec(p.get("U_MrpMultiple")))
+        if qty <= 0:
+            continue
+        if daily > 0:
+            days_left = int(max(available - safety, ZERO) / daily)
+            need = today + timedelta(days=days_left)
+        else:
+            need = today
+        out.append(AutoOut(
+            item_code=code, item_name=p.get("ItemName") or "", unit=p.get("InvntryUom") or p.get("BuyUnitMsr") or "",
+            daily=daily, safety=safety, target=target, on_hand=on_hand, on_order=on_order, shortage=shortage,
+            moq=dec(p.get("U_MrpMoq")), multiple=dec(p.get("U_MrpMultiple")), order_qty=qty,
+            vendor_code=(p.get("U_MrpVendor") or "").strip(), lead_days=lead, need_date=need,
+            order_by=need - timedelta(days=lead or 0), price=dec(p.get("U_MrpPrice")), usage=used,
+        ))
+    return sorted(out, key=lambda c: (c.order_by, c.item_code))
+
+
+def auto_params(plan):
+    return {**AUTO_DEFAULTS, **(plan.params or {})}
+
+
+def run_auto(plan: MrpPlan, source=None) -> MrpPlan:
+    """ERP에서 구매 품목과 사용량을 지금 읽어 자동 발주 제안을 다시 만듦."""
+    prm = auto_params(plan)
+    today = timezone.localdate()
+    own = source is None
+    try:
+        if own:
+            source = get_source()
+        items = list(source.purchase_items())
+        usage_rows = list(source.item_usage(today - timedelta(days=prm["usage_days"]), today))
+    except Exception as exc:
+        plan.calc_error = f"ERP에서 읽지 못했습니다: {type(exc).__name__}: {exc}"
+        plan.save(update_fields=["calc_error"])
+        return plan
+    finally:
+        if own and source is not None:
+            source.close()
+    rows = auto_calculate(items, usage_rows, today, prm["usage_days"], prm["cover_days"], prm["safety_days"])
+    partners = set(BusinessPartner.objects.filter(card_code__in={c.vendor_code for c in rows if c.vendor_code})
+                   .values_list("card_code", flat=True))
+    with transaction.atomic():
+        plan.lines.all().delete()
+        MrpLine.objects.bulk_create([
+            MrpLine(
+                plan=plan, item_code=c.item_code, item_name=c.item_name, unit=c.unit, gross_qty=c.target,
+                on_hand=c.on_hand, on_order=c.on_order, shortage=c.shortage, moq=c.moq, multiple=c.multiple,
+                suggested_qty=c.order_qty, order_qty=c.order_qty, default_vendor_code=c.vendor_code,
+                vendor_id=c.vendor_code if c.vendor_code in partners else None, lead_days=c.lead_days,
+                need_date=c.need_date, order_by=c.order_by, price=c.price, in_scope=True,
+                daily_usage=c.daily, safety_stock=c.safety,
+                sources=[{"parent": f"최근 {prm['usage_days']}일 사용", "qty": f"{round(c.usage, 2).normalize():f}",
+                          "need_date": c.need_date.isoformat()}],
+            )
+            for c in rows
+        ])
+        plan.calculated_at = timezone.now()
+        plan.calc_error = ""
+        plan.save(update_fields=["calculated_at", "calc_error"])
+    return plan
+
+
+def recalc(plan, source=None):
+    return run_auto(plan, source) if plan.is_auto else run_plan(plan, source)
+
+
+def create_daily_auto(today=None, source=None):
+    """매일 한 번: 자동 발주 제안을 새로 만듦. 어제까지 만든 자동 제안 중 아무도 손대지 않은 '작성 중'은 지움.
+    만든 계획(또는 None)을 돌려줌."""
+    from accounts.models import Role, User
+
+    today = today or timezone.localdate()
+    owner = (User.objects.filter(is_active=True, role=Role.ADMIN).order_by("pk").first()
+             or User.objects.filter(is_active=True, role=Role.PURCHASER).order_by("pk").first())
+    if owner is None:
+        return None
+    title = f"{today:%Y-%m-%d} 자동 발주 제안"
+    if MrpPlan.objects.filter(kind=MrpPlan.Kind.AUTO, title=title).exists():
+        return None
+    stale = MrpPlan.objects.filter(kind=MrpPlan.Kind.AUTO, status=MrpPlan.Status.DRAFT, params__daily=True,
+                                   created_at__date__lt=today).exclude(lines__edited=True)
+    stale.delete()
+    plan = MrpPlan.objects.create(kind=MrpPlan.Kind.AUTO, number=MrpPlan.next_number(MrpPlan.Kind.AUTO), title=title,
+                                  created_by=owner, params={**AUTO_DEFAULTS, "daily": True})
+    return run_auto(plan, source)
+
+
+# ── 승인 ──
+
+def approval_required():
+    from accounts.models import Role, User
+
+    return User.objects.filter(is_active=True, can_approve=True).exclude(role=Role.VENDOR).exists()
+
+
+def can_decide(user, plan):
+    return plan.status == MrpPlan.Status.REQUESTED and user.can_approve and not user.is_vendor

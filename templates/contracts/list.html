@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}단가 계약{% endblock %}
+{% block content %}
+<h1 class="page-title">단가 계약</h1>
+<p class="muted">{% if user.is_vendor %}우리 회사와 합의한 품목별 단가와 적용 기간입니다.{% else %}업체·품목별로 합의한 단가와 적용 기간입니다. 견적 비교에서 업체를 고른 뒤 바로 만들 수 있습니다. '최근 발주 단가'가 계약 단가와 다르면 빨간색으로 보입니다.{% endif %}</p>
+<nav class="tabs" aria-label="상태">
+  <a href="?f=active" {% if f == "active" %}aria-current="page"{% endif %}>유효 {{ counts.active }}</a>
+  <a href="?f=expiring" {% if f == "expiring" %}aria-current="page"{% endif %}>30일 안 만료{% if counts.expiring %} <span class="badge warn">{{ counts.expiring }}</span>{% endif %}</a>
+  <a href="?f=future" {% if f == "future" %}aria-current="page"{% endif %}>예정</a>
+  <a href="?f=expired" {% if f == "expired" %}aria-current="page"{% endif %}>만료·종료</a>
+  <a href="?f=all" {% if f == "all" %}aria-current="page"{% endif %}>전체</a>
+</nav>
+<form method="get" class="filters">
+  <input type="hidden" name="f" value="{{ f }}">
+  {% if partners %}<label>업체 <select name="partner"><option value="">전체</option>{% for p in partners %}<option value="{{ p.card_code }}" {% if p.card_code == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>{% endif %}
+  <label>품목코드·품목명{% if not user.is_vendor %}·업체{% endif %} <input name="q" value="{{ q }}"></label>
+  <button type="submit" class="secondary">찾기</button>
+</form>
+<div class="result-bar">
+  <span class="muted">Results : <strong>{{ page.paginator.count }}</strong></span>
+  {% if user.is_purchaser %}<div class="actions">
+    <a href="{% url 'contracts:check' %}" role="button" class="btn-outline small">계약 단가와 다른 발주</a>
+    <a href="{% url 'contracts:create' %}" role="button" class="small">+ 단가 계약 등록</a></div>{% endif %}
+</div>
+<div class="overflow"><table class="striped">
+  <thead><tr><th class="c">No</th>{% if not user.is_vendor %}<th>업체</th>{% endif %}<th>품목</th><th class="num">계약 단가</th><th>적용 기간</th><th>상태</th>
+    {% if not user.is_vendor %}<th class="num">최근 발주 단가</th>{% endif %}<th>근거</th>{% if user.is_purchaser %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for c in page %}
+  <tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td>
+    {% if not user.is_vendor %}<td>{{ c.partner.card_name }}</td>{% endif %}
+    <td>{{ c.item_code }} <span class="muted">{{ c.item_name|truncatechars:28 }}</span></td>
+    <td class="num"><strong>{{ c.price|floatformat:-2|intcomma }}</strong>{% if c.unit %} <small class="muted">/{{ c.unit }}</small>{% endif %}</td>
+    <td>{{ c.valid_from|date:"Y-m-d" }} ~ {{ c.valid_to|date:"Y-m-d" }}</td>
+    <td>{% include "contracts/_state.html" %}</td>
+    {% if not user.is_vendor %}<td class="num">{% if c.last_price is None %}<span class="muted">-</span>{% else %}<span {% if c.diff %}style="color:#B42318;font-weight:600"{% endif %}>{{ c.last_price|floatformat:-2|intcomma }}</span><br><small class="muted">{{ c.last_date|date:"m-d" }}</small>{% endif %}</td>{% endif %}
+    <td>{% if c.rfq %}{% if user.is_vendor %}{{ c.rfq.number }}{% else %}<a href="{% url 'quotes:rfq_detail' c.rfq.pk %}">{{ c.rfq.number }}</a>{% endif %}{% else %}<span class="muted">{{ c.note|default:"직접 등록"|truncatechars:20 }}</span>{% endif %}</td>
+    {% if user.is_purchaser %}<td><a href="{% url 'contracts:edit' c.pk %}" class="small">고치기</a></td>{% endif %}
+  </tr>
+  {% empty %}<tr><td colspan="9" class="muted">단가 계약이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "_pagination.html" %}
+{% endblock %}

@@ -1,0 +1,24 @@
+<section class="panel approval" id="approval">
+  <div class="toolbar" style="margin-top:0"><h3 style="margin:0">승인</h3>{% include "mrp/_status.html" %}</div>
+  <ol class="approval-steps">
+    <li class="{% if plan.requested_at and plan.status != 'draft' %}done{% endif %}">승인 요청{% if plan.requested_at and plan.status != "draft" %}<small>{{ plan.requested_by.get_name }} · {{ plan.requested_at|date:"m-d H:i" }}</small>{% endif %}</li>
+    <li class="{% if plan.status == 'approved' or plan.status == 'ordered' %}done{% elif plan.status == 'requested' %}now{% endif %}">승인{% if plan.decided_at and not plan.returned %}<small>{{ plan.decided_by.get_name }} · {{ plan.decided_at|date:"m-d H:i" }}</small>{% endif %}</li>
+    <li class="{% if plan.status == 'ordered' %}done{% elif plan.status == 'approved' %}now{% endif %}">발주 입력 완료</li>
+  </ol>
+  {% if plan.request_note and plan.status != "draft" %}<p class="muted" style="margin:.4rem 0">요청 메모: {{ plan.request_note }}</p>{% endif %}
+  {% if plan.decision_note and not plan.returned and plan.status != "draft" %}<p class="muted" style="margin:.4rem 0">승인 메모: {{ plan.decision_note }}</p>{% endif %}
+
+  {% if plan.status == "draft" %}
+  <form method="post" action="{% url P|add:'request' plan.pk %}" class="inline-form">{% csrf_token %}
+    <input name="note" maxlength="300" placeholder="요청 메모 (선택, 예: 1월 생산 시작 전 필요)" aria-label="요청 메모">
+    <button type="submit">승인 요청</button></form>
+  <small class="muted">승인권자에게 메일{% if KAKAO_ON %}·알림톡{% endif %}이 갑니다. 승인받기 전에는 '발주 입력 완료'로 바꿀 수 없습니다.</small>
+  {% elif can_decide %}
+  <form method="post" action="{% url P|add:'decide' plan.pk %}" class="inline-form">{% csrf_token %}
+    <input name="note" maxlength="300" placeholder="메모 (반려할 때는 이유를 꼭 적어 주세요)" aria-label="승인·반려 메모">
+    <button type="submit" name="decision" value="approve">승인</button>
+    <button type="submit" name="decision" value="return" class="btn-danger">반려</button></form>
+  {% elif plan.status == "requested" %}
+  <p class="muted" style="margin:.4rem 0">승인권자가 확인하고 있습니다.</p>
+  {% endif %}
+</section>

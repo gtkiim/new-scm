@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     "dashboard",
     "mrp",
     "analysis",
+    "contracts",
+    "evaluation",
 ]
 
 MIDDLEWARE = [
@@ -210,14 +212,19 @@ SAP_WORK_ORDER_VENDOR_FIELD = env("SAP_WORK_ORDER_VENDOR_FIELD", "U_OSBPCD")
 # 품목 규격 열. 회사 DB에는 따로 없고 품목명에 들어 있어 기본은 빈 값
 SAP_ITEM_SPEC_FIELD = env("SAP_ITEM_SPEC_FIELD", "")
 
-# SAP 입고(OPDN)는 처음에 이 기간만 읽음. 납품서와 맞출 때만 쓰므로 길 필요 없음
-SAP_RECEIPT_INITIAL_DAYS = int(env("SAP_RECEIPT_INITIAL_DAYS", "60"))
+# SAP 입고(OPDN)는 처음에 이 기간만 읽음. 납품서 맞춤과 업체 평가(납기 준수율·불량률)에 씀.
+# 이미 60일만 복사한 서버는 'python manage.py sync_sap --full'을 한 번 돌리면 1년치가 들어옴
+SAP_RECEIPT_INITIAL_DAYS = int(env("SAP_RECEIPT_INITIAL_DAYS", "365"))
 # 구매 MRP가 읽는 품목 마스터(OITM) 열. 회사에서 사용자 필드(U_...)에 넣어 두었다면 .env에서 바꿉니다.
 SAP_ITEM_VENDOR_FIELD = env("SAP_ITEM_VENDOR_FIELD", "CardCode")  # 기본 공급업체
 SAP_ITEM_MOQ_FIELD = env("SAP_ITEM_MOQ_FIELD", "MinOrdrQty")  # 최소 주문 수량(MOQ)
 SAP_ITEM_MULTIPLE_FIELD = env("SAP_ITEM_MULTIPLE_FIELD", "OrdrMulti")  # 주문 배수 (비워 두면 안 씀)
 SAP_ITEM_LEAD_FIELD = env("SAP_ITEM_LEAD_FIELD", "LeadTime")  # 제작기간(리드타임, 일)
 SAP_ITEM_PRICE_FIELD = env("SAP_ITEM_PRICE_FIELD", "LastPurPrc")  # 최근 구매단가
+# 자동 발주 제안: 사용량으로 보는 재고 거래 유형(OINM.TransType). 60 출고(생산 출고 포함), 15 납품, 13 AR 송장
+SAP_USAGE_TRANS_TYPES = [t.strip() for t in env("SAP_USAGE_TRANS_TYPES", "60,15,13").split(",") if t.strip()]
+# 업체 평가: 구매 반품(ORPD)을 처음 몇 일치 가져올지
+SAP_RETURN_INITIAL_DAYS = int(env("SAP_RETURN_INITIAL_DAYS", "365"))
 # 직접 입고 확인한 납품서는 SAP 입고가 들어올 때까지 이 기간 동안 잔량에서 빼 둠
 DELIVERY_MANUAL_RECEIVE_HOLD_DAYS = int(env("DELIVERY_MANUAL_RECEIVE_HOLD_DAYS", "14"))
 
@@ -238,6 +245,15 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "scm@localhost
 MAIL_COMPANY_NAME = env("MAIL_COMPANY_NAME", "HYPT")
 MAIL_NOTIFY_NEW_PO = env_bool("MAIL_NOTIFY_NEW_PO", True)
 MAIL_MAX_ATTEMPTS = int(env("MAIL_MAX_ATTEMPTS", "5"))
+# 카카오 알림톡: 발송 대행사 계약 전에는 비워 둠 (log = 보내지 않고 로그만). notify/kakao.py 참고
+KAKAO_PROVIDER = env("KAKAO_PROVIDER", "")
+# 매일 알림(납기 임박·지연, 미확인 발주, 단가 계약 만료)을 보내는 시각(시)
+ALERT_DAILY_HOUR = int(env("ALERT_DAILY_HOUR", "8"))
+ALERT_VENDOR_DAILY = env_bool("ALERT_VENDOR_DAILY", True)  # 외주업체에 납기 임박·지연 메일을 매일 보낼지
+ALERT_DUE_SOON_DAYS = int(env("ALERT_DUE_SOON_DAYS", "3"))  # 납기 며칠 전에 업체에 알릴지
+ALERT_UNCONFIRMED_DAYS = int(env("ALERT_UNCONFIRMED_DAYS", "2"))  # 발주 후 며칠 동안 업체가 확인하지 않으면 구매담당에게
+ALERT_CONTRACT_DAYS = int(env("ALERT_CONTRACT_DAYS", "30"))  # 단가 계약 만료 며칠 전부터
+AUTO_SUGGEST_DAILY = env_bool("AUTO_SUGGEST_DAILY", True)  # 매일 알림 때 자동 발주 제안도 하나 만듦
 
 # 화면 상단 '시범 운영' 안내
 SHOW_PILOT_BANNER = env_bool("SHOW_PILOT_BANNER", True)

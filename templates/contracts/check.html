@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}계약 단가와 다른 발주{% endblock %}
+{% block content %}
+<p><a href="{% url 'contracts:list' %}">← 단가 계약</a></p>
+<h1>계약 단가와 다른 발주</h1>
+<p class="muted">계약 기간 안의 발주 중 계약 단가와 다른 단가로 들어간 줄입니다. ERP 발주 단가를 고치거나 계약을 다시 맞춰 주세요.</p>
+<form method="get" class="filters">
+  <label>발주일 <input type="date" name="from" value="{{ date_from|date:'Y-m-d' }}"></label>
+  <label>~ <input type="date" name="to" value="{{ date_to|date:'Y-m-d' }}"></label>
+  <label>업체 <select name="partner"><option value="">전체</option>{% for p in partners %}<option value="{{ p.card_code }}" {% if p.card_code == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>
+  <button type="submit" class="secondary">찾기</button>
+</form>
+<p>{{ rows|length }}줄{% if over %} · 계약보다 비싸게 넣은 금액 <strong style="color:#B42318">{{ over|floatformat:0|intcomma }}원</strong>{% endif %}</p>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>발주일</th><th>발주번호</th><th>업체</th><th>품목</th><th class="num">수량</th><th class="num">계약 단가</th><th class="num">발주 단가</th><th class="num">차이</th></tr></thead>
+  <tbody>{% for ln, c, diff, rate in rows %}
+  <tr><td>{{ ln.po.doc_date|date:"Y-m-d" }}</td><td><a href="{% url 'orders:po_detail' ln.po.doc_entry %}">{{ ln.po.doc_num }}</a></td>
+    <td>{{ ln.po.partner.card_name }}</td><td>{{ ln.item_code }} <span class="muted">{{ ln.description|truncatechars:24 }}</span></td>
+    <td class="num">{{ ln.quantity|floatformat:-2|intcomma }}</td><td class="num">{{ c.price|floatformat:-2|intcomma }}</td>
+    <td class="num"><strong>{{ ln.price|floatformat:-2|intcomma }}</strong></td>
+    <td class="num" style="color:{% if diff > 0 %}#B42318{% else %}#067647{% endif %}">{% if diff > 0 %}+{% endif %}{{ diff|floatformat:-2|intcomma }} ({% if rate > 0 %}+{% endif %}{{ rate|floatformat:1 }}%)</td></tr>
+  {% empty %}<tr><td colspan="8" class="muted">계약 단가와 다른 발주가 없습니다.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

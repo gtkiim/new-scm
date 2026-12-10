@@ -66,3 +66,24 @@ class SapSource(ABC):
     def item_planning(self, item_codes: list[str]) -> Iterable[dict]:
         """OITM 재고·계획 값. 열: ItemCode, ItemName, InvntryUom, BuyUnitMsr, OnHand, OnOrder, PrcrmntMtd(조달방법 B=구매, M=제조),
         U_MrpVendor, U_MrpMoq, U_MrpMultiple, U_MrpLead, U_MrpPrice (설정의 SAP_ITEM_*_FIELD 열을 이 이름으로)"""
+
+    # ── 업체 평가용 (동기화) ──
+
+    def goods_returns(self, updated_since: date | None, doc_date_from: date) -> Iterable[dict]:
+        """ORPD 머리 (구매 반품). 업체 평가의 불량률에 씀."""
+        return []
+
+    def goods_return_lines(self, doc_entries: list[int]) -> Iterable[dict]:
+        """RPD1 줄. 열: DocEntry, LineNum, ItemCode, Quantity"""
+        return []
+
+    # ── 자동 발주 제안용 (계산할 때 그때그때 읽음) ──
+
+    def item_usage(self, date_from: date, date_to: date) -> Iterable[dict]:
+        """기간 동안 품목별 사용량(출고량) 합계. 열: ItemCode, Qty.
+        OINM(재고 거래)의 OutQty - InQty를 설정의 SAP_USAGE_TRANS_TYPES 거래 유형만 더함."""
+        return []
+
+    def purchase_items(self) -> Iterable[dict]:
+        """조달방법이 '구매'(B)이고 사용 중인 품목의 계획 값 (item_planning과 같은 열 + MinLevel)."""
+        return []

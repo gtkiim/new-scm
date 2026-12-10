@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load humanize analysis_tags %}
+{% block title %}업체 평가 · {{ partner.card_name }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'evaluation:list' %}?date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">← 업체 평가</a></p>
+<div class="toolbar"><h1 class="page-title" style="margin:0">{{ partner.card_name }} <small class="muted">{{ partner.card_code }}</small></h1>
+  <span class="grade grade-{{ v.grade }}" style="font-size:1.4rem">{{ v.grade }}</span></div>
+<form method="get" class="search-panel">
+  <label class="sp-field sp-date"><span>평가 기간</span><input type="date" name="date_from" value="{{ date_from|date:'Y-m-d' }}"><em>~</em><input type="date" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></label>
+  <div class="sp-actions"><button type="submit" class="btn-search">Search</button></div>
+</form>
+<div class="kpi">
+  <div><span>점수</span><strong>{{ v.score|floatformat:1|default:"-" }}</strong><small class="muted"> / 100</small></div>
+  <div><span>납기 준수율 ({{ parts.delivery|floatformat:1|default:"-" }}/{{ weights.delivery }}점)</span><strong>{% if v.on_time_rate is not None %}{{ v.on_time_rate|floatformat:1 }}%{% else %}-{% endif %}</strong><small class="muted"> {{ v.on_time_lines }}/{{ v.due_lines }}줄</small></div>
+  <div><span>불량률 ({{ parts.quality|floatformat:1|default:"-" }}/{{ weights.quality }}점)</span><strong>{% if v.defect_rate is not None %}{{ v.defect_rate|floatformat:2 }}%{% else %}-{% endif %}</strong><small class="muted"> 반품 {{ v.returned_qty|floatformat:-2|intcomma }} / 입고 {{ v.received_qty|floatformat:-2|intcomma }}</small></div>
+  <div><span>단가 인상률 ({{ parts.price|floatformat:1|default:"-" }}/{{ weights.price }}점)</span><strong>{% if v.price_changes %}{{ v.price_rate|pct }}{% else %}0%{% endif %}</strong><small class="muted"> 변동 {{ v.price_changes|length }}건</small></div>
+  <div><span>발주 확인까지 평균</span><strong>{% if v.confirm_days is not None %}{{ v.confirm_days|floatformat:1 }}일{% else %}-{% endif %}</strong><small class="muted"> 발주 {{ v.orders }}건</small></div>
+</div>
+
+<h3>납기를 못 지킨 줄 {{ late|length }}건</h3>
+<div class="overflow"><table class="grid-table">
+  <thead><tr><th class="c">발주</th><th>품목</th><th class="num">수량</th><th class="c">납기</th><th class="num">납기까지 입고</th><th class="c">다 들어온 날</th><th class="num">지연</th></tr></thead>
+  <tbody>{% for ln in late %}
+  <tr><td class="c"><a href="{% url 'orders:po_detail' ln.po_doc_entry %}">{{ ln.po_doc_num }}</a></td><td>{{ ln.item_name }} <small>{{ ln.item_code }}</small></td>
+    <td class="num">{{ ln.quantity|floatformat:-2|intcomma }}</td><td class="c">{{ ln.due|date:"Y-m-d" }}</td>
+    <td class="num">{{ ln.received_by_due|floatformat:-2|intcomma }}</td><td class="c">{% if ln.done_date %}{{ ln.done_date|date:"Y-m-d" }}{% else %}<span class="badge bad">미납</span>{% endif %}</td>
+    <td class="num">{{ ln.days_late }}일</td></tr>
+  {% empty %}<tr><td colspan="7" class="muted c">모든 줄이 납기 안에 들어왔습니다.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h3>구매 반품 {{ returns|length }}건</h3>
+<div class="overflow"><table class="grid-table">
+  <thead><tr><th class="c">반품일</th><th class="c">반품번호</th><th>품목</th><th class="num">수량</th></tr></thead>
+  <tbody>{% for r in returns %}<tr><td class="c">{{ r.ret.doc_date|date:"Y-m-d" }}</td><td class="c">{{ r.ret.doc_num }}</td><td>{{ r.item_code }}</td><td class="num">{{ r.quantity|floatformat:-2|intcomma }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted c">반품이 없습니다.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h3>단가 변동 {{ changes|length }}건 <small class="muted"><a href="{% url 'analysis:prices' %}?partner={{ partner.card_code }}&date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">단가변동 화면에서 보기</a></small></h3>
+<div class="overflow"><table class="grid-table">
+  <thead><tr><th class="c">변동일</th><th>품목</th><th class="num">변경 전</th><th class="num">변경 후</th><th class="num">변동률</th></tr></thead>
+  <tbody>{% for c in changes %}<tr><td class="c">{{ c.new_date|date:"Y-m-d" }}</td><td>{{ c.item_name }} <small>{{ c.item_code }}</small></td>
+    <td class="num">{{ c.old_price|price }}</td><td class="num">{{ c.new_price|price }}</td><td class="num">{{ c.rate|pct }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="muted c">기간 안에 단가가 바뀌지 않았습니다.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load humanize analysis_tags %}
+{% block title %}업체 평가{% endblock %}
+{% block content %}
+<h1 class="page-title">업체 평가</h1>
+<form method="get" class="search-panel">
+  <label class="sp-field sp-date"><span>평가 기간</span><input type="date" name="date_from" value="{{ date_from|date:'Y-m-d' }}"><em>~</em><input type="date" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></label>
+  <div class="sp-actions">
+    <button type="submit" class="btn-search">Search</button>
+    <a href="{% url 'evaluation:list' %}" role="button" class="btn-reset">Reset</a>
+  </div>
+</form>
+{% include "analysis/_period.html" %}
+<p class="period-note">점수 = 납기 {{ weights.delivery }}점 + 품질 {{ weights.quality }}점 + 단가 {{ weights.price }}점. 납기는 납기일까지 발주 수량이 다 들어온 줄의 비율,
+  품질은 구매 반품 수량 ÷ 입고 수량(불량률 {{ defect_zero|floatformat:0 }}% 이상이면 0점), 단가는 단가변동 화면과 같은 기준의 평균 변동률(인상률 {{ price_zero|floatformat:0 }}% 이상이면 0점)입니다.
+  자료가 없는 항목은 빼고 100점으로 환산합니다. 등급 A 90점 이상, B 80, C 70, D 그 아래.</p>
+
+{% if receipts_from and receipts_from > date_from %}<div class="notice warn">입고 기록이 {{ receipts_from|date:"Y-m-d" }}부터 있어 그 전 납기는 평가에서 빠집니다. 시스템관리자가 입고 기록을 더 가져오면(전체 다시 읽기) 함께 평가됩니다.</div>{% endif %}
+<div class="cards">
+  <div class="card"><span class="label">평가한 업체</span><span class="value">{{ rows|length }}곳</span><span class="muted">A {{ grades.A }} · B {{ grades.B }} · C {{ grades.C }} · D {{ grades.D }}</span></div>
+  <div class="card"><span class="label">전체 납기 준수율</span><span class="value">{% if total_on_time is not None %}{{ total_on_time|floatformat:1 }}%{% else %}-{% endif %}</span><span class="muted">납기 지난 발주 줄 기준</span></div>
+  <div class="card"><span class="label">전체 불량률</span><span class="value">{% if total_defect is not None %}{{ total_defect|floatformat:2 }}%{% else %}-{% endif %}</span><span class="muted">반품 ÷ 입고 수량</span></div>
+</div>
+
+<div class="result-bar">
+  <span class="muted">Results : <strong>{{ rows|length }}</strong> · {{ date_from|date:"Y-m-d" }} ~ {{ date_to|date:"Y-m-d" }}</span>
+  <div class="actions"><a href="{% url 'evaluation:export' %}?{{ querystring }}" role="button" class="btn-outline small">엑셀</a></div>
+</div>
+<div class="overflow"><table class="grid-table">
+  <thead><tr>{% for h in headers %}<th class="{{ h.cls|default:'c' }}">{% if h.url %}<a href="{{ h.url }}" class="sort {{ h.dir }}">{{ h.label }}<span aria-hidden="true">⇅</span></a>{% else %}{{ h.label }}{% endif %}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="c muted">{{ forloop.counter }}</td>
+      <td><a href="{% url 'evaluation:detail' r.code %}?date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">{{ r.name }}</a> <small>{{ r.code }}</small></td>
+      <td class="num"><strong>{{ r.score|floatformat:1|default:"-" }}</strong></td>
+      <td class="c"><span class="grade grade-{{ r.grade }}">{{ r.grade }}</span></td>
+      <td class="num">{% if r.on_time_rate is not None %}{{ r.on_time_rate|floatformat:1 }}% <span class="bar-bg"><i class="bar" style="width:{{ r.on_time_rate|floatformat:0 }}%"></i></span><br><small class="muted">{{ r.on_time_lines }}/{{ r.due_lines }}줄</small>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="num">{% if r.defect_rate is not None %}{{ r.defect_rate|floatformat:2 }}%<br><small class="muted">{{ r.defect_ppm|intcomma }} PPM</small>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="num">{% if r.price_changes %}{{ r.price_rate|pct }}<br><small class="muted">변동 {{ r.price_changes|length }}건 · 인상 {{ r.price_ups }}</small>{% else %}<span class="muted">변동 없음</span>{% endif %}</td>
+      <td class="num">{% if r.confirm_days is not None %}{{ r.confirm_days|floatformat:1 }}일{% else %}<span class="muted">-</span>{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="8" class="muted c">기간 안에 평가할 발주·입고가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% if plan.status == "ordered" %}<span class="badge ok">발주 완료 · 수정 불가</span>
+{% elif plan.status == "approved" %}<span class="badge ok">승인 · {{ plan.decided_by.get_name }}</span>
+{% elif plan.status == "requested" %}<span class="badge warn">승인 대기</span>
+{% elif plan.returned %}<span class="badge bad">반려됨</span>
+{% else %}<span class="badge">작성 중</span>{% endif %}

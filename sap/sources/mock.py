@@ -82,6 +82,35 @@ class MockSource(SapSource):
                             "Code": r["Code"], "Quantity": r["Quantity"], "ChildNum": r.get("ChildNum", 0)})
         return out
 
+    def goods_returns(self, updated_since, doc_date_from):
+        rows = self._rows("ORPD")
+        if updated_since is None:
+            return [r for r in rows if r["DocDate"] >= doc_date_from]
+        return self._since(rows, updated_since)
+
+    def goods_return_lines(self, doc_entries):
+        wanted = set(doc_entries)
+        return [r for r in self._rows("RPD1") if r["DocEntry"] in wanted]
+
+    def item_usage(self, date_from, date_to):
+        from django.conf import settings
+
+        types = {int(t) for t in settings.SAP_USAGE_TRANS_TYPES}
+        out = {}
+        for r in self._rows("OINM"):
+            if date_from <= r["DocDate"] <= date_to and int(r["TransType"]) in types:
+                out[r["ItemCode"]] = out.get(r["ItemCode"], 0) + r.get("OutQty", 0) - r.get("InQty", 0)
+        return [{"ItemCode": k, "Qty": v} for k, v in out.items()]
+
+    def purchase_items(self):
+        codes = [r["ItemCode"] for r in self._rows("OITM")
+                 if r.get("PrcrmntMtd", "B") == "B" and r.get("PrchseItem", "Y") == "Y" and r.get("validFor", "Y") == "Y"]
+        rows = self.item_planning(codes)
+        mins = {r["ItemCode"]: r.get("MinLevel", 0) for r in self._rows("OITM")}
+        for r in rows:
+            r["MinLevel"] = mins.get(r["ItemCode"], 0)
+        return rows
+
     def item_planning(self, item_codes):
         from django.conf import settings
 

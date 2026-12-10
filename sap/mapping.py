@@ -143,3 +143,17 @@ def receipt_line_fields(r):
         "item_code": r.get("ItemCode") or "",
         "quantity": _dec(r.get("Quantity")),
     }
+
+
+def return_fields(r):
+    return int(r["DocEntry"]), {
+        "doc_num": int(r["DocNum"]),
+        "partner_code": r.get("CardCode") or "",
+        "doc_date": _date(r["DocDate"]),
+        "canceled": str(r.get("CANCELED") or "N").upper() in ("Y", "C"),
+        "sap_updated_at": sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")),
+    }
+
+
+def return_line_fields(r):
+    return int(r["LineNum"]), {"item_code": r.get("ItemCode") or "", "quantity": _dec(r.get("Quantity"))}

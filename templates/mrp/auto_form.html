@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p><a href="{% if plan %}{% url P|add:'detail' plan.pk %}{% else %}{% url P|add:'list' %}{% endif %}">← 돌아가기</a></p>
+<h1>{{ title }}</h1>
+<form method="post" class="panel">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="grid-2">
+    <label>{{ form.title.label }} {{ form.title }} {{ form.title.errors }}</label>
+    <label>{{ form.note.label }} {{ form.note }}</label>
+  </div>
+  <div class="grid-3">
+    {% for f in form %}{% if f.name in "usage_days cover_days safety_days" %}
+    <label>{{ f.label }} {{ f }} {{ f.errors }}<small class="muted">{{ f.help_text }}</small></label>
+    {% endif %}{% endfor %}
+  </div>
+  <p class="muted">발주점 = 하루 사용량 × 제작기간 + 안전재고. 재고와 미입고 발주를 합친 양이 발주점 아래인 품목만 제안합니다.
+    제안 수량은 MOQ와 주문 배수에 맞춰 올립니다.</p>
+  <button type="submit">{% if plan %}저장하고 다시 계산{% else %}만들고 계산{% endif %}</button>
+</form>
+{% endblock %}

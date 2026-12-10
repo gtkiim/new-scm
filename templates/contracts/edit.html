@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}단가 계약 {{ c.item_code }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'contracts:list' %}">← 단가 계약 목록</a></p>
+<h1>{{ c.partner.card_name }} · {{ c.item_code }} <span class="muted">{{ c.item_name }}</span></h1>
+<div class="grid">
+<form method="post" class="panel">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for f in form %}<label>{{ f.label }} {{ f }} {{ f.errors }}</label>{% endfor %}
+  <button type="submit">저장</button>
+</form>
+<div>
+  <form method="post" action="{% url 'contracts:end' c.pk %}" class="panel" onsubmit="return confirm('이 계약을 끝낼까요?')">
+    {% csrf_token %}<h3 style="margin-top:0">계약 끝내기</h3>
+    <label>{{ end_form.end_date.label }} {{ end_form.end_date }}</label>
+    <label>{{ end_form.reason.label }} {{ end_form.reason }}</label>
+    <button type="submit" class="btn-danger">끝내기</button>
+  </form>
+  <h3>이 품목 계약 이력</h3>
+  <table class="striped"><tbody>
+  {% for h in history %}<tr><td>{{ h.valid_from|date:"Y-m-d" }} ~ {{ h.valid_to|date:"Y-m-d" }}</td><td class="num">{{ h.price|floatformat:-2|intcomma }}원</td>
+    <td class="muted">{{ h.end_reason|default:h.note }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+</div>
+{% endblock %}

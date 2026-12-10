@@ -7,8 +7,9 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
   {% for field in form %}
-    {% if field.name == "is_active" %}
+    {% if field.name == "is_active" or field.name == "can_approve" or field.name == "notify_kakao" %}
       <label>{{ field }} {{ field.label }}</label>
+      {% if field.help_text and field.name != "is_active" %}<small class="muted">{{ field.help_text }}</small>{% endif %}
     {% elif field.name == "partners" %}
       <div id="partner-box">
       <label>{{ field.label }}

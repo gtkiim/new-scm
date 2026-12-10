@@ -1,0 +1,1 @@
+{% if c.st == "active" %}<span class="badge ok">유효</span>{% elif c.st == "expiring" %}<span class="badge warn">만료 임박</span>{% elif c.st == "future" %}<span class="badge">예정</span>{% elif c.st == "ended" %}<span class="badge muted">종료</span>{% else %}<span class="badge muted">만료</span>{% endif %}

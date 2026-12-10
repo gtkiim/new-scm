@@ -15,9 +15,12 @@ class MrpPlan(models.Model):
     class Kind(models.TextChoices):
         PURCHASE = "purchase", "구매 MRP"
         PRODUCTION = "production", "생산 MRP"
+        AUTO = "auto", "자동 발주 제안"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "작성 중"
+        REQUESTED = "requested", "승인 대기"
+        APPROVED = "approved", "승인"
         ORDERED = "ordered", "발주 완료"
 
     kind = models.CharField("종류", max_length=10, choices=Kind.choices, default=Kind.PURCHASE, db_index=True)
@@ -29,6 +32,16 @@ class MrpPlan(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     calculated_at = models.DateTimeField("계산 시각", null=True, blank=True)
     calc_error = models.TextField("계산 오류", blank=True)
+    # 자동 발주 제안 계산 조건 (사용량 본 일수, 확보 일수, 안전 일수)
+    params = models.JSONField("계산 조건", default=dict, blank=True)
+    # 승인
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    requested_at = models.DateTimeField("승인 요청 시각", null=True, blank=True)
+    request_note = models.CharField("요청 메모", max_length=300, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField("승인·반려 시각", null=True, blank=True)
+    decision_note = models.CharField("승인·반려 메모", max_length=300, blank=True)
+    returned = models.BooleanField("반려됨", default=False)
 
     class Meta:
         ordering = ["-created_at"]
@@ -40,11 +53,23 @@ class MrpPlan(models.Model):
 
     @property
     def is_locked(self):
-        return self.status == self.Status.ORDERED
+        """작성 중이 아니면(승인 대기, 승인, 발주 완료) 수량·업체를 고칠 수 없음."""
+        return self.status != self.Status.DRAFT
+
+    @property
+    def lock_message(self):
+        return {
+            self.Status.REQUESTED: "승인 대기 중에는 고칠 수 없습니다. 먼저 승인 요청을 거둬 주세요.",
+            self.Status.APPROVED: "승인된 초안은 고칠 수 없습니다. 고치려면 '작성 중으로 되돌리기' 후 다시 승인을 받아 주세요.",
+        }.get(self.status, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
 
     @property
     def is_production(self):
         return self.kind == self.Kind.PRODUCTION
+
+    @property
+    def is_auto(self):
+        return self.kind == self.Kind.AUTO
 
     @property
     def method_label(self):
@@ -52,12 +77,17 @@ class MrpPlan(models.Model):
 
     @property
     def url_prefix(self):
-        return "mrp:prod_" if self.is_production else "mrp:plan_"
+        return {self.Kind.PRODUCTION: "mrp:prod_", self.Kind.AUTO: "mrp:auto_"}.get(self.kind, "mrp:plan_")
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+
+        return reverse(f"{self.url_prefix}detail", args=[self.pk])
 
     @classmethod
     def next_number(cls, kind=Kind.PURCHASE):
-        # 구매 MRP: M2612-001, 생산 MRP: P2612-001
-        letter = "P" if kind == cls.Kind.PRODUCTION else "M"
+        # 구매 MRP: M2612-001, 생산 MRP: P2612-001, 자동 발주 제안: A2612-001
+        letter = {cls.Kind.PRODUCTION: "P", cls.Kind.AUTO: "A"}.get(kind, "M")
         prefix = f"{letter}{timezone.localdate():%y%m}-"
         last = cls.objects.filter(number__startswith=prefix).order_by("-number").values_list("number", flat=True).first()
         seq = int(last.rsplit("-", 1)[1]) + 1 if last else 1
@@ -109,6 +139,9 @@ class MrpLine(models.Model):
     sources = models.JSONField("어느 상위품목에서", default=list, blank=True)
     edited = models.BooleanField("직접 고침", default=False)
     in_scope = models.BooleanField("이 MRP 대상 (조달방법 일치)", default=True)
+    # 자동 발주 제안
+    daily_usage = models.DecimalField("하루 사용량", max_digits=19, decimal_places=4, default=0)
+    safety_stock = models.DecimalField("안전재고", max_digits=19, decimal_places=4, default=0)
 
     class Meta:
         ordering = ["plan", "vendor_id", "order_by", "item_code"]
