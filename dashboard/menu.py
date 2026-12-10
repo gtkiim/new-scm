@@ -26,6 +26,10 @@ def build(user):
             _item("rfq", "견적문의 조회", "quotes:rfq_list", [("quotes", "")]),
             _item("rfq_new", "견적문의 등록", "quotes:rfq_create", [("quotes", "rfq_create")], show=p),
         ]},
+        {"label": "구매분석", "show": p, "items": [
+            _item("spend", "업체별 구매금액", "analysis:spend", [("analysis", "spend")]),
+            _item("prices", "단가변동", "analysis:prices", [("analysis", "prices")]),
+        ]},
         {"label": "구매 MRP", "show": p or a, "items": [
             _item("mrp", "구매 MRP 조회", "mrp:plan_list", [("mrp", "plan_")]),
             _item("mrp_new", "구매 MRP 등록", "mrp:plan_create", [("mrp", "plan_create")]),

@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "notify",
     "dashboard",
     "mrp",
+    "analysis",
 ]
 
 MIDDLEWARE = [

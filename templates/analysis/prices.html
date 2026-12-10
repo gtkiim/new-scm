@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load humanize analysis_tags %}
+{% block title %}단가변동{% endblock %}
+{% block content %}
+<h1 class="page-title">단가변동</h1>
+<form method="get" class="search-panel">
+  <label class="sp-field sp-date"><span>변동일</span><input type="date" name="date_from" value="{{ date_from|date:'Y-m-d' }}"><em>~</em><input type="date" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></label>
+  <label class="sp-field"><span>업체</span><select name="partner"><option value="">전체</option>{% for p in partners %}<option value="{{ p.card_code }}" {% if p.card_code == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>
+  <label class="sp-field"><span>품목</span><input name="q" value="{{ q }}" placeholder="품목코드 또는 품목명"></label>
+  <label class="sp-field"><span>구분</span><select name="dir">{% for v, l in direction_choices %}<option value="{{ v }}" {% if v == dir %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <div class="sp-actions">
+    <button type="submit" class="btn-search">Search</button>
+    <a href="{% url 'analysis:prices' %}" role="button" class="btn-reset">Reset</a>
+  </div>
+</form>
+{% include "analysis/_period.html" %}
+<p class="period-note">같은 업체·같은 품목을 발주일 순으로 보아, 바로 앞 발주와 단가가 달라진 발주를 보여 줍니다. 변동일은 바뀐 단가로 처음 발주한 날이고, 취소된 발주와 단가 0인 줄은 뺍니다.</p>
+
+<div class="cards">
+  <div class="card"><span class="label">단가 변동</span><span class="value">{{ summary.count|intcomma }}건</span><span class="muted">{{ summary.vendors }}개 업체 · {{ summary.items }}개 품목</span></div>
+  <div class="card"><span class="label">인상</span><span class="value up">{{ summary.up|intcomma }}건</span><span class="muted">{% if summary.up_avg is not None %}평균 {{ summary.up_avg|pct }}{% else %}-{% endif %}</span></div>
+  <div class="card"><span class="label">인하</span><span class="value down">{{ summary.down|intcomma }}건</span><span class="muted">{% if summary.down_avg is not None %}평균 {{ summary.down_avg|pct }}{% else %}-{% endif %}</span></div>
+</div>
+
+<div class="result-bar">
+  <span class="muted">Results : <strong>{{ page.paginator.count|intcomma }}</strong> · 최근 변동부터</span>
+  <div class="actions"><a href="{% url 'analysis:prices_export' %}?{{ querystring }}" role="button" class="btn-outline small">엑셀</a></div>
+</div>
+<div class="overflow"><table class="grid-table">
+  <thead><tr>
+    <th class="c">No</th><th class="c">변동일</th><th>업체명</th><th>품목</th><th class="c">단위</th>
+    <th class="num">변경 전 단가</th><th class="num">변경 후 단가</th><th class="num">변동액</th><th class="num">인상/인하율</th><th class="c">발주</th>
+  </tr></thead>
+  <tbody>
+  {% for c in page %}
+    <tr>
+      <td class="c muted">{{ c.no }}</td>
+      <td class="c">{{ c.new_date|date:"Y-m-d" }}</td>
+      <td>{{ c.partner_name }} <small>{{ c.partner_code }}</small></td>
+      <td>{{ c.item_name }} <small>{{ c.item_code }}</small></td>
+      <td class="c">{{ c.unit|default:"-" }}</td>
+      <td class="num">{{ c.old_price|price }}{% if c.currency != "KRW" and c.currency %} {{ c.currency }}{% endif %} <small>{{ c.old_date|date:"Y-m-d" }}</small></td>
+      <td class="num"><strong>{{ c.new_price|price }}</strong>{% if c.currency != "KRW" and c.currency %} {{ c.currency }}{% endif %}</td>
+      <td class="num">{{ c.diff|money_delta:2 }}</td>
+      <td class="num">{{ c.rate|pct }}</td>
+      <td class="c"><a href="{% url 'orders:po_detail' c.old_doc_entry %}" title="변경 전 발주">{{ c.old_doc_num }}</a> → <a href="{% url 'orders:po_detail' c.new_doc_entry %}" title="변경 후 발주">{{ c.new_doc_num }}</a></td>
+    </tr>
+  {% empty %}<tr><td colspan="10" class="muted c">기간 안에 단가가 바뀐 발주가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "_pagination.html" %}
+{% endblock %}
