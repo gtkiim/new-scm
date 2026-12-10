@@ -227,7 +227,10 @@ def test_production_mrp_screens(client, login, users):
     from openpyxl import load_workbook
     from io import BytesIO
     wb = load_workbook(BytesIO(client.get(reverse("mrp:prod_export", args=[plan.pk])).content))
-    assert wb.sheetnames[0] == "사내 생산오더 초안"
+    assert wb.sheetnames == ["생산 목록"]
+    rows = list(wb.active.values)
+    assert rows[0] == ("품목코드", "품목명", "단위", "생산수량", "필요일", "제작기간(일)")
+    assert [r[0] for r in rows[1:]] == ["SB-10004"]
     login(users["sup1"])
     assert client.get(reverse("mrp:prod_detail", args=[plan.pk])).status_code == 403
     assert client.get(reverse("mrp:prod_list")).status_code == 403

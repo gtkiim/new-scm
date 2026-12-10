@@ -287,12 +287,39 @@ def plan_order_list(request, pk, kind=MrpPlan.Kind.PURCHASE):
     return resp
 
 
+def _production_list(request, plan):
+    """생산 MRP 엑셀: 생산할 품목만 품목코드, 품목명, 단위, 생산수량, 필요일, 제작기간."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "생산 목록"
+    ws.append(["품목코드", "품목명", "단위", "생산수량", "필요일", "제작기간(일)"])
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for ln in plan.lines.filter(in_scope=True, order_qty__gt=0).order_by("need_date", "item_code"):
+        ws.append([ln.item_code, ln.item_name, ln.unit, _num(ln.order_qty), ln.need_date, ln.lead_days])
+        ws.cell(ws.max_row, 5).number_format = "yyyy-mm-dd"
+    for col, w in zip("ABCDEF", [16, 30, 8, 12, 12, 12]):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A2"
+    buf = BytesIO()
+    wb.save(buf)
+    log_activity(request, "mrp_export", plan.number)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="make_list_{plan.number}_{timezone.localdate():%Y%m%d}.xlsx"'
+    return resp
+
+
 @role_required(Role.PURCHASER, Role.ADMIN)
 def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 
     plan = _get(kind, pk)
+    if plan.is_production:
+        return _production_list(request, plan)
     today = timezone.localdate()
     wb = Workbook()
     bold = Font(bold=True)
