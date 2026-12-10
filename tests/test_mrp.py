@@ -278,3 +278,19 @@ def test_buy_list_excel_has_four_columns(client, plan):
     ln = drafts.first()
     assert (ln.vendor.card_name, ln.item_code, float(ln.order_qty)) in {r[:3] for r in rows[1:]}
     assert client.get(reverse("mrp:prod_order_list", args=[plan.pk])).status_code == 404
+
+
+def test_button_url_opened_after_login_goes_back_to_detail(client, login, users):
+    """로그인이 끊긴 뒤 다시 계산을 누르면, 로그인 후 그 주소가 GET으로 열려도 오류 없이 상세로 감."""
+    login(users["buyer"])
+    client.post(reverse("mrp:prod_create"), demand_post([("FG-20004", 10, date(2027, 1, 1))]))
+    plan = MrpPlan.objects.get()
+    calc_at = plan.calculated_at
+    resp = client.get(reverse("mrp:prod_recalc", args=[plan.pk]), follow=True)
+    assert resp.redirect_chain[-1][0] == reverse("mrp:prod_detail", args=[plan.pk])
+    assert "로그인이 끊겨" in resp.content.decode()
+    plan.refresh_from_db()
+    assert plan.calculated_at == calc_at  # GET으로는 다시 계산하지 않음
+    client.logout()
+    resp = client.post(reverse("mrp:prod_recalc", args=[plan.pk]))
+    assert resp.status_code == 302 and "/accounts/login/" in resp.url
