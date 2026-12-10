@@ -2,7 +2,7 @@
 {% block back %}<a href="{% url 'm:dn_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
 {% block heading %}{{ d.number }}{% endblock %}
 {% block content %}
-{% if canceled_pos %}<div class="mnote error">SAP에서 취소된 발주가 들어 있습니다: {% for n in canceled_pos %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+{% if canceled_pos %}<div class="mnote error">취소된 발주가 들어 있습니다: {% for n in canceled_pos %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 <section class="mbox">
   <div class="mrow-top"><strong>{{ d.partner.card_name }}</strong>{% include "mobile/_dn_status.html" %}</div>
   <dl class="mdl">
@@ -10,7 +10,7 @@
     <dt>입고 예정일</dt><dd>{{ d.arrival_date|date:"Y-m-d" }}</dd>
     <dt>차량·운송</dt><dd>{{ d.vehicle|default:"-" }}</dd>
     {% if d.note %}<dt>비고</dt><dd>{{ d.note }}</dd>{% endif %}
-    {% if d.status == "received" %}<dt>입고</dt><dd>{{ d.received_at|date:"Y-m-d H:i" }}{% if d.received_via_sap %} (SAP 입고){% elif d.received_by %} · {{ d.received_by.get_name }}{% endif %}</dd>{% endif %}
+    {% if d.status == "received" %}<dt>입고</dt><dd>{{ d.received_at|date:"Y-m-d H:i" }}{% if d.received_via_sap %} (자동 입고){% elif d.received_by %} · {{ d.received_by.get_name }}{% endif %}</dd>{% endif %}
     {% if d.status == "canceled" %}<dt>취소 사유</dt><dd>{{ d.cancel_reason }}</dd>{% endif %}
   </dl>
 </section>
@@ -19,14 +19,14 @@
 <section class="mline">
   <div class="mrow-top"><strong>{{ l.description }}</strong><span class="muted">{{ l.item_code }}</span></div>
   <div class="mrow-meta"><span class="mqty">{{ l.quantity|floatformat:-2|intcomma }} {{ l.unit }}</span><span>포장 {{ l.package_qty|default:"-" }}</span></div>
-  <div class="mrow-meta"><span>발주 {{ l.po_doc_num }}</span>{% if l.received_qty %}<span>SAP 입고 {{ l.received_qty|floatformat:-2|intcomma }}</span>{% endif %}</div>
+  <div class="mrow-meta"><span>발주 {{ l.po_doc_num }}</span>{% if l.received_qty %}<span>입고 {{ l.received_qty|floatformat:-2|intcomma }}</span>{% endif %}</div>
 </section>
 {% endfor %}
 {% if can_receive %}
 <form method="post" action="{% url 'm:dn_receive' d.number %}" class="mreceive" onsubmit="return confirm('{{ d.number }} 입고 확인을 할까요?')">{% csrf_token %}
   <input type="text" name="note" placeholder="메모 (선택, 예: 수량 이상 없음)">
   <button type="submit" class="mbtn primary">입고 확인</button>
-  <p class="muted">SAP 입고 처리를 하면 자동으로 입고 완료가 됩니다. SAP 입고 없이 확인만 할 때 누르세요. SAP에는 아무것도 올라가지 않습니다.</p>
+  <p class="muted">구매입고 처리를 하면 자동으로 입고 완료가 됩니다. 입고 처리 없이 확인만 할 때 누르세요.</p>
 </form>
 {% endif %}
 

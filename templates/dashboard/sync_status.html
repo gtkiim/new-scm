@@ -2,10 +2,10 @@
 {% block title %}연동 상태{% endblock %}
 {% block content %}
 <div class="toolbar">
-  <h1>SAP 연동 상태</h1>
+  <h1>ERP 연동 상태</h1>
   <form method="post" action="{% url 'dashboard:sync_now' %}" style="margin:0">{% csrf_token %}<button type="submit">지금 동기화</button></form>
 </div>
-<p class="muted">읽는 곳: <strong>{% if source == "mock" %}테스트 데이터 (개발용){% else %}SAP HANA (읽기 전용){% endif %}</strong> · {{ interval }}분마다 자동 실행</p>
+<p class="muted">읽는 곳: <strong>{% if source == "mock" %}테스트 데이터 (개발용){% else %}ERP (읽기 전용){% endif %}</strong> · {{ interval }}분마다 자동 실행</p>
 {% if fails >= 3 %}<div class="notice bad">{{ fails }}번 연속 실패했습니다. 아래 오류 내용을 확인해 주세요.</div>{% endif %}
 <div class="overflow"><table class="striped">
   <thead><tr><th>시작</th><th>걸린 시간</th><th>결과</th><th>읽은 건수</th><th>오류</th></tr></thead>

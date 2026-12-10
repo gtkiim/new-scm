@@ -106,7 +106,7 @@ def test_form_rejects_unknown_item_and_missing_date(client, login, users):
     resp = client.post(reverse("mrp:plan_create"), data)
     assert resp.status_code == 200 and not MrpPlan.objects.exists()
     html = resp.content.decode()
-    assert "SAP에 없는 품목코드" in html and "필요일을 입력" in html
+    assert "등록되지 않은 품목코드" in html and "필요일을 입력" in html
 
 
 def test_edit_draft_quantity_and_vendor_then_recalc_resets(client, plan):
@@ -164,7 +164,7 @@ def test_sap_read_failure_keeps_plan_and_shows_error(client, login, users, setti
     login(users["buyer"])
     client.post(reverse("mrp:plan_create"), demand_post([("FG-20001", 10, date(2027, 1, 1))]))
     plan = MrpPlan.objects.get()
-    assert "SAP에서 읽지 못했습니다" in plan.calc_error and not plan.lines.exists()
+    assert "ERP에서 읽지 못했습니다" in plan.calc_error and not plan.lines.exists()
 
 
 def test_item_lookup(client, login, users):

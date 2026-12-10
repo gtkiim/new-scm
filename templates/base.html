@@ -25,7 +25,7 @@
     {% endfor %}
   </nav>
   <div class="tb-right">
-    <span class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}" title="SAP에서 마지막으로 가져온 시각"><span class="dot"></span>{% if SAP_SYNCED_AT %}SAP {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}SAP 연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 오류{% endif %}</span>
+    <span class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}" title="ERP에서 마지막으로 가져온 시각"><span class="dot"></span>{% if SAP_SYNCED_AT %}연동 {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 오류{% endif %}</span>
     <span class="tb-user">{% for p in user.partners.all|slice:":1" %}{{ p.card_name }} · {% endfor %}{{ user.get_name }}</span>
     {% if user.is_vendor or user.is_purchaser %}<a href="{% url 'm:pc' %}?m=1" class="tb-link">모바일 화면</a>{% endif %}
     <a href="{% url 'help' %}" class="tb-link tb-help" target="_blank" rel="noopener">도움말</a>

@@ -29,7 +29,7 @@ class DemandForm(forms.Form):
             if not code:
                 self.add_error("item_code", "상위품목코드를 입력해 주세요.")
             elif not Item.objects.filter(item_code=code).exists():
-                self.add_error("item_code", "SAP에 없는 품목코드입니다.")
+                self.add_error("item_code", "등록되지 않은 품목코드입니다.")
             if not data.get("quantity"):
                 self.add_error("quantity", "필요수량을 입력해 주세요.")
             if not data.get("need_date"):

@@ -164,7 +164,7 @@ def plan_recalc(request, pk, kind=MrpPlan.Kind.PURCHASE):
         return _detail(plan)
     _calc(request, plan)
     if not plan.calc_error:
-        messages.success(request, "SAP 최신 재고·BOM으로 다시 계산했습니다.")
+        messages.success(request, "최신 재고·BOM으로 다시 계산했습니다.")
     return _detail(plan)
 
 
@@ -286,7 +286,7 @@ def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
 
     ws = wb.create_sheet("계산 내역")
     sheet(ws, ["품목코드", "품목명", "단위", "소요량", "재고", "미입고 발주", "부족분", "MOQ", "주문 배수", "계산 수량",
-               "발주 수량", "SAP 기본 공급업체", "발주 업체", "조달방법", "제작기간(일)", "필요일", "발주 마감일", "최근 구매단가", "어느 상위품목에서"],
+               "발주 수량", "기본 공급업체", "발주 업체", "조달방법", "제작기간(일)", "필요일", "발주 마감일", "최근 구매단가", "어느 상위품목에서"],
           [12, 26, 6, 11, 11, 11, 11, 9, 9, 11, 11, 12, 12, 9, 10, 12, 12, 12, 40])
     for ln in plan.lines.order_by("item_code"):
         src = ", ".join(f"{s['parent']} {s['qty']}" for s in ln.sources)

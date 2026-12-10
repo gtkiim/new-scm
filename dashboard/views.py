@@ -160,7 +160,7 @@ def sync_status(request):
 @role_required(Role.ADMIN)
 def sync_now(request):
     run = run_sync(full=bool(request.POST.get("full")))
-    log_activity(request, "sync_now", "SAP 동기화", success=run.success)
+    log_activity(request, "sync_now", "데이터 동기화", success=run.success)
     if run.success:
         messages.success(request, "동기화를 마쳤습니다.")
     else:

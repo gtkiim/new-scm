@@ -43,3 +43,15 @@ def test_manual_images_exist():
         src = (Path(settings.BASE_DIR) / "templates/help" / f"{name}.html").read_text()
         for img in re.findall(r"static '(help/img/[^']+)'", src):
             assert (Path(settings.BASE_DIR) / "static" / img).exists(), img
+
+
+def test_screens_do_not_say_sap_or_b1():
+    """사용자에게 보이는 화면 글자에 SAP·B1을 쓰지 않음 (변수 이름 SAP_... 은 제외)."""
+    import re
+    from pathlib import Path
+    bad = []
+    for p in Path("templates").rglob("*.html"):
+        for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"SAP(?!_)|\bB1\b", line):
+                bad.append(f"{p}:{i}")
+    assert not bad, bad

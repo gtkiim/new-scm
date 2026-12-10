@@ -163,7 +163,7 @@ def run_plan(plan: MrpPlan, source=None) -> MrpPlan:
         codes = set(parents) | {r["Code"] for r in bom_rows}
         planning_rows = list(source.item_planning(sorted(codes)))
     except Exception as exc:
-        plan.calc_error = f"SAP에서 읽지 못했습니다: {type(exc).__name__}: {exc}"
+        plan.calc_error = f"ERP에서 읽지 못했습니다: {type(exc).__name__}: {exc}"
         plan.save(update_fields=["calc_error"])
         return plan
     finally:
@@ -219,7 +219,7 @@ def warnings(plan: MrpPlan):
     out = []
     no_bom = [d.item_code for d in plan.demands.all() if not d.has_bom and d.net_qty > 0]
     if no_bom:
-        out.append(f"SAP에 BOM이 없는 상위품목: {', '.join(no_bom)}. 이 품목은 전개하지 않았습니다.")
+        out.append(f"BOM이 없는 상위품목: {', '.join(no_bom)}. 이 품목은 전개하지 않았습니다.")
     lines = list(plan.lines.filter(order_qty__gt=0))
     no_vendor = [ln.item_code for ln in lines if not ln.vendor_id]
     if no_vendor and not plan.is_production:  # 생산 MRP는 사내 생산이라 업체가 없음

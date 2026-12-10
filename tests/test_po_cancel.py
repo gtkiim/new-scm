@@ -48,7 +48,7 @@ def test_b1_cancel_reaches_scm(client, login, users, synced):
 
     # 상세 화면 경고, 입고 전 납품서 경고
     detail = client.get(reverse("orders:po_detail", args=[po.doc_entry])).content.decode()
-    assert "SAP(B1)에서 취소된 발주" in detail and d.number in detail
+    assert "취소된 발주입니다" in detail and d.number in detail
     assert "취소된 발주가 들어 있습니다" in client.get(reverse("deliveries:detail", args=[d.pk])).content.decode()
     assert "발주취소" in client.get(reverse("deliveries:list")).content.decode()
     assert "취소된 발주" in client.get(reverse("m:po_detail", args=[po.doc_entry])).content.decode()

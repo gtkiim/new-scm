@@ -19,7 +19,7 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         data.items.forEach(function (it) { names[it.code] = it.name + (it.unit ? " (" + it.unit + ")" : ""); });
-        cell.textContent = names[code] || (data.items.length ? "" : "SAP에 없는 품목");
+        cell.textContent = names[code] || (data.items.length ? "" : "등록되지 않은 품목");
       });
   }
 

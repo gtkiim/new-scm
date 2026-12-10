@@ -22,19 +22,9 @@ def vendor_emails(partner_code):
     return sorted({e.strip().lower() for e in qs if e and e.strip()})
 
 
-def _fmt_qty(v):
-    s = f"{v:,.4f}".rstrip("0").rstrip(".")
-    return s
-
-
 def po_new_message(po):
-    lines = list(po.lines.order_by("line_num"))
+    # 품목 내역은 메일에 넣지 않고 SCM 화면에서 보게 함
     url = f"{settings.SITE_URL.rstrip('/')}/orders/po/{po.doc_entry}/"
-    rows = "\n".join(
-        f"  - {ln.item_code} {ln.description}  {_fmt_qty(ln.quantity)} {ln.unit}  납기 {ln.ship_date or po.doc_due_date:%Y-%m-%d}"
-        for ln in lines[:30]
-    )
-    more = f"\n  외 {len(lines) - 30}개 품목" if len(lines) > 30 else ""
     subject = f"[{settings.MAIL_COMPANY_NAME}] 새 발주 {po.doc_num} ({po.doc_due_date:%m/%d} 납기)"
     body = (
         f"{po.partner.card_name} 담당자님, 안녕하세요.\n\n"
@@ -43,8 +33,8 @@ def po_new_message(po):
         f"발주일: {po.doc_date:%Y-%m-%d}\n"
         f"납기일: {po.doc_due_date:%Y-%m-%d}\n"
         f"구매 담당: {po.buyer_name or '-'}\n"
-        f"품목 {len(lines)}개:\n{rows}{more}\n\n"
-        f"아래 주소에서 발주 내용을 보고 '수락' 또는 '거부'를 눌러 주세요.\n{url}\n\n"
+        f"품목 수: {po.lines.count()}개\n\n"
+        f"품목 내역은 아래 주소에서 확인하시고 '수락' 또는 '거부'를 눌러 주세요.\n{url}\n\n"
         f"이 메일은 보내기 전용입니다. 문의는 구매 담당자에게 해 주세요.\n"
     )
     return subject, body

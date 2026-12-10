@@ -27,7 +27,7 @@
   <div class="overflow"><table class="grid-table">
     <thead><tr><th class="c"><input type="checkbox" id="check-all" aria-label="모두 고르기"></th><th class="c">No</th><th class="c">납품서번호</th>
       {% if user.is_purchaser %}<th class="c">업체명</th>{% endif %}
-      <th class="c">발주번호</th><th class="c">SAP 품목코드</th><th>자재명</th><th class="num">단가</th><th class="c">차수</th>
+      <th class="c">발주번호</th><th class="c">품목코드</th><th>자재명</th><th class="num">단가</th><th class="c">차수</th>
       <th class="c">출하일</th><th class="c">납기일</th><th class="num">납품수량</th><th class="num">포장수량</th><th class="num">금액</th>
       <th class="c">입고완료여부</th><th class="c">입고일</th></tr></thead>
     <tbody>
@@ -46,7 +46,7 @@
       <td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td>
       <td class="num">{{ l.package_qty|default:"" }}</td>
       <td class="num">{% if l.price is not None %}{{ l.amount|floatformat:0|intcomma }}{% endif %}</td>
-      <td class="c">{% if l.delivery.status == "received" %}<span class="pill ok">Y</span>{% elif l.delivery.status == "canceled" %}<span class="pill muted">취소</span>{% elif l.received_qty %}<span class="pill warn">일부</span>{% else %}<span class="pill warn">N</span>{% endif %}{% if l.delivery.status == "submitted" and l.po_line.po.status == "canceled" %} <span class="pill bad" title="SAP에서 발주가 취소됐습니다">발주취소</span>{% endif %}</td>
+      <td class="c">{% if l.delivery.status == "received" %}<span class="pill ok">Y</span>{% elif l.delivery.status == "canceled" %}<span class="pill muted">취소</span>{% elif l.received_qty %}<span class="pill warn">일부</span>{% else %}<span class="pill warn">N</span>{% endif %}{% if l.delivery.status == "submitted" and l.po_line.po.status == "canceled" %} <span class="pill bad" title="발주가 취소됐습니다">발주취소</span>{% endif %}</td>
       <td class="c">{{ l.delivery.received_at|date:"Y-m-d"|default:"" }}</td>
     </tr>
     {% empty %}<tr><td colspan="16" class="muted c">납품서가 없습니다.</td></tr>{% endfor %}

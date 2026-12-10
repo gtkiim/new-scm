@@ -5,7 +5,7 @@
   <h1>{{ kind_label }}</h1>
   <a href="{% url P|add:'create' %}" role="button">+ {{ kind_label }} 등록</a>
 </div>
-<p class="muted">상위품목과 필요수량·필요일을 넣으면 SAP BOM을 펼쳐, 품목 마스터 조달방법이 <b>{{ method }}</b>인 하위품목의 재고·미입고·MOQ·제작기간을 따져 업체별 {{ draft_label }}을 만듭니다. SAP에는 쓰지 않습니다.</p>
+<p class="muted">상위품목과 필요수량·필요일을 넣으면 BOM을 펼쳐, 품목 마스터 조달방법이 <b>{{ method }}</b>인 하위품목의 재고·미입고·MOQ·제작기간을 따져 업체별 {{ draft_label }}을 만듭니다.</p>
 <nav class="tabs" aria-label="상태">
   <a href="?status=draft" {% if status == "draft" %}aria-current="page"{% endif %}>작성 중</a>
   <a href="?status=ordered" {% if status == "ordered" %}aria-current="page"{% endif %}>발주 완료</a>

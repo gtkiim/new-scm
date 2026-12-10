@@ -263,7 +263,7 @@ def match_receipts():
             d.status, d.received_at, d.received_by, d.received_via_sap = (
                 Delivery.Status.RECEIVED, timezone.now(), None, True
             )
-            d.receive_note = "SAP 입고 " + ", ".join(str(n) for n in nums)
+            d.receive_note = "구매입고 " + ", ".join(str(n) for n in nums)
             d.save()
             log_activity(None, "delivery.sap_receive", d.number, receipts=nums)
             done += 1

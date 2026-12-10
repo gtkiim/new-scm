@@ -75,7 +75,7 @@
 {% endif %}
 
 {% if admin_cards %}
-{% if sync.alert %}<div class="notice bad">SAP 연동이 {{ sync.fails }}번 연속 실패했습니다. <a href="{% url 'dashboard:sync_status' %}">연동 상태 보기</a></div>{% endif %}
+{% if sync.alert %}<div class="notice bad">ERP 연동이 {{ sync.fails }}번 연속 실패했습니다. <a href="{% url 'dashboard:sync_status' %}">연동 상태 보기</a></div>{% endif %}
 <h2 class="section">계정과 접속</h2>
 <div class="cards">
   {% for c in admin_cards %}
@@ -84,7 +84,7 @@
   </a>
   {% endfor %}
   <a class="card {% if sync.alert %}bad{% endif %}" href="{% url 'dashboard:sync_status' %}">
-    <div class="label">SAP 연동</div>
+    <div class="label">ERP 연동</div>
     <div class="value" style="font-size:1.2rem">{% if sync.alert %}오류{% elif sync.last %}정상 · {{ sync.last.started_at|date:"H:i" }}{% else %}아직 없음{% endif %}</div>
   </a>
 </div>
