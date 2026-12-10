@@ -125,11 +125,14 @@ HANA 연결 확인: `docker compose exec app python manage.py check_hana`
 
 포트를 열 수 없는 곳에 옮길 때를 위해 남겨 둔 선택 사항입니다. `.env`에 `COMPOSE_PROFILES=tunnel`과 `CLOUDFLARE_TUNNEL_TOKEN=`(Cloudflare 화면에서 복사, 서버에만)을 넣으면 `cloudflared`가 함께 뜨고, Cloudflare 터널의 공개 주소는 서비스 `HTTP`, URL `app:8000`으로 연결합니다. 이때 접속 IP는 `CF-Connecting-IP`를 씁니다.
 
-## 구매 MRP
+## 구매 MRP / 생산 MRP
 
 구매관리자가 상위품목(여러 개)과 필요수량·필요일을 넣으면 SAP BOM을 펼쳐 업체별 구매오더 초안을 만듭니다. SAP에는 쓰지 않고, 초안(화면·엑셀)을 보고 B1에서 직접 발주합니다. 지금은 구매품만 다룹니다(반제품 다단계 전개 없음).
 
 - 계산 때마다 SAP에서 바로 읽음: BOM(OITT/ITT1, 품목 줄만), 품목 마스터(OITM)의 재고 `OnHand`, 미입고 `OnOrder`, 기본 공급업체, MOQ, 주문 배수, 리드타임, 최근 구매단가
+- 구매 MRP(`/mrp/`, 번호 M…)는 하위품목 중 조달방법(`OITM.PrcrmntMtd`)이 구매(B)인 것만 업체별 구매오더 초안으로
+- 생산 MRP(`/mrp/production/`, 번호 P…)는 조달방법이 생산(M)인 것만 사내 생산오더 초안으로 (업체·단가 없음)
+- 대상이 아닌 부족 품목은 계산 내역에만 표시
 - 상위품목 재고를 먼저 빼고 남은 수량만 전개 → 하위품목별 합계 → 부족분 = 소요량 - 재고 - 미입고 → 정수 올림, MOQ, 배수 → 발주 마감일 = 필요일 - 리드타임
 - 품목 마스터 열 이름은 `.env`의 `SAP_ITEM_VENDOR_FIELD`(기본 `CardCode`), `SAP_ITEM_MOQ_FIELD`(`MinOrdrQty`), `SAP_ITEM_MULTIPLE_FIELD`(`OrdrMulti`), `SAP_ITEM_LEAD_FIELD`(`LeadTime`), `SAP_ITEM_PRICE_FIELD`(`LastPurPrc`). 회사가 사용자 필드(U_...)에 넣어 두었다면 바꿉니다.
 - 확인: `python manage.py check_hana --mrp` 가 BOM 하위품목 10개의 업체·MOQ·배수·리드타임·단가·재고를 보여 줍니다.

@@ -8,11 +8,13 @@ from django.utils import timezone
 from mrp.models import MrpLine, MrpPlan
 from mrp.services import DemandIn, calculate, order_quantity
 
+PROD = MrpPlan.Kind.PRODUCTION
+
 pytestmark = pytest.mark.django_db
 
 
-def item(code, on_hand=0, on_order=0, moq=0, mult=0, lead=None, vendor="V1", price=100):
-    return {"ItemCode": code, "ItemName": code, "InvntryUom": "EA", "OnHand": on_hand, "OnOrder": on_order,
+def item(code, on_hand=0, on_order=0, moq=0, mult=0, lead=None, vendor="V1", price=100, mtd="B"):
+    return {"ItemCode": code, "ItemName": code, "InvntryUom": "EA", "OnHand": on_hand, "OnOrder": on_order, "PrcrmntMtd": mtd,
             "U_MrpMoq": moq, "U_MrpMultiple": mult, "U_MrpLead": lead, "U_MrpVendor": vendor, "U_MrpPrice": price}
 
 
@@ -146,7 +148,8 @@ def test_excel_export(client, plan):
 def test_vendors_cannot_open_mrp_but_admin_can(client, login, users, plan):
     for key in ("sup1", "sup2", "prod"):
         login(users[key])
-        assert "구매 MRP" not in client.get(reverse("dashboard:home")).content.decode()
+        home = client.get(reverse("dashboard:home")).content.decode()
+        assert reverse("mrp:plan_list") not in home and reverse("mrp:prod_list") not in home
         for url in (reverse("mrp:plan_list"), reverse("mrp:plan_create"), reverse("mrp:plan_detail", args=[plan.pk]),
                     reverse("mrp:plan_export", args=[plan.pk]), reverse("mrp:item_lookup") + "?q=FG"):
             assert client.get(url).status_code == 403, url
@@ -168,3 +171,63 @@ def test_item_lookup(client, login, users):
     login(users["buyer"])
     data = client.get(reverse("mrp:item_lookup"), {"q": "FG-2000"}).json()
     assert any(i["code"] == "FG-20001" for i in data["items"])
+
+
+def test_only_procurement_method_buy_is_ordered():
+    _, comps = calculate(
+        [DemandIn("FG", D("10"), date(2027, 1, 1), key=1)],
+        [bom("FG", "BUY", 1), bom("FG", "MAKE", 1), bom("FG", "BLANK", 1)],
+        [item("FG", mtd="M"), item("BUY"), item("MAKE", mtd="M"), item("BLANK", mtd=None)],
+    )
+    by = {c.item_code: c for c in comps}
+    assert by["BUY"].order_qty == 10 and by["BUY"].in_scope
+    assert by["MAKE"].order_qty == 0 and not by["MAKE"].in_scope and by["MAKE"].shortage == 10
+    assert by["BLANK"].order_qty == 0 and not by["BLANK"].in_scope
+
+
+def test_make_item_left_out_of_draft_with_warning(client, login, users):
+    login(users["buyer"])
+    resp = client.post(reverse("mrp:plan_create"), demand_post([("FG-20004", 100000, date(2027, 1, 1))]), follow=True)
+    plan = MrpPlan.objects.get()
+    sb = plan.lines.get(item_code="SB-10004")
+    assert not sb.in_scope and sb.order_qty == 0 and sb.shortage > 0
+    assert "조달방법이 구매가 아닌 부족 품목" in resp.content.decode()
+    assert not plan.lines.filter(in_scope=False, order_qty__gt=0).exists()
+
+
+def test_production_kind_only_takes_make_items():
+    _, comps = calculate(
+        [DemandIn("FG", D("10"), date(2027, 1, 1), key=1)],
+        [bom("FG", "BUY", 1), bom("FG", "MAKE", 2)],
+        [item("FG", mtd="M"), item("BUY"), item("MAKE", mtd="M", moq=50, lead=3)],
+        kind=PROD,
+    )
+    by = {c.item_code: c for c in comps}
+    assert by["MAKE"].in_scope and by["MAKE"].order_qty == 50 and by["MAKE"].order_by == date(2026, 12, 29)
+    assert not by["BUY"].in_scope and by["BUY"].order_qty == 0
+
+
+def test_production_mrp_screens(client, login, users):
+    login(users["buyer"])
+    home = client.get(reverse("dashboard:home")).content.decode()
+    assert "구매 MRP" in home and "생산 MRP" in home
+    resp = client.post(reverse("mrp:prod_create"), demand_post([("FG-20004", 100000, date(2027, 1, 1))]))
+    plan = MrpPlan.objects.get()
+    assert resp.url == reverse("mrp:prod_detail", args=[plan.pk])
+    assert plan.kind == PROD and plan.number.startswith("P")
+    drafts = list(plan.lines.filter(order_qty__gt=0).values_list("item_code", flat=True))
+    assert drafts == ["SB-10004"]
+    html = client.get(reverse("mrp:prod_detail", args=[plan.pk])).content.decode()
+    assert "사내 생산오더 초안" in html and "최근 단가" not in html and "업체코드" not in html
+    assert plan.lines.get(item_code="SB-10004").vendor_id is None
+    # 구매 MRP 주소로는 생산 MRP가 열리지 않고, 목록도 나뉨
+    assert client.get(reverse("mrp:plan_detail", args=[plan.pk])).status_code == 404
+    assert plan.number not in client.get(reverse("mrp:plan_list") + "?status=all").content.decode()
+    assert plan.number in client.get(reverse("mrp:prod_list") + "?status=all").content.decode()
+    from openpyxl import load_workbook
+    from io import BytesIO
+    wb = load_workbook(BytesIO(client.get(reverse("mrp:prod_export", args=[plan.pk])).content))
+    assert wb.sheetnames[0] == "사내 생산오더 초안"
+    login(users["sup1"])
+    assert client.get(reverse("mrp:prod_detail", args=[plan.pk])).status_code == 403
+    assert client.get(reverse("mrp:prod_list")).status_code == 403

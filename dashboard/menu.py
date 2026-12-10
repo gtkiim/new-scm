@@ -27,8 +27,12 @@ def build(user):
             _item("rfq_new", "견적문의 등록", "quotes:rfq_create", [("quotes", "rfq_create")], show=p),
         ]},
         {"label": "구매 MRP", "show": p or a, "items": [
-            _item("mrp", "MRP 조회", "mrp:plan_list", [("mrp", "")]),
-            _item("mrp_new", "MRP 등록", "mrp:plan_create", [("mrp", "plan_create")]),
+            _item("mrp", "구매 MRP 조회", "mrp:plan_list", [("mrp", "plan_")]),
+            _item("mrp_new", "구매 MRP 등록", "mrp:plan_create", [("mrp", "plan_create")]),
+        ]},
+        {"label": "생산 MRP", "show": p or a, "items": [
+            _item("pmrp", "생산 MRP 조회", "mrp:prod_list", [("mrp", "prod_")]),
+            _item("pmrp_new", "생산 MRP 등록", "mrp:prod_create", [("mrp", "prod_create")]),
         ]},
         {"label": "시스템관리", "show": a, "items": [
             _item("users", "사용자", "accounts:user_list", [("accounts", "user_")]),

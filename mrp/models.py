@@ -1,4 +1,7 @@
-"""구매 MRP. 상위품목과 필요수량·필요일을 넣으면 SAP BOM을 전개해 업체별 구매오더 초안을 만듭니다.
+"""구매 MRP / 생산 MRP. 상위품목과 필요수량·필요일을 넣으면 SAP BOM을 전개해 업체별 초안을 만듭니다.
+
+- 구매 MRP: 품목 마스터 계획 데이터 탭의 조달방법이 '구매'(B)인 하위품목 → 구매오더 초안
+- 생산 MRP: 조달방법이 '생산'(M)인 하위품목 → 사내 생산오더 초안 (업체 없이 한 묶음)
 
 SAP에는 아무것도 쓰지 않습니다. 구매담당이 초안을 보고 B1에서 직접 발주를 넣습니다.
 """
@@ -9,10 +12,15 @@ from django.utils import timezone
 
 
 class MrpPlan(models.Model):
+    class Kind(models.TextChoices):
+        PURCHASE = "purchase", "구매 MRP"
+        PRODUCTION = "production", "생산 MRP"
+
     class Status(models.TextChoices):
         DRAFT = "draft", "작성 중"
         ORDERED = "ordered", "발주 완료"
 
+    kind = models.CharField("종류", max_length=10, choices=Kind.choices, default=Kind.PURCHASE, db_index=True)
     number = models.CharField("MRP 번호", max_length=20, unique=True)
     title = models.CharField("제목", max_length=200)
     note = models.TextField("메모", blank=True)
@@ -34,9 +42,23 @@ class MrpPlan(models.Model):
     def is_locked(self):
         return self.status == self.Status.ORDERED
 
+    @property
+    def is_production(self):
+        return self.kind == self.Kind.PRODUCTION
+
+    @property
+    def method_label(self):
+        return "생산" if self.is_production else "구매"
+
+    @property
+    def url_prefix(self):
+        return "mrp:prod_" if self.is_production else "mrp:plan_"
+
     @classmethod
-    def next_number(cls):
-        prefix = f"M{timezone.localdate():%y%m}-"
+    def next_number(cls, kind=Kind.PURCHASE):
+        # 구매 MRP: M2612-001, 생산 MRP: P2612-001
+        letter = "P" if kind == cls.Kind.PRODUCTION else "M"
+        prefix = f"{letter}{timezone.localdate():%y%m}-"
         last = cls.objects.filter(number__startswith=prefix).order_by("-number").values_list("number", flat=True).first()
         seq = int(last.rsplit("-", 1)[1]) + 1 if last else 1
         return f"{prefix}{seq:03d}"
@@ -86,6 +108,7 @@ class MrpLine(models.Model):
     price = models.DecimalField("최근 구매단가", max_digits=19, decimal_places=4, default=0)
     sources = models.JSONField("어느 상위품목에서", default=list, blank=True)
     edited = models.BooleanField("직접 고침", default=False)
+    in_scope = models.BooleanField("이 MRP 대상 (조달방법 일치)", default=True)
 
     class Meta:
         ordering = ["plan", "vendor_id", "order_by", "item_code"]

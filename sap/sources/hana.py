@@ -192,7 +192,7 @@ class HanaSource(SapSource):
             return q(name) if name else "NULL"
 
         return (
-            f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder",'
+            f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder","PrcrmntMtd",'
             f'{col(settings.SAP_ITEM_VENDOR_FIELD)} AS "U_MrpVendor",{col(settings.SAP_ITEM_MOQ_FIELD)} AS "U_MrpMoq",'
             f'{col(settings.SAP_ITEM_MULTIPLE_FIELD)} AS "U_MrpMultiple",{col(settings.SAP_ITEM_LEAD_FIELD)} AS "U_MrpLead",'
             f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice"'
@@ -225,7 +225,7 @@ class HanaSource(SapSource):
         """구매 MRP 값이 채워진 품목 몇 개 (check_hana --mrp)."""
         sql = (
             f'SELECT {self.planning_columns()} FROM {self.t("OITM")} '
-            f'WHERE "PrchseItem" = \'Y\' AND "ItemCode" IN (SELECT DISTINCT "Code" FROM {self.t("ITT1")} WHERE "Type" = 4) '
+            f'WHERE "PrcrmntMtd" = \'B\' AND "ItemCode" IN (SELECT DISTINCT "Code" FROM {self.t("ITT1")} WHERE "Type" = 4) '
             f'LIMIT {int(limit)}'
         )
         return list(self._query(sql))
