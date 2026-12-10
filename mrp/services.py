@@ -2,7 +2,9 @@
 
 1. 상위품목: 같은 품목이 여러 줄이면 필요일이 빠른 줄부터 상위품목 재고를 먼저 빼고, 남은 부족분만 전개
 2. BOM 전개(한 단계): 하위 소요량 = 전개 수량 × BOM 수량 ÷ BOM 기준 수량
-3. 하위품목별 합계: 부족분 = 소요량 - 재고(전체 창고) - 미입고 발주
+3. 하위품목별 합계. 품목 마스터 계획 데이터 탭의 조달방법이 구매 MRP는 '구매', 생산 MRP는 '생산'인 품목만 대상
+   (다른 품목은 계산 내역에만 표시)
+   : 부족분 = 소요량 - 재고(전체 창고) - 미입고 발주
 4. 부족하면 발주 수량 = 부족분을 정수로 올림 → MOQ보다 작으면 MOQ → 주문 배수가 있으면 배수로 올림
 5. 필요일 = 그 품목을 쓰는 상위품목 중 가장 빠른 필요일, 발주 마감일 = 필요일 - 제작기간
 
@@ -82,10 +84,14 @@ class ComponentOut:
     order_by: date | None = None
     price: Decimal = ZERO
     in_sap: bool = True
+    in_scope: bool = True
     sources: list = field(default_factory=list)
 
 
-def calculate(demands: list[DemandIn], bom_rows: list[dict], planning_rows: list[dict]):
+METHOD = {MrpPlan.Kind.PURCHASE: "B", MrpPlan.Kind.PRODUCTION: "M"}
+
+
+def calculate(demands: list[DemandIn], bom_rows: list[dict], planning_rows: list[dict], kind=MrpPlan.Kind.PURCHASE):
     """SAP 행(dict)만 받아 계산하는 순수 함수. (상위품목 결과, 하위품목 결과) 를 돌려줌."""
     plan = {r["ItemCode"]: r for r in planning_rows}
     boms = {}
@@ -135,8 +141,10 @@ def calculate(demands: list[DemandIn], bom_rows: list[dict], planning_rows: list
         c.vendor_code = (p.get("U_MrpVendor") or "").strip()
         lead = p.get("U_MrpLead")
         c.lead_days = int(dec(lead)) if lead not in (None, "") else None
+        # 품목 마스터 계획 데이터 탭의 조달방법이 구매 MRP는 '구매'(B), 생산 MRP는 '생산'(M)인 품목만 대상
+        c.in_scope = (p.get("PrcrmntMtd") or "").upper() == METHOD[kind]
         c.shortage = c.gross_qty - max(c.on_hand, ZERO) - max(c.on_order, ZERO)
-        c.order_qty = order_quantity(c.shortage, c.moq, c.multiple)
+        c.order_qty = order_quantity(c.shortage, c.moq, c.multiple) if c.in_scope else ZERO
         if c.need_date:
             c.order_by = c.need_date - timedelta(days=c.lead_days or 0)
     return outs, sorted(comps.values(), key=lambda c: c.item_code)
@@ -162,7 +170,7 @@ def run_plan(plan: MrpPlan, source=None) -> MrpPlan:
         if own and source is not None:
             source.close()
 
-    outs, comps = calculate(inputs, bom_rows, planning_rows)
+    outs, comps = calculate(inputs, bom_rows, planning_rows, plan.kind)
     partners = set(BusinessPartner.objects.filter(card_code__in={c.vendor_code for c in comps if c.vendor_code})
                    .values_list("card_code", flat=True))
     by_pk = {o.key: o for o in outs}
@@ -178,9 +186,9 @@ def run_plan(plan: MrpPlan, source=None) -> MrpPlan:
             MrpLine(
                 plan=plan, item_code=c.item_code, item_name=c.item_name, unit=c.unit, gross_qty=c.gross_qty,
                 on_hand=c.on_hand, on_order=c.on_order, shortage=c.shortage, moq=c.moq, multiple=c.multiple,
-                suggested_qty=c.order_qty, order_qty=c.order_qty, default_vendor_code=c.vendor_code,
-                vendor_id=c.vendor_code if c.vendor_code in partners else None, lead_days=c.lead_days,
-                need_date=c.need_date, order_by=c.order_by, price=c.price, sources=c.sources,
+                suggested_qty=c.order_qty, order_qty=c.order_qty, default_vendor_code="" if plan.is_production else c.vendor_code,
+                vendor_id=c.vendor_code if c.vendor_code in partners and not plan.is_production else None, lead_days=c.lead_days,
+                need_date=c.need_date, order_by=c.order_by, price=c.price, sources=c.sources, in_scope=c.in_scope,
             )
             for c in comps
         ])
@@ -214,7 +222,7 @@ def warnings(plan: MrpPlan):
         out.append(f"SAP에 BOM이 없는 상위품목: {', '.join(no_bom)}. 이 품목은 전개하지 않았습니다.")
     lines = list(plan.lines.filter(order_qty__gt=0))
     no_vendor = [ln.item_code for ln in lines if not ln.vendor_id]
-    if no_vendor:
+    if no_vendor and not plan.is_production:  # 생산 MRP는 사내 생산이라 업체가 없음
         out.append(f"기본 공급업체가 없는 품목 {len(no_vendor)}개: {', '.join(no_vendor[:10])}"
                    f"{' 등' if len(no_vendor) > 10 else ''}. 초안에서 업체를 골라 주세요.")
     no_lead = [ln.item_code for ln in lines if ln.lead_days is None]

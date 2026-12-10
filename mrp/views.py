@@ -49,6 +49,26 @@ def item_lookup(request):
     return JsonResponse({"items": [{"code": i.item_code, "name": i.item_name, "unit": i.unit} for i in qs]})
 
 
+KINDS = {"purchase": MrpPlan.Kind.PURCHASE, "production": MrpPlan.Kind.PRODUCTION}
+
+
+def _get(kind, pk, qs=None):
+    return get_object_or_404(qs if qs is not None else MrpPlan.objects, pk=pk, kind=kind)
+
+
+def _detail(plan):
+    return redirect(f"{plan.url_prefix}detail", pk=plan.pk)
+
+
+def _ctx(kind, **extra):
+    production = kind == MrpPlan.Kind.PRODUCTION
+    return {
+        "kind": kind, "production": production, "P": "mrp:prod_" if production else "mrp:plan_",
+        "kind_label": "생산 MRP" if production else "구매 MRP", "method": "생산" if production else "구매",
+        "draft_label": "사내 생산오더 초안" if production else "구매오더 초안", **extra,
+    }
+
+
 def _calc(request, plan):
     services.run_plan(plan)
     if plan.calc_error:
@@ -57,8 +77,8 @@ def _calc(request, plan):
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
-def plan_list(request):
-    qs = MrpPlan.objects.select_related("created_by").annotate(
+def plan_list(request, kind=MrpPlan.Kind.PURCHASE):
+    qs = MrpPlan.objects.filter(kind=kind).select_related("created_by").annotate(
         demand_count=Count("demands", distinct=True),
         order_lines=Count("lines", filter=Q(lines__order_qty__gt=0), distinct=True),
     )
@@ -72,35 +92,37 @@ def plan_list(request):
     page = Paginator(qs.order_by("-created_at"), 30).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
-    return render(request, "mrp/plan_list.html", {"page": page, "status": status, "q": q,
-                                                  "querystring": params.urlencode()})
+    return render(request, "mrp/plan_list.html", _ctx(kind, page=page, status=status, q=q,
+                                                      querystring=params.urlencode()))
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
-def plan_create(request):
+def plan_create(request, kind=MrpPlan.Kind.PURCHASE):
     form = PlanForm(request.POST or None)
     formset = DemandFormSet(request.POST or None, prefix="d", initial=[{}] * 5)
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         with transaction.atomic():
             plan = form.save(commit=False)
-            plan.number = MrpPlan.next_number()
+            plan.kind = kind
+            plan.number = MrpPlan.next_number(kind)
             plan.created_by = request.user
             plan.save()
             _save_demands(plan, formset)
             log_activity(request, "mrp_create", plan.number, parents=plan.demands.count())
         _calc(request, plan)
         if not plan.calc_error:
-            messages.success(request, f"MRP {plan.number}을(를) 계산했습니다.")
-        return redirect("mrp:plan_detail", pk=plan.pk)
-    return render(request, "mrp/plan_form.html", {"form": form, "formset": formset, "title": "MRP 등록"})
+            messages.success(request, f"{plan.get_kind_display()} {plan.number}을(를) 계산했습니다.")
+        return _detail(plan)
+    return render(request, "mrp/plan_form.html", _ctx(kind, form=form, formset=formset,
+                                                      title=f"{_ctx(kind)['kind_label']} 등록"))
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
-def plan_edit(request, pk):
-    plan = get_object_or_404(MrpPlan, pk=pk)
+def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    plan = _get(kind, pk)
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
-        return redirect("mrp:plan_detail", pk=plan.pk)
+        return _detail(plan)
     initial = [{"item_code": d.item_code, "quantity": d.quantity.normalize(), "need_date": d.need_date}
                for d in plan.demands.all()] + [{}] * 3
     form = PlanForm(request.POST or None, instance=plan)
@@ -113,36 +135,37 @@ def plan_edit(request, pk):
         _calc(request, plan)
         if not plan.calc_error:
             messages.success(request, "상위품목을 고치고 다시 계산했습니다.")
-        return redirect("mrp:plan_detail", pk=plan.pk)
-    return render(request, "mrp/plan_form.html", {"form": form, "formset": formset, "plan": plan,
-                                                  "title": f"MRP 수정: {plan.number}"})
+        return _detail(plan)
+    return render(request, "mrp/plan_form.html", _ctx(kind, form=form, formset=formset, plan=plan,
+                                                      title=f"{plan.get_kind_display()} 수정: {plan.number}"))
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
-def plan_detail(request, pk):
-    plan = get_object_or_404(MrpPlan.objects.select_related("created_by"), pk=pk)
+def plan_detail(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    plan = _get(kind, pk, MrpPlan.objects.select_related("created_by"))
     groups = services.draft_groups(plan)
     totals = plan.lines.filter(order_qty__gt=0).aggregate(n=Count("pk"))
-    return render(request, "mrp/plan_detail.html", {
+    return render(request, "mrp/plan_detail.html", _ctx(kind, **{
         "plan": plan, "demands": plan.demands.all(), "groups": groups, "warnings": services.warnings(plan),
         "lines": plan.lines.select_related("vendor").order_by("item_code"), "today": timezone.localdate(),
         "order_count": totals["n"], "grand_total": sum((g["total"] for g in groups), Decimal("0")),
         "vendors": BusinessPartner.objects.filter(active=True).values_list("card_code", "card_name"),
         "edited_count": plan.lines.filter(edited=True).count(),
-    })
+        "other_short": plan.lines.filter(in_scope=False, shortage__gt=0).count(),
+    }))
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
-def plan_recalc(request, pk):
-    plan = get_object_or_404(MrpPlan, pk=pk)
+def plan_recalc(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    plan = _get(kind, pk)
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 다시 계산할 수 없습니다.")
-        return redirect("mrp:plan_detail", pk=plan.pk)
+        return _detail(plan)
     _calc(request, plan)
     if not plan.calc_error:
         messages.success(request, "SAP 최신 재고·BOM으로 다시 계산했습니다.")
-    return redirect("mrp:plan_detail", pk=plan.pk)
+    return _detail(plan)
 
 
 def _parse_qty(raw):
@@ -155,16 +178,16 @@ def _parse_qty(raw):
 
 @role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
-def plan_save_draft(request, pk):
+def plan_save_draft(request, pk, kind=MrpPlan.Kind.PURCHASE):
     """초안의 발주 수량과 업체 고치기."""
-    plan = get_object_or_404(MrpPlan, pk=pk)
+    plan = _get(kind, pk)
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다.")
-        return redirect("mrp:plan_detail", pk=plan.pk)
+        return _detail(plan)
     vendors = set(BusinessPartner.objects.values_list("card_code", flat=True))
     changed, errors = [], []
     with transaction.atomic():
-        for ln in plan.lines.all():
+        for ln in plan.lines.filter(in_scope=True):
             qkey, vkey = f"qty_{ln.pk}", f"vendor_{ln.pk}"
             if qkey not in request.POST and vkey not in request.POST:
                 continue
@@ -175,7 +198,7 @@ def plan_save_draft(request, pk):
                     errors.append(f"{ln.item_code}: 수량을 숫자로 입력해 주세요.")
                     continue
                 new_qty = parsed
-            if vkey in request.POST:
+            if vkey in request.POST and not plan.is_production:
                 code = request.POST[vkey].strip()
                 if code and code not in vendors:
                     errors.append(f"{ln.item_code}: '{code}'은(는) 없는 업체코드입니다.")
@@ -195,34 +218,34 @@ def plan_save_draft(request, pk):
         messages.success(request, f"{len(changed)}개 품목을 고쳤습니다.")
     elif not errors:
         messages.info(request, "바뀐 내용이 없습니다.")
-    return redirect("mrp:plan_detail", pk=plan.pk)
+    return _detail(plan)
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
-def plan_status(request, pk):
-    plan = get_object_or_404(MrpPlan, pk=pk)
+def plan_status(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    plan = _get(kind, pk)
     new = MrpPlan.Status.DRAFT if plan.is_locked else MrpPlan.Status.ORDERED
     plan.status = new
     plan.save(update_fields=["status"])
     log_activity(request, "mrp_status", plan.number, status=new)
     messages.success(request, "발주 완료로 바꿨습니다. 이제 고칠 수 없습니다." if new == MrpPlan.Status.ORDERED
                      else "다시 작성 중으로 바꿨습니다.")
-    return redirect("mrp:plan_detail", pk=plan.pk)
+    return _detail(plan)
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
-def plan_delete(request, pk):
-    plan = get_object_or_404(MrpPlan, pk=pk)
+def plan_delete(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    plan = _get(kind, pk)
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 지울 수 없습니다.")
-        return redirect("mrp:plan_detail", pk=plan.pk)
+        return _detail(plan)
     number = plan.number
     plan.delete()
     log_activity(request, "mrp_delete", number)
     messages.success(request, f"MRP {number}을(를) 지웠습니다.")
-    return redirect("mrp:plan_list")
+    return redirect(f"{plan.url_prefix}list")
 
 
 def _num(v):
@@ -230,11 +253,11 @@ def _num(v):
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
-def plan_export(request, pk):
+def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 
-    plan = get_object_or_404(MrpPlan, pk=pk)
+    plan = _get(kind, pk)
     today = timezone.localdate()
     wb = Workbook()
     bold = Font(bold=True)
@@ -249,13 +272,13 @@ def plan_export(request, pk):
         ws.freeze_panes = "A2"
 
     ws = wb.active
-    ws.title = "구매오더 초안"
+    ws.title = "사내 생산오더 초안" if plan.is_production else "구매오더 초안"
     sheet(ws, ["업체코드", "업체명", "품목코드", "품목명", "단위", "발주 수량", "최근 구매단가", "금액", "필요일",
                "발주 마감일", "제작기간(일)", "마감 지남", "직접 고침"],
           [10, 22, 12, 26, 6, 11, 12, 14, 12, 12, 10, 9, 9])
     for g in services.draft_groups(plan):
         for ln in g["lines"]:
-            ws.append([ln.vendor_id or "", g["vendor"].card_name if g["vendor"] else "업체 미지정", ln.item_code,
+            ws.append([ln.vendor_id or "", g["vendor"].card_name if g["vendor"] else ("사내 생산" if plan.is_production else "업체 미지정"), ln.item_code,
                        ln.item_name, ln.unit, _num(ln.order_qty), _num(ln.price), _num(ln.amount), ln.need_date,
                        ln.order_by, ln.lead_days, "Y" if ln.late else "", "Y" if ln.edited else ""])
             if ln.late:
@@ -263,13 +286,13 @@ def plan_export(request, pk):
 
     ws = wb.create_sheet("계산 내역")
     sheet(ws, ["품목코드", "품목명", "단위", "소요량", "재고", "미입고 발주", "부족분", "MOQ", "주문 배수", "계산 수량",
-               "발주 수량", "SAP 기본 공급업체", "발주 업체", "제작기간(일)", "필요일", "발주 마감일", "최근 구매단가", "어느 상위품목에서"],
-          [12, 26, 6, 11, 11, 11, 11, 9, 9, 11, 11, 12, 12, 10, 12, 12, 12, 40])
+               "발주 수량", "SAP 기본 공급업체", "발주 업체", "조달방법", "제작기간(일)", "필요일", "발주 마감일", "최근 구매단가", "어느 상위품목에서"],
+          [12, 26, 6, 11, 11, 11, 11, 9, 9, 11, 11, 12, 12, 9, 10, 12, 12, 12, 40])
     for ln in plan.lines.order_by("item_code"):
         src = ", ".join(f"{s['parent']} {s['qty']}" for s in ln.sources)
         ws.append([ln.item_code, ln.item_name, ln.unit, _num(ln.gross_qty), _num(ln.on_hand), _num(ln.on_order),
                    _num(ln.shortage), _num(ln.moq), _num(ln.multiple), _num(ln.suggested_qty), _num(ln.order_qty),
-                   ln.default_vendor_code, ln.vendor_id or "", ln.lead_days, ln.need_date, ln.order_by, _num(ln.price), src])
+                   ln.default_vendor_code, ln.vendor_id or "", plan.method_label if ln.in_scope else f"{plan.method_label} 아님", ln.lead_days, ln.need_date, ln.order_by, _num(ln.price), src])
 
     ws = wb.create_sheet("상위품목")
     sheet(ws, ["줄", "상위품목코드", "품목명", "필요수량", "필요일", "재고 차감", "전개 수량", "BOM"],
@@ -282,5 +305,5 @@ def plan_export(request, pk):
     wb.save(buf)
     log_activity(request, "mrp_export", plan.number)
     resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    resp["Content-Disposition"] = f'attachment; filename="mrp_{plan.number}_{today:%Y%m%d}.xlsx"'
+    resp["Content-Disposition"] = f'attachment; filename="{plan.kind}_mrp_{plan.number}_{today:%Y%m%d}.xlsx"'
     return resp

@@ -160,13 +160,13 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
 # 완제품 BOM (하위품목코드, 수량). 머리 기준 수량(Qauntity)이 100인 BOM도 하나 둠
 BOMS = {
     "FG-20001": (1, [("RM-10001", 0.2), ("RM-10002", 0.012), ("RM-10007", 0.001), ("PK-10002", 1), ("PK-10003", 1),
-                     ("PK-10006", 1), ("LB-10001", 1), ("LB-10002", 1), ("PK-10007", 0.05)]),
+                     ("PK-10006", 1), ("LB-10001", 1), ("LB-10002", 1), ("PK-10007", 0.05), ("SB-10001", 0.25)]),
     "FG-20002": (1, [("RM-10001", 0.18), ("RM-10004", 0.002), ("PK-10002", 1), ("PK-10004", 1), ("PK-10006", 1),
-                     ("LB-10003", 1), ("LB-10004", 1), ("PK-10007", 0.05)]),
+                     ("LB-10003", 1), ("LB-10004", 1), ("PK-10007", 0.05), ("SB-10002", 0.2)]),
     "FG-20003": (100, [("RM-10001", 3.5), ("RM-10002", 0.5), ("RM-10005", 0.05), ("PK-10001", 100), ("PK-10004", 100),
-                       ("PK-10005", 100), ("LB-10001", 100), ("LB-10005", 100), ("PK-10007", 4)]),
+                       ("PK-10005", 100), ("LB-10001", 100), ("LB-10005", 100), ("PK-10007", 4), ("SB-10003", 5)]),
     "FG-20004": (1, [("RM-10001", 0.02), ("RM-10006", 0.001), ("PK-10001", 1), ("PK-10003", 1), ("PK-10005", 1),
-                     ("LB-10003", 1), ("LB-10005", 1)]),
+                     ("LB-10003", 1), ("LB-10005", 1), ("SB-10004", 0.03)]),
 }
 
 
@@ -186,7 +186,7 @@ def add_mrp_data(oitm, por1, supplier_groups, seed):
         it["OnOrder"] = on_order.get(it["ItemCode"], 0)
         if prefix == "FG":
             it.update(OnHand=rnd.choice([0, 0, 120, 500, 1500]), CardCode=None, MinOrdrQty=0, OrdrMulti=0,
-                      LeadTime=0, LastPurPrc=0, PrchseItem="N")
+                      LeadTime=0, LastPurPrc=0, PrchseItem="N", PrcrmntMtd="M")
             continue
         kg = it["BuyUnitMsr"] == "KG"
         it.update(
@@ -196,7 +196,7 @@ def add_mrp_data(oitm, por1, supplier_groups, seed):
             OrdrMulti=25 if kg else rnd.choice([0, 500, 1000]),
             LeadTime=rnd.choice([3, 5, 7, 10, 14, 21]),
             LastPurPrc=rnd.choice([3200, 4800, 8500, 12000, 25000]) if kg else rnd.choice([120, 250, 380, 450, 900, 1500]),
-            PrchseItem="Y",
+            PrchseItem="Y", PrcrmntMtd="M" if prefix == "SB" else "B",
         )
     oitt, itt1 = [], []
     for father, (base_qty, comps) in BOMS.items():

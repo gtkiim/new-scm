@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<p><a href="{% if plan %}{% url 'mrp:plan_detail' plan.pk %}{% else %}{% url 'mrp:plan_list' %}{% endif %}">← 돌아가기</a></p>
+<p><a href="{% if plan %}{% url P|add:'detail' plan.pk %}{% else %}{% url P|add:'list' %}{% endif %}">← 돌아가기</a></p>
 <h1>{{ title }}</h1>
 <form method="post" class="panel" id="mrp-form">
   {% csrf_token %}
