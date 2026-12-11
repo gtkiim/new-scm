@@ -51,6 +51,28 @@
   });
   table.querySelectorAll(".mrp-item").forEach(function (i) { if (i.value) showName(i); });
 
+  // 생산오더번호 MRP: 번호를 넣으면 품목, 남은 수량, 완료예정일을 보여 줌
+  var orderUrl = script.getAttribute("data-order-lookup");
+  function showOrder(input) {
+    var cell = input.closest("tr").querySelector(".mrp-name");
+    var n = input.value.trim();
+    if (!cell || !orderUrl) return;
+    cell.textContent = "";
+    if (!/^\d+$/.test(n)) return;
+    fetch(orderUrl + "?n=" + encodeURIComponent(n), {credentials: "same-origin"})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (input.value.trim() !== n) return;
+        cell.textContent = d.problem ? d.problem
+          : d.item_code + " " + d.item_name + " · 남은 수량 " + d.remaining + " · 완료예정 " + (d.due || "-");
+        cell.classList.toggle("bad-text", !!d.problem);
+      });
+  }
+  table.addEventListener("change", function (e) {
+    if (e.target.classList.contains("mrp-order")) showOrder(e.target);
+  });
+  table.querySelectorAll(".mrp-order").forEach(function (i) { if (i.value) showOrder(i); });
+
   document.getElementById("mrp-add-row").addEventListener("click", function () {
     var total = document.getElementById("id_d-TOTAL_FORMS");
     var n = parseInt(total.value, 10);
@@ -63,7 +85,8 @@
     });
     row.querySelectorAll(".errorlist").forEach(function (el) { el.remove(); });
     row.cells[0].textContent = n + 1;
-    row.querySelector(".mrp-name").textContent = "";
+    var nameCell = row.querySelector(".mrp-name");
+    if (nameCell) nameCell.textContent = "";
     table.tBodies[0].appendChild(row);
     total.value = n + 1;
   });

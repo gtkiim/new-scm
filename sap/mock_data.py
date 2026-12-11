@@ -159,10 +159,11 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
                          "BaseLine": ln["LineNum"], "ItemCode": ln["ItemCode"], "Quantity": ln["Quantity"] - ln["OpenQty"]})
 
     oitt, itt1 = add_mrp_data(oitm, por1, supplier_groups, seed)
+    wor1 = production_order_lines(owor)
 
     return {"_meta": {"generated_for": _iso(today), "seed": seed, "note": "가짜 테스트 데이터"},
             "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OPDN": opdn, "PDN1": pdn1, "OWOR": owor,
-            "OITT": oitt, "ITT1": itt1}
+            "OITT": oitt, "ITT1": itt1, "WOR1": wor1}
 
 
 # 완제품 BOM (하위품목코드, 수량). 머리 기준 수량(Qauntity)이 100인 BOM도 하나 둠
@@ -212,6 +213,21 @@ def add_mrp_data(oitm, por1, supplier_groups, seed):
         for i, (code, qty) in enumerate(comps):
             itt1.append({"Father": father, "ChildNum": i, "Code": code, "Quantity": qty, "Type": 4})
     return oitt, itt1
+
+
+def production_order_lines(owor):
+    """생산오더 자재 목록(WOR1): BOM × 계획수량. 출고량은 완료 비율만큼 (마감은 전부, 계획은 0)."""
+    wor1 = []
+    for wo in owor:
+        if wo["ItemCode"] not in BOMS:
+            continue
+        base_qty, comps = BOMS[wo["ItemCode"]]
+        done = 1 if wo["Status"] == "L" else (wo["CmpltQty"] / wo["PlannedQty"] if wo["PlannedQty"] else 0)
+        for i, (code, qty) in enumerate(comps):
+            planned = round(wo["PlannedQty"] * qty / base_qty, 4)
+            wor1.append({"DocEntry": wo["DocEntry"], "LineNum": i, "ItemCode": code, "PlannedQty": planned,
+                         "IssuedQty": round(planned * done, 4), "ItemType": 4})
+    return wor1
 
 
 def post_receipt(data: dict, card_code: str, picks: list[tuple[int, int, float]], num_at_card: str = "",

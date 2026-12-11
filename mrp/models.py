@@ -2,6 +2,8 @@
 
 - 구매 MRP: 품목 마스터 계획 데이터 탭의 조달방법이 '구매'(B)인 하위품목 → 구매오더 초안
 - 생산 MRP: 조달방법이 '생산'(M)인 하위품목 → 사내 생산오더 초안 (업체 없이 한 묶음)
+- 생산오더번호 MRP: 상위품목 대신 ERP 생산오더번호를 넣으면 그 오더의 자재 목록(WOR1)에서 아직 출고 안 된 양으로 계산.
+  나머지는 생산 MRP와 같음
 
 SAP에는 아무것도 쓰지 않습니다. 구매담당이 초안을 보고 B1에서 직접 발주를 넣습니다.
 """
@@ -15,6 +17,7 @@ class MrpPlan(models.Model):
     class Kind(models.TextChoices):
         PURCHASE = "purchase", "구매 MRP"
         PRODUCTION = "production", "생산 MRP"
+        ORDER = "order", "생산오더번호 MRP"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "작성 중"
@@ -44,7 +47,12 @@ class MrpPlan(models.Model):
 
     @property
     def is_production(self):
-        return self.kind == self.Kind.PRODUCTION
+        """사내 생산 초안 (생산 MRP, 생산오더번호 MRP): 업체 없음, 조달방법 '생산'인 품목만."""
+        return self.kind in (self.Kind.PRODUCTION, self.Kind.ORDER)
+
+    @property
+    def is_order(self):
+        return self.kind == self.Kind.ORDER
 
     @property
     def method_label(self):
@@ -52,16 +60,19 @@ class MrpPlan(models.Model):
 
     @property
     def url_prefix(self):
-        return "mrp:prod_" if self.is_production else "mrp:plan_"
+        return URL_PREFIX[self.kind]
 
     @classmethod
     def next_number(cls, kind=Kind.PURCHASE):
-        # 구매 MRP: M2612-001, 생산 MRP: P2612-001
-        letter = "P" if kind == cls.Kind.PRODUCTION else "M"
+        # 구매 MRP: M2612-001, 생산 MRP: P2612-001, 생산오더번호 MRP: W2612-001
+        letter = {cls.Kind.PRODUCTION: "P", cls.Kind.ORDER: "W"}.get(kind, "M")
         prefix = f"{letter}{timezone.localdate():%y%m}-"
         last = cls.objects.filter(number__startswith=prefix).order_by("-number").values_list("number", flat=True).first()
         seq = int(last.rsplit("-", 1)[1]) + 1 if last else 1
         return f"{prefix}{seq:03d}"
+
+
+URL_PREFIX = {MrpPlan.Kind.PURCHASE: "mrp:plan_", MrpPlan.Kind.PRODUCTION: "mrp:prod_", MrpPlan.Kind.ORDER: "mrp:word_"}
 
 
 class MrpDemand(models.Model):
@@ -69,6 +80,7 @@ class MrpDemand(models.Model):
 
     plan = models.ForeignKey(MrpPlan, on_delete=models.CASCADE, related_name="demands")
     line_no = models.PositiveIntegerField()
+    order_num = models.IntegerField("생산오더번호", null=True, blank=True)  # 생산오더번호 MRP만 (OWOR.DocNum)
     item_code = models.CharField("상위품목코드", max_length=50)
     item_name = models.CharField("품목명", max_length=200, blank=True)
     unit = models.CharField("단위", max_length=20, blank=True)
