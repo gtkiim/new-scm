@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}외주업체 계정을 만들었습니다{% endblock %}
+{% block content %}
+<h1>외주업체 계정 {{ created|length }}개를 만들었습니다</h1>
+<div class="notice">임시 비밀번호는 이 화면에서 한 번만 볼 수 있습니다. 벗어나기 전에 <b>엑셀로 받기</b>를 누르거나 옮겨 적어 주세요. 아이디와 임시 비밀번호는 나눠서(메일 본문과 전화 등) 전달하세요.</div>
+<p class="inline-form">
+  <a href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{{ xlsx }}" download="{{ xlsx_name }}" role="button">엑셀로 받기</a>
+  <a href="{% url 'accounts:user_list' %}?role=vendor" role="button" class="secondary">사용자 목록으로</a>
+</p>
+<div class="overflow"><table class="striped">
+  <thead><tr><th class="c">No</th><th>아이디</th><th>이름</th><th>이메일</th><th>거래처</th><th>임시 비밀번호</th></tr></thead>
+  <tbody>{% for r in created %}
+    <tr><td class="c muted">{{ forloop.counter }}</td><td>{{ r.username }}</td><td>{{ r.display_name }}</td>
+      <td>{{ r.email|default:"-" }}</td><td>{{ r.partners }}</td><td><code>{{ r.password }}</code></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endblock %}

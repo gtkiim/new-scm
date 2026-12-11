@@ -1,4 +1,6 @@
+import base64
 from datetime import timedelta
+from io import BytesIO
 
 from axes.models import AccessAttempt
 from axes.utils import reset as axes_reset
@@ -7,8 +9,11 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -80,6 +85,89 @@ def user_create(request):
         log_activity(request, "user_create", user.username, role=user.role, partners=user.partner_codes)
         return render(request, "accounts/temp_password.html", {"target": user, "password": pw, "created": True})
     return render(request, "accounts/user_form.html", {"form": form, "title": "계정 만들기"})
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+UPLOAD_SALT = "accounts.user_upload"
+
+
+@role_required(Role.ADMIN)
+def user_upload_template(request):
+    from .upload import template_workbook
+
+    buf = BytesIO()
+    template_workbook().save(buf)
+    resp = HttpResponse(buf.getvalue(), content_type=XLSX)
+    resp["Content-Disposition"] = 'attachment; filename="vendor_accounts_form.xlsx"'
+    return resp
+
+
+def _preview_rows(rows):
+    from sap.models import BusinessPartner
+
+    names = dict(BusinessPartner.objects.filter(
+        card_code__in={c for r in rows for c in r["partner_codes"]}).values_list("card_code", "card_name"))
+    return [{**r, "partners": ", ".join(f"{names.get(c, '')} ({c})" for c in r["partner_codes"])} for r in rows]
+
+
+@role_required(Role.ADMIN)
+def user_upload(request):
+    """외주업체 계정 엑셀 올리기: 올리기 → 미리 보기 → 계정 만들기 → 임시 비밀번호 한 번 표시."""
+    from sap.models import BusinessPartner
+
+    from .upload import UploadError, parse, result_workbook
+
+    ctx = {}
+    if request.method == "POST" and "do_upload" in request.POST:
+        f = request.FILES.get("upload")
+        if not f:
+            ctx["upload_errors"] = ["올릴 엑셀 파일을 골라 주세요."]
+        else:
+            try:
+                rows = parse(f)
+            except UploadError as exc:
+                ctx["upload_errors"] = exc.errors
+            else:
+                ctx["rows"] = _preview_rows(rows)
+                ctx["payload"] = signing.dumps(rows, salt=UPLOAD_SALT, compress=True)
+                ctx["filename"] = f.name
+    elif request.method == "POST" and "do_create" in request.POST:
+        try:
+            rows = signing.loads(request.POST.get("payload", ""), salt=UPLOAD_SALT, max_age=3600)
+        except signing.BadSignature:
+            messages.error(request, "미리 보기가 오래됐거나 잘못됐습니다. 엑셀을 다시 올려 주세요.")
+            return redirect("accounts:user_upload")
+        taken = {u.lower() for u in User.objects.values_list("username", flat=True)}
+        dup = [r["username"] for r in rows if r["username"].lower() in taken]
+        partners = {p.card_code: p for p in BusinessPartner.objects.filter(
+            active=True, card_code__in={c for r in rows for c in r["partner_codes"]})}
+        missing = sorted({c for r in rows for c in r["partner_codes"]} - set(partners))
+        if dup or missing:
+            ctx["upload_errors"] = (
+                [f"그 사이 이미 만들어진 아이디: {', '.join(dup)}"] if dup else []) + (
+                [f"그 사이 ERP에서 없어졌거나 사용 중지된 거래처: {', '.join(missing)}"] if missing else [])
+        else:
+            created = []
+            with transaction.atomic():
+                for r in rows:
+                    user = User(username=r["username"], display_name=r["display_name"], email=r["email"],
+                                phone=r["phone"], role=Role.VENDOR, is_active=True, must_change_password=True)
+                    pw = temp_password()
+                    user.set_password(pw)
+                    user.save()
+                    user.partners.set([partners[c] for c in r["partner_codes"]])
+                    log_activity(request, "user_create", user.username, role=user.role,
+                                 partners=r["partner_codes"], via="excel")
+                    created.append({**r, "password": pw})
+            created = _preview_rows(created)
+            buf = BytesIO()
+            result_workbook(created).save(buf)
+            return render(request, "accounts/user_upload_done.html", {
+                "created": created,
+                "xlsx": base64.b64encode(buf.getvalue()).decode(),
+                "xlsx_name": f"vendor_accounts_{timezone.localdate():%Y%m%d}.xlsx",
+            })
+    return render(request, "accounts/user_upload.html", ctx)
 
 
 @role_required(Role.ADMIN)
