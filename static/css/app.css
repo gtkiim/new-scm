@@ -127,6 +127,7 @@ table.lines-input td { padding: .25rem; } table.lines-input input { margin: 0; p
 .actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .inline-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
 .inline-form input { margin: 0; flex: 1 1 240px; } .inline-form button { margin: 0; width: auto; }
+.inline-form .mrp-form-dl { margin: 0; width: auto; white-space: nowrap; }
 button.small, .small { padding: .25rem .7rem; font-size: .8rem; margin: 0; }
 /* 알약 모양 구분 버튼 (업무리스트와 같은 모양) */
 .tabs { display: inline-flex; gap: 2px; flex-wrap: wrap; margin-bottom: 1rem; background: #EDF0F5; padding: 4px; border-radius: 10px; }

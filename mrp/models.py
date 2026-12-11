@@ -16,7 +16,7 @@ from django.utils import timezone
 class MrpPlan(models.Model):
     class Kind(models.TextChoices):
         PURCHASE = "purchase", "구매 MRP"
-        PRODUCTION = "production", "생산 MRP"
+        PRODUCTION = "production", "생산품목번호 MRP"
         AUTO = "auto", "자동 발주 제안"
         ORDER = "order", "생산오더번호 MRP"
 
