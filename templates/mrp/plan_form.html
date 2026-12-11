@@ -15,11 +15,11 @@
   <h3>{% if order_mode %}생산오더{% else %}상위품목{% endif %}</h3>
   <div class="mrp-upload">
     <strong>엑셀로 올리기</strong>
-    {% if order_mode %}<small class="muted">생산오더번호, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 필요수량·필요일은 비워도 됩니다. 넷째 칸 이후에 값이 있거나, ERP에 없거나 마감·취소된 생산오더가 하나라도 있으면 올라가지 않습니다.
-      <a href="{% url 'mrp:word_upload_template' %}">양식 받기</a></small>
-    {% else %}<small class="muted">품목코드, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 넷째 칸 이후에 값이 있거나, ERP에 없는 품목코드가 하나라도 있으면 올라가지 않습니다.
-      <a href="{% url 'mrp:upload_template' %}">양식 받기</a></small>{% endif %}
-    <div class="inline-form" style="margin-top:.4rem"><input type="file" name="upload" accept=".xlsx,.xlsm">
+    {% if order_mode %}<small class="muted">생산오더번호, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 필요수량·필요일은 비워도 됩니다. 넷째 칸 이후에 값이 있거나, ERP에 없거나 마감·취소된 생산오더가 하나라도 있으면 올라가지 않습니다.</small>
+    {% else %}<small class="muted">품목코드, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 넷째 칸 이후에 값이 있거나, ERP에 없는 품목코드가 하나라도 있으면 올라가지 않습니다.</small>{% endif %}
+    <div class="inline-form" style="margin-top:.4rem">
+      <a href="{% if order_mode %}{% url 'mrp:word_upload_template' %}{% else %}{% url 'mrp:upload_template' %}{% endif %}" role="button" class="secondary mrp-form-dl">양식 받기</a>
+      <input type="file" name="upload" accept=".xlsx,.xlsm">
       <button type="submit" name="do_upload" value="1" class="secondary" formnovalidate>엑셀 올리기</button></div>
     {% if upload_errors %}<div class="notice error" style="margin-top:.6rem"><strong>엑셀을 올리지 않았습니다.</strong>
       <ul style="margin:.3rem 0 0">{% for e in upload_errors|slice:":30" %}<li>{{ e }}</li>{% endfor %}</ul>
