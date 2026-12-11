@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}외주업체 계정 엑셀로 만들기{% endblock %}
+{% block content %}
+<div class="toolbar"><h1>외주업체 계정 엑셀로 만들기</h1><a href="{% url 'accounts:user_list' %}" role="button" class="secondary">사용자 목록</a></div>
+
+{% if rows %}
+  <div class="notice">엑셀 <strong>{{ filename }}</strong>에서 외주업체 계정 <strong>{{ rows|length }}개</strong>를 읽었습니다. 확인한 뒤 <b>계정 만들기</b>를 눌러 주세요. 아직 만들지 않았습니다.</div>
+  <div class="overflow"><table class="striped">
+    <thead><tr><th class="c">No</th><th>아이디</th><th>이름</th><th>이메일</th><th>연락처</th><th>연결할 거래처</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td class="c muted">{{ forloop.counter }}</td><td>{{ r.username }}</td><td>{{ r.display_name }}</td>
+        <td>{{ r.email|default:"-" }}</td><td>{{ r.phone|default:"-" }}</td><td>{{ r.partners }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <form method="post" class="inline-form">
+    {% csrf_token %}<input type="hidden" name="payload" value="{{ payload }}">
+    <button type="submit" name="do_create" value="1">계정 {{ rows|length }}개 만들기</button>
+    <a href="{% url 'accounts:user_upload' %}" role="button" class="secondary">다시 올리기</a>
+  </form>
+{% else %}
+  <article>
+    <p>엑셀 한 장으로 외주업체 계정을 여러 개 만듭니다. 만든 계정은 모두 <b>외주업체</b> 역할이고, 첫 로그인 때 비밀번호를 바꿔야 합니다.</p>
+    <ol>
+      <li><a href="{% url 'accounts:user_upload_template' %}">양식 받기</a>를 눌러 엑셀 양식을 내려받습니다. 둘째 시트에 쓸 수 있는 거래처코드와 회사명이 있습니다.</li>
+      <li>첫 시트에 <b>아이디, 이름, 이메일, 연락처, 거래처코드</b> 다섯 칸을 적습니다. 아이디, 이름, 거래처코드는 꼭 적어야 하고, 한 계정에 거래처를 여럿 연결하려면 <code>V1001, V1002</code>처럼 쉼표로 나눕니다.</li>
+      <li>파일을 골라 <b>엑셀 올리기</b>를 누르면 미리 보기가 나옵니다. 확인하고 <b>계정 만들기</b>를 누르면 임시 비밀번호가 한 번만 나옵니다.</li>
+    </ol>
+    <p class="muted"><small>이미 있는 아이디, ERP에 없거나 사용 중지된 거래처코드, 잘못된 이메일, 사업자번호 형태의 아이디가 한 줄이라도 있으면 파일 전체를 받지 않습니다. 한 번에 300줄까지 올릴 수 있습니다.</small></p>
+    <form method="post" enctype="multipart/form-data" class="inline-form">
+      {% csrf_token %}<input type="file" name="upload" accept=".xlsx,.xlsm">
+      <button type="submit" name="do_upload" value="1">엑셀 올리기</button>
+    </form>
+  </article>
+{% endif %}
+{% if upload_errors %}<div class="notice error" style="margin-top:.6rem"><strong>계정을 만들지 않았습니다.</strong>
+  <ul style="margin:.3rem 0 0">{% for e in upload_errors|slice:":30" %}<li>{{ e }}</li>{% endfor %}</ul>
+  {% if upload_errors|length > 30 %}<small>외 {{ upload_errors|length|add:"-30" }}건</small>{% endif %}</div>{% endif %}
+{% endblock %}

@@ -124,7 +124,7 @@ def parse(f, orders=False):
         if d is None:
             row_err.append("필요일은 2027-01-15 같은 날짜여야 합니다")
         if row_err:
-            errors.append(f"{n + 1}번째 줄: " + ", ".join(row_err))
+            errors.append(f"{n}번째 줄: " + ", ".join(row_err))
         else:
             out.append({"item_code": code, "quantity": q, "need_date": d})
     if errors:
@@ -164,7 +164,7 @@ def _parse_orders(body):
             if d is None:
                 row_err.append("필요일은 2027-01-15 같은 날짜여야 합니다 (비우면 완료예정일)")
         if row_err:
-            errors.append(f"{n + 1}번째 줄: " + ", ".join(row_err))
+            errors.append(f"{n}번째 줄: " + ", ".join(row_err))
             continue
         o = found[num]
         out.append({"order_num": num, "item_code": o.get("ItemCode") or "",
