@@ -19,6 +19,9 @@ ROUTES = [
     ("<int:pk>/buy-list/", views.plan_order_list, "order_list"),
 ]
 
-urlpatterns = [path("items/", views.item_lookup, name="item_lookup")]
+urlpatterns = [
+    path("items/", views.item_lookup, name="item_lookup"),
+    path("upload-form/", views.upload_template, name="upload_template"),
+]
 for base, name_prefix, kind in [("", "plan_", MrpPlan.Kind.PURCHASE), ("production/", "prod_", MrpPlan.Kind.PRODUCTION)]:
     urlpatterns += [path(base + route, view, {"kind": kind}, name=name_prefix + name) for route, view, name in ROUTES]

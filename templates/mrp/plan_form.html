@@ -4,7 +4,7 @@
 {% block content %}
 <p><a href="{% if plan %}{% url P|add:'detail' plan.pk %}{% else %}{% url P|add:'list' %}{% endif %}">← 돌아가기</a></p>
 <h1>{{ title }}</h1>
-<form method="post" class="panel" id="mrp-form">
+<form method="post" enctype="multipart/form-data" class="panel" id="mrp-form">
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
   <div class="grid-2">
@@ -13,6 +13,16 @@
   </div>
 
   <h3>상위품목</h3>
+  <div class="mrp-upload">
+    <strong>엑셀로 올리기</strong>
+    <small class="muted">품목코드, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 넷째 칸 이후에 값이 있거나, ERP에 없는 품목코드가 하나라도 있으면 올라가지 않습니다.
+      <a href="{% url 'mrp:upload_template' %}">양식 받기</a></small>
+    <div class="inline-form" style="margin-top:.4rem"><input type="file" name="upload" accept=".xlsx,.xlsm">
+      <button type="submit" name="do_upload" value="1" class="secondary" formnovalidate>엑셀 올리기</button></div>
+    {% if upload_errors %}<div class="notice error" style="margin-top:.6rem"><strong>엑셀을 올리지 않았습니다.</strong>
+      <ul style="margin:.3rem 0 0">{% for e in upload_errors|slice:":30" %}<li>{{ e }}</li>{% endfor %}</ul>
+      {% if upload_errors|length > 30 %}<small>외 {{ upload_errors|length|add:"-30" }}건</small>{% endif %}</div>{% endif %}
+  </div>
   {{ formset.management_form }}
   {% if formset.non_form_errors %}<div class="notice error">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
   <div class="overflow"><table class="lines-input" id="mrp-demands">

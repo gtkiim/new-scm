@@ -61,6 +61,11 @@
 <figure><img src="{% static 'help/img/b-mrp-form.png' %}" alt="MRP 등록" loading="lazy"><figcaption>MRP 등록. 품목코드나 품목명 두 글자를 넣으면 ERP 품목을 찾아 줍니다.</figcaption></figure>
 <ol>
   <li>제목을 적고, 상위품목코드, 필요수량, 필요일을 줄마다 넣습니다. 줄이 모자라면 <b>+ 줄 추가</b>를 누릅니다.</li>
+  <li>줄이 많으면 <b>엑셀로 올리기</b>를 씁니다. <b>양식 받기</b>로 받은 파일에 <b>품목코드, 필요수량, 필요일</b> 세 칸만 적어 올리면 아래 줄이 채워집니다. 넷째 칸 이후에 값이 있거나, ERP에 없는 품목코드, 잘못된 수량·날짜가 한 줄이라도 있으면 파일 전체가 올라가지 않고 몇 번째 줄이 틀렸는지 알려 줍니다. 생산 MRP 등록 화면도 같습니다.</li>
+</ol>
+<figure><img src="{% static 'help/img/b-mrp-upload.png' %}" alt="엑셀로 올리기" loading="lazy"><figcaption>엑셀을 올리면 상위품목 줄이 채워집니다. 확인한 뒤 등록 버튼을 누릅니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/b-mrp-upload-error.png' %}" alt="올리지 못한 엑셀" loading="lazy"><figcaption>틀린 줄이 있으면 파일 전체를 받지 않고 몇 번째 줄이 왜 틀렸는지 보여 줍니다.</figcaption></figure>
+<ol start="2">
   <li><b>등록하고 계산</b>을 누르면 그 순간의 ERP 재고, BOM, 품목 마스터 값으로 계산합니다.</li>
 </ol>
 <p>계산 방법은 이렇습니다.</p>

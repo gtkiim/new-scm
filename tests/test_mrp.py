@@ -294,3 +294,59 @@ def test_button_url_opened_after_login_goes_back_to_detail(client, login, users)
     client.logout()
     resp = client.post(reverse("mrp:prod_recalc", args=[plan.pk]))
     assert resp.status_code == 302 and "/accounts/login/" in resp.url
+
+
+def xlsx(rows, name="mrp.xlsx"):
+    from io import BytesIO
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    for r in rows:
+        wb.active.append(r)
+    buf = BytesIO()
+    wb.save(buf)
+    return SimpleUploadedFile(name, buf.getvalue())
+
+
+@pytest.mark.parametrize("url", ["mrp:plan_create", "mrp:prod_create"])
+def test_excel_upload_fills_rows(client, login, users, url):
+    login(users["buyer"])
+    f = xlsx([["품목코드", "필요수량", "필요일"], ["FG-20001", 1200, date(2027, 1, 15)], ["FG-20002", "300", "2027-02-01"]])
+    resp = client.post(reverse(url), {"title": "엑셀분", "note": "", "do_upload": "1", "upload": f})
+    html = resp.content.decode()
+    assert resp.status_code == 200 and not MrpPlan.objects.exists()  # 아직 저장 안 함
+    assert 'value="FG-20001"' in html and 'value="1200"' in html and 'value="2027-01-15"' in html
+    assert 'value="FG-20002"' in html and 'value="2027-02-01"' in html and 'value="엑셀분"' in html
+
+
+@pytest.mark.parametrize("rows,msg", [
+    ([["품목코드", "필요수량", "필요일", "비고"], ["FG-20001", 10, date(2027, 1, 1)]], "세 칸만"),
+    ([["품목코드", "필요수량", "필요일"], ["FG-20001", 10, date(2027, 1, 1), "x"]], "세 칸만"),
+    ([["품목코드", "필요수량", "필요일"], ["NOPE-9", 10, date(2027, 1, 1)], ["FG-20001", 10, date(2027, 1, 1)]], "NOPE-9이(가) ERP에 없습니다"),
+    ([["품목코드", "필요수량", "필요일"], ["FG-20001", 0, "내일"]], "0보다 큰 숫자"),
+    ([["코드", "수량", "날짜"], ["FG-20001", 10, date(2027, 1, 1)]], "제목 줄"),
+])
+def test_excel_upload_rejected(client, login, users, rows, msg):
+    login(users["buyer"])
+    resp = client.post(reverse("mrp:prod_create"), {"title": "x", "do_upload": "1", "upload": xlsx(rows),
+                                                     "d-TOTAL_FORMS": "1", "d-INITIAL_FORMS": "0",
+                                                     "d-0-item_code": "FG-20004", "d-0-quantity": "5", "d-0-need_date": "2027-01-01"})
+    html = resp.content.decode()
+    assert "엑셀을 올리지 않았습니다" in html and msg in html
+    assert 'value="FG-20001"' not in html  # 일부만 올라가지 않음
+    assert 'value="FG-20004"' in html  # 화면에 적어 둔 줄은 그대로
+
+
+def test_upload_template_and_edit_upload(client, plan):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    ws = load_workbook(BytesIO(client.get(reverse("mrp:upload_template")).content)).active
+    assert [c.value for c in ws[1]] == ["품목코드", "필요수량", "필요일"]
+    resp = client.post(reverse("mrp:plan_edit", args=[plan.pk]),
+                       {"title": plan.title, "do_upload": "1",
+                        "upload": xlsx([["품목코드", "필요수량", "필요일"], ["FG-20004", 7, date(2027, 3, 3)]])})
+    assert 'value="FG-20004"' in resp.content.decode()

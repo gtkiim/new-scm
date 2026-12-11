@@ -98,7 +98,59 @@ def plan_list(request, kind=MrpPlan.Kind.PURCHASE):
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
+def _from_upload(request, kind, plan=None):
+    """엑셀 올리기: 문제가 없으면 상위품목 줄을 채운 등록 화면을 다시 보여 줌 (아직 저장하지 않음)."""
+    from .upload import UploadError, parse
+
+    f = request.FILES.get("upload")
+    form = PlanForm(initial={"title": request.POST.get("title", ""), "note": request.POST.get("note", "")}, instance=plan)
+    ctx = _ctx(kind, form=form, plan=plan,
+               title=f"{plan.get_kind_display()} 수정: {plan.number}" if plan else f"{_ctx(kind)['kind_label']} 등록")
+    if not f:
+        ctx["upload_errors"] = ["올릴 엑셀 파일을 골라 주세요."]
+        rows = []
+    else:
+        try:
+            rows = parse(f)
+        except UploadError as exc:
+            ctx["upload_errors"] = exc.errors
+            rows = []
+        else:
+            messages.success(request, f"엑셀에서 상위품목 {len(rows)}줄을 읽었습니다. 확인한 뒤 아래 버튼을 눌러 주세요.")
+            log_activity(request, "mrp_upload", plan.number if plan else "", rows=len(rows), name=f.name[:100])
+    if not rows:
+        # 올리지 못했으면 화면에 있던 줄을 그대로 둠
+        try:
+            n = int(request.POST.get("d-TOTAL_FORMS", 0))
+        except ValueError:
+            n = 0
+        rows = [{"item_code": request.POST.get(f"d-{i}-item_code", ""), "quantity": request.POST.get(f"d-{i}-quantity", ""),
+                 "need_date": request.POST.get(f"d-{i}-need_date", "")} for i in range(min(n, 1000))]
+        rows = [r for r in rows if any(r.values())]
+        if not rows and plan is not None:
+            rows = [{"item_code": d.item_code, "quantity": f"{d.quantity.normalize():f}", "need_date": d.need_date}
+                    for d in plan.demands.all()]
+    initial = [{"item_code": r["item_code"], "quantity": f"{r['quantity'].normalize():f}" if isinstance(r["quantity"], Decimal) else r["quantity"],
+                "need_date": r["need_date"]} for r in rows] + [{}] * (2 if rows else 5)
+    ctx["formset"] = DemandFormSet(prefix="d", initial=initial)
+    return render(request, "mrp/plan_form.html", ctx)
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def upload_template(request, kind=MrpPlan.Kind.PURCHASE):
+    from .upload import template_workbook
+
+    buf = BytesIO()
+    template_workbook().save(buf)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = 'attachment; filename="mrp_upload_form.xlsx"'
+    return resp
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
 def plan_create(request, kind=MrpPlan.Kind.PURCHASE):
+    if request.method == "POST" and "do_upload" in request.POST:
+        return _from_upload(request, kind)
     form = PlanForm(request.POST or None)
     formset = DemandFormSet(request.POST or None, prefix="d", initial=[{}] * 5)
     if request.method == "POST" and form.is_valid() and formset.is_valid():
@@ -121,6 +173,8 @@ def plan_create(request, kind=MrpPlan.Kind.PURCHASE):
 @role_required(Role.PURCHASER, Role.ADMIN)
 def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
     plan = _get(kind, pk)
+    if request.method == "POST" and "do_upload" in request.POST and not plan.is_locked:
+        return _from_upload(request, kind, plan)
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
         return _detail(plan)
