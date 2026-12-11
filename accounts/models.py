@@ -22,6 +22,11 @@ class User(AbstractUser):
         blank=True,
         related_name="users",
     )
+    can_approve = models.BooleanField(
+        "구매 승인권자", default=False,
+        help_text="구매 MRP·자동 발주 제안 초안을 승인합니다. 승인권자가 한 명이라도 있으면 승인을 받아야 '발주 완료'로 바꿀 수 있습니다.")
+    notify_kakao = models.BooleanField(
+        "카카오 알림톡 받기", default=False, help_text="연락처(휴대폰)로 알림톡도 받습니다. 메일은 이메일이 있으면 항상 갑니다.")
     must_change_password = models.BooleanField("다음 로그인 때 비밀번호 변경", default=True)
     password_changed_at = models.DateTimeField("비밀번호 변경 시각", null=True, blank=True)
 

@@ -74,6 +74,36 @@
   </tbody>
 </table></div>
 
+{% if compare %}
+<section class="panel" id="compare">
+  <div class="toolbar" style="margin-top:0"><h3 style="margin:0">견적 비교</h3>
+    {% if compare.selected %}<span>선정: <strong>{{ compare.selected.partner.card_name }}</strong> <small class="muted">{{ compare.selected.selected_by.get_name }} · {{ compare.selected.selected_at|date:"m-d H:i" }}{% if compare.selected.select_reason %} · {{ compare.selected.select_reason }}{% endif %}</small></span>{% endif %}
+  </div>
+  <div class="overflow"><table class="compare">
+    <thead><tr><th>품목</th><th class="num">수량</th>
+      {% for v in compare.vendors %}<th class="num{% if v.selected %} picked{% endif %}">{{ v.partner.card_name }}{% if v.selected %} <span class="badge ok">선정</span>{% endif %}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in compare.rows %}
+    <tr><td>{{ r.line.item_name }} <small class="muted">{{ r.line.item_code }}</small></td><td class="num">{{ r.line.quantity|floatformat:-2|intcomma }} {{ r.line.unit }}</td>
+      {% for c in r.cells %}<td class="num{% if c.best %} best{% endif %}">{% if c.price is None %}<span class="muted">-</span>{% else %}{{ c.price|floatformat:-2|intcomma }}<br><small class="muted">{{ c.amount|floatformat:0|intcomma }}</small>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    <tr class="total"><th>견적 금액 (부가세 별도)</th><td></td>
+      {% for v in compare.vendors %}<td class="num{% if v.is_best %} best{% endif %}"><strong>{{ v.amount|default_if_none:"-"|intcomma }}</strong>{% if v.gap %}<br><small class="muted">최저 +{{ v.gap|floatformat:1 }}%</small>{% elif v.is_best and compare.vendors|length > 1 %}<br><small>최저가</small>{% endif %}</td>{% endfor %}</tr>
+    <tr><th>납기</th><td></td>{% for v in compare.vendors %}<td class="num{% if v.fastest and compare.vendors|length > 1 %} best{% endif %}">{% if v.lead_days %}발주 후 {{ v.lead_days }}일{% else %}-{% endif %}</td>{% endfor %}</tr>
+    <tr><th>유효기간</th><td></td>{% for v in compare.vendors %}<td class="num">{{ v.valid_until|date:"Y-m-d"|default:"-" }}{% if v.valid_until and v.valid_until < today %} <span class="badge bad">지남</span>{% endif %}</td>{% endfor %}</tr>
+    <tr><th></th><td></td>{% for v in compare.vendors %}<td class="num">
+      <form method="post" action="{% url 'quotes:rfq_select' rfq.pk v.pk %}" class="select-form">{% csrf_token %}
+        {% if v.selected %}<button type="submit" class="small secondary outline">선정 취소</button>
+        {% else %}<input name="reason" maxlength="300" placeholder="선정 사유" aria-label="선정 사유"><button type="submit" class="small">이 업체로 선정</button>{% endif %}
+      </form></td>{% endfor %}</tr>
+    </tbody>
+  </table></div>
+  <small class="muted">초록 칸이 품목별 최저 단가, 가장 짧은 납기입니다. 품목별 단가는 업체가 넣은 경우에만 보입니다.</small>
+  {% if compare.selected %}<p style="margin:.8rem 0 0"><a href="{% url 'contracts:create' %}?rfq={{ rfq.pk }}" role="button">{{ compare.selected.partner.card_name }} 견적으로 단가 계약 만들기</a>
+    {% with n=rfq.contracts.count %}{% if n %}<small class="muted"> 이 견적으로 만든 계약 {{ n }}건</small>{% endif %}{% endwith %}</p>{% endif %}
+</section>
+{% endif %}
+
 {% if complete_form %}
 <section class="panel complete-box">
   <h3>견적 완료</h3>
@@ -104,6 +134,16 @@
       <label>{{ v.form.lead_days.label }} {{ v.form.lead_days }}</label>
       <label>{{ v.form.valid_until.label }} {{ v.form.valid_until }}</label>
     </div>
+    {% if v.form.price_fields %}
+    <details class="rfq-prices" {% if v.line_prices.exists %}open{% endif %}>
+      <summary>품목별 단가 넣기 (선택) <small class="muted">다 넣으면 견적 금액을 비워 두어도 단가 × 수량 합계로 들어갑니다.</small></summary>
+      <table class="lines-input"><thead><tr><th>품목</th><th class="num">수량</th><th>단가(원)</th><th class="num">금액</th></tr></thead><tbody>
+      {% for ln, f in v.form.price_fields %}<tr><td>{{ ln.item_name }} <small class="muted">{{ ln.item_code }}</small></td><td class="num">{{ ln.quantity|floatformat:-2|intcomma }} {{ ln.unit }}</td>
+        <td>{{ f }}{{ f.errors }}</td><td class="num rfq-line-amt muted"></td></tr>{% endfor %}
+      <tr><th colspan="3">합계</th><td class="num"><strong class="rfq-sum"></strong></td></tr>
+      </tbody></table>
+    </details>
+    {% endif %}
     <label>{{ v.form.reply_note.label }} {{ v.form.reply_note }} {{ v.form.reply_note.errors }}</label>
     <label>{{ v.form.files.label }} {{ v.form.files }} {{ v.form.files.errors }}</label>
     <button type="submit">{% if v.status == "waiting" %}회신 보내기{% else %}회신 고치기{% endif %}</button>
@@ -112,4 +152,19 @@
   {% elif rfq.is_locked %}<p class="muted">완료된 견적문의입니다.</p>{% endif %}
 </section>
 {% endfor %}
+<script>
+document.querySelectorAll("details.rfq-prices").forEach(function (box) {
+  function calc() {
+    var sum = 0, all = true;
+    box.querySelectorAll("input.rfq-price").forEach(function (inp) {
+      var cell = inp.closest("tr").querySelector(".rfq-line-amt");
+      var v = parseFloat(inp.value), q = parseFloat(inp.dataset.qty);
+      if (isNaN(v)) { cell.textContent = ""; all = false; return; }
+      sum += v * q; cell.textContent = Math.round(v * q).toLocaleString("ko-KR");
+    });
+    box.querySelector(".rfq-sum").textContent = sum ? Math.round(sum).toLocaleString("ko-KR") + (all ? "" : " (일부)") : "";
+  }
+  box.addEventListener("input", calc); calc();
+});
+</script>
 {% endblock %}

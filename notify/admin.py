@@ -5,6 +5,6 @@ from .models import Outbox
 
 @admin.register(Outbox)
 class OutboxAdmin(admin.ModelAdmin):
-    list_display = ["created_at", "kind", "ref", "to", "sent_at", "attempts", "last_error"]
-    list_filter = ["kind"]
+    list_display = ["created_at", "kind", "ref", "channel", "to", "sent_at", "attempts", "last_error"]
+    list_filter = ["kind", "channel"]
     search_fields = ["to", "ref"]

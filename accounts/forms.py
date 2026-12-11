@@ -43,7 +43,7 @@ class UserForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "display_name", "email", "phone", "role", "partners", "is_active"]
+        fields = ["username", "display_name", "email", "phone", "role", "partners", "can_approve", "notify_kakao", "is_active"]
         labels = {"username": "아이디", "email": "이메일", "is_active": "사용"}
         help_texts = {"username": "이메일이나 영문 아이디. 사업자번호는 쓰지 마세요."}
 
@@ -55,6 +55,10 @@ class UserForm(forms.ModelForm):
             self.add_error("partners", "외주업체 계정은 거래처를 하나 이상 연결해야 합니다.")
         if role in (Role.PURCHASER, Role.ADMIN) and partners:
             self.add_error("partners", "내부 사용자는 거래처를 연결하지 않습니다.")
+        if data.get("can_approve") and role == Role.VENDOR:
+            self.add_error("can_approve", "외주업체 계정은 승인권자가 될 수 없습니다.")
+        if data.get("notify_kakao") and not (data.get("phone") or "").strip():
+            self.add_error("phone", "알림톡을 받으려면 휴대폰 번호를 넣어 주세요.")
         username = data.get("username", "")
         if username.replace("-", "").isdigit() and len(username.replace("-", "")) == 10:
             self.add_error("username", "사업자번호 형태의 아이디는 쓸 수 없습니다.")

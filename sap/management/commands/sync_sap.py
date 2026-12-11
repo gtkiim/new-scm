@@ -27,6 +27,14 @@ class Command(BaseCommand):
                 sent, failed = send_pending()
                 if sent or failed:
                     self.stdout.write(f"  메일: 보냄 {sent}, 실패 {failed}")
+                from notify.alerts import maybe_run_daily
+
+                daily = maybe_run_daily()
+                if daily is not None:
+                    self.stdout.write("  매일 알림: " + ", ".join(f"{k} {v}" for k, v in daily.items()))
+                    sent, failed = send_pending()
+                    if sent or failed:
+                        self.stdout.write(f"  알림: 보냄 {sent}, 실패 {failed}")
                 if loop and keepalive():
                     self.stdout.write("  메일 서버 로그인 확인 (하루 한 번)")
             except Exception as exc:  # 메일 문제로 동기화가 멈추면 안 됨

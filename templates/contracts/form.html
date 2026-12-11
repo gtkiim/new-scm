@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}단가 계약 등록{% endblock %}
+{% block content %}
+<p><a href="{% if rfq %}{% url 'quotes:rfq_detail' rfq.pk %}{% else %}{% url 'contracts:list' %}{% endif %}">← 돌아가기</a></p>
+<h1>단가 계약 등록</h1>
+{% if rfq %}<div class="notice info">견적문의 {{ rfq.number }} '{{ rfq.title }}'에서 고른 업체의 품목별 견적 단가를 채웠습니다. 확인하고 저장해 주세요.</div>{% endif %}
+<form method="post" class="panel">
+  {% csrf_token %}
+  {% if rfq %}<input type="hidden" name="rfq" value="{{ rfq.pk }}">{% endif %}
+  {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="grid-3">
+    <label>{{ form.partner.label }} {{ form.partner }} {{ form.partner.errors }}</label>
+    <label>{{ form.valid_from.label }} {{ form.valid_from }} {{ form.valid_from.errors }}</label>
+    <label>{{ form.valid_to.label }} {{ form.valid_to }} {{ form.valid_to.errors }}</label>
+  </div>
+  <label>{{ form.note.label }} {{ form.note }}</label>
+  <h3>품목</h3>
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}<div class="notice error">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
+  <div class="overflow"><table class="lines-input">
+    <thead><tr><th>#</th><th>품목코드</th><th>품목명</th><th>단위</th><th>계약 단가(원)</th></tr></thead>
+    <tbody>{% for f in formset %}
+    <tr><td class="muted">{{ forloop.counter }}</td><td>{{ f.item_code }}{{ f.item_code.errors }}</td><td>{{ f.item_name }}</td>
+      <td>{{ f.unit }}</td><td>{{ f.price }}{{ f.price.errors }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <small class="muted">품목명과 단위는 비워 두면 품목코드로 채웁니다. 같은 업체·품목에 이미 유효한 계약이 있으면 새 계약 시작 전날로 끝냅니다.</small>
+  <div style="margin-top:1.2rem"><button type="submit">저장</button></div>
+</form>
+{% endblock %}

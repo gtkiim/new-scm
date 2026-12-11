@@ -25,6 +25,13 @@ def build(user):
         {"label": "견적문의", "show": work, "items": [
             _item("rfq", "견적문의 조회", "quotes:rfq_list", [("quotes", "")]),
             _item("rfq_new", "견적문의 등록", "quotes:rfq_create", [("quotes", "rfq_create")], show=p),
+            _item("contracts", "단가 계약", "contracts:list", [("contracts", "")]),
+            _item("contract_check", "계약 단가와 다른 발주", "contracts:check", [("contracts", "check")], show=p),
+        ]},
+        {"label": "구매분석", "show": p, "items": [
+            _item("spend", "업체별 구매금액", "analysis:spend", [("analysis", "spend")]),
+            _item("prices", "단가변동", "analysis:prices", [("analysis", "prices")]),
+            _item("eval", "업체 평가", "evaluation:list", [("evaluation", "")]),
         ]},
         {"label": "구매분석", "show": p, "items": [
             _item("spend", "업체별 구매금액", "analysis:spend", [("analysis", "spend")]),
@@ -33,6 +40,7 @@ def build(user):
         {"label": "구매 MRP", "show": p or a, "items": [
             _item("mrp", "구매 MRP 조회", "mrp:plan_list", [("mrp", "plan_")]),
             _item("mrp_new", "구매 MRP 등록", "mrp:plan_create", [("mrp", "plan_create")]),
+            _item("auto", "자동 발주 제안", "mrp:auto_list", [("mrp", "auto_")]),
         ]},
         {"label": "생산 MRP", "show": p or a, "items": [
             _item("pmrp", "생산품목번호 MRP 조회", "mrp:prod_list", [("mrp", "prod_")]),

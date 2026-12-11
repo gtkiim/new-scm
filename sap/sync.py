@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from . import mapping
 from .models import (
-    BusinessPartner, GoodsReceipt, GoodsReceiptLine, Item, PurchaseOrder, PurchaseOrderLine, SyncRun, SyncWatermark,
+    BusinessPartner, GoodsReceipt, GoodsReceiptLine, GoodsReturn, GoodsReturnLine, Item, PurchaseOrder, PurchaseOrderLine, SyncRun, SyncWatermark,
     WorkOrder,
 )
 from .sources import get_source
@@ -164,6 +164,27 @@ def run_sync(source=None, full=False):
                 GoodsReceiptLine.objects.filter(receipt=rec).exclude(line_num__in=seen).delete()
             counts["입고"] = len(headers)
             _bump("OPDN", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in headers])
+
+            # 구매 반품 (ORPD/RPD1) → 업체 평가 불량률
+            return_from = today - timedelta(days=settings.SAP_RETURN_INITIAL_DAYS)
+            headers = list(source.goods_returns(_since("ORPD", full), return_from))
+            entries = [int(r["DocEntry"]) for r in headers]
+            rlines = {}
+            if entries:
+                for ln in source.goods_return_lines(entries):
+                    rlines.setdefault(int(ln["DocEntry"]), []).append(ln)
+            for r in headers:
+                entry, fields = mapping.return_fields(r)
+                ret, _ = GoodsReturn.objects.update_or_create(doc_entry=entry, defaults=fields)
+                seen = []
+                for ln in rlines.get(entry, []):
+                    num, f = mapping.return_line_fields(ln)
+                    GoodsReturnLine.objects.update_or_create(ret=ret, line_num=num, defaults=f)
+                    seen.append(num)
+                GoodsReturnLine.objects.filter(ret=ret).exclude(line_num__in=seen).delete()
+            if headers:
+                counts["반품"] = len(headers)
+            _bump("ORPD", [mapping.sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")) for r in headers])
 
             from deliveries.services import match_receipts
 

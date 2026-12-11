@@ -235,6 +235,36 @@ class HanaSource(SapSource):
             f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice"'
         )
 
+    def goods_returns(self, updated_since, doc_date_from):
+        sql = f'SELECT "DocEntry","DocNum","CardCode","DocDate","CANCELED","UpdateDate","UpdateTS" FROM {self.t("ORPD")} '
+        if updated_since:
+            sql += 'WHERE "UpdateDate" >= ?'
+            params = (updated_since,)
+        else:
+            sql += 'WHERE "DocDate" >= ?'
+            params = (doc_date_from,)
+        return list(self._query(sql, params))
+
+    def goods_return_lines(self, doc_entries):
+        sql = f'SELECT "DocEntry","LineNum","ItemCode","Quantity" FROM {self.t("RPD1")} WHERE "DocEntry" IN ({{marks}})'
+        return self._chunked(sql, [int(x) for x in doc_entries])
+
+    def item_usage(self, date_from, date_to):
+        types = [int(t) for t in settings.SAP_USAGE_TRANS_TYPES]
+        sql = (
+            f'SELECT "ItemCode", SUM("OutQty" - "InQty") AS "Qty" FROM {self.t("OINM")} '
+            f'WHERE "DocDate" >= ? AND "DocDate" <= ? AND "TransType" IN ({",".join("?" * len(types))}) '
+            f'GROUP BY "ItemCode"'
+        )
+        return list(self._query(sql, (date_from, date_to, *types)))
+
+    def purchase_items(self):
+        sql = (
+            f'SELECT {self.planning_columns()},"MinLevel" FROM {self.t("OITM")} '
+            f'WHERE "PrcrmntMtd" = \'B\' AND "PrchseItem" = \'Y\' AND "validFor" = \'Y\' AND "frozenFor" <> \'Y\''
+        )
+        return list(self._query(sql))
+
     def item_planning(self, item_codes):
         sql = f'SELECT {self.planning_columns()} FROM {self.t("OITM")} WHERE "ItemCode" IN ({{marks}})'
         return self._chunked(sql, item_codes)
@@ -242,7 +272,8 @@ class HanaSource(SapSource):
     def ping(self):
         """접속과 각 테이블 조회 권한 확인. 결과: {테이블: 건수 또는 오류}"""
         out = {}
-        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "WOR1", "OSLP", "OITT", "ITT1"]:
+        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "WOR1", "OSLP", "OITT", "ITT1", "ORPD", "RPD1",
+                      "OINM"]:
             try:
                 row = next(self._query(f'SELECT COUNT(*) AS "N" FROM {self.t(table)}'))
                 out[table] = row["N"]

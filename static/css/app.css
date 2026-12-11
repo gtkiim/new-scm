@@ -267,6 +267,38 @@ main.container:has(.login-split) > .notice { display: none; }
 }
 .mshots { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; } .mshots figure { margin: 0; } .mshots img { width: 100%; }
 
+/* 견적 비교 */
+table.compare { width: 100%; border-collapse: collapse; }
+table.compare th, table.compare td { border-bottom: 1px solid #E4E7EC; padding: .45rem .6rem; vertical-align: top; }
+table.compare thead th { background: #F5F7FA; white-space: nowrap; }
+table.compare td.best { background: #E4F3E9; }
+table.compare th.picked { background: #DCEBFB; }
+table.compare tr.total td, table.compare tr.total th { border-top: 2px solid #C9CED6; }
+.select-form { display: flex; flex-direction: column; gap: .3rem; margin: 0; align-items: flex-end; }
+.select-form input { margin: 0; padding: .25rem .4rem; font-size: .85rem; width: 9rem; height: auto; }
+details.rfq-prices { margin: .6rem 0 1rem; }
+details.rfq-prices input { margin: 0; width: 9rem; }
+
+/* 승인 단계 */
+.approval-steps { display: flex; gap: .5rem; list-style: none; padding: 0; margin: .6rem 0; counter-reset: step; }
+.approval-steps li { flex: 1; padding: .5rem .7rem; border: 1px solid #D0D5DD; border-radius: 6px; color: #667085; list-style: none; }
+.approval-steps li small { display: block; font-size: .78rem; }
+.approval-steps li.done { border-color: #11643A; background: #E4F3E9; color: #11643A; }
+.approval-steps li.now { border-color: #93370D; background: #FEF0C7; color: #93370D; font-weight: 600; }
+
+/* 업체 평가 */
+.grade { display: inline-block; min-width: 1.8rem; text-align: center; font-weight: 700; border-radius: 4px; padding: .05rem .4rem; }
+.grade-A { background: #E4F3E9; color: #11643A; }
+.grade-B { background: #DCEBFB; color: #163C6E; }
+.grade-C { background: #FEF0C7; color: #93370D; }
+.grade-D { background: #FEE4E2; color: #B42318; }
+.bar { display: inline-block; height: .5rem; border-radius: 3px; background: #2E6FD8; vertical-align: middle; margin-left: .3rem; }
+.bar-bg { display: inline-block; width: 4rem; height: .5rem; border-radius: 3px; background: #EEF0F3; vertical-align: middle; position: relative; }
+.bar-bg .bar { position: absolute; left: 0; top: 0; margin: 0; }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .8rem; margin: 1rem 0; }
+.kpi div { border: 1px solid #E4E7EC; border-radius: 8px; padding: .7rem .9rem; background: #fff; }
+.kpi span { display: block; color: #667085; font-size: .82rem; }
+.kpi strong { font-size: 1.4rem; }
 /* 구매분석 (업체별 구매금액, 단가변동) */
 .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; font-size: 13px; }
 .presets a { flex: 0 0 auto; padding: 3px 12px; border: 1px solid var(--scm-border); border-radius: 14px; text-decoration: none; color: var(--scm-text); background: #fff; }

@@ -151,7 +151,11 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
             continue
         gentry += 1
         gnum += 1
-        d = min(today, date.fromisoformat(po["DocDueDate"]))
+        # 업체 평가 데모용: 업체마다 늦게 들어오는 정도를 다르게 (주 RNG 순서를 바꾸지 않게 따로 뽑음)
+        late_rnd = random.Random(f"{seed}-{po['DocEntry']}")
+        late_rate = 0.05 + (int(po["CardCode"][1:]) % 4) * 0.08
+        late = late_rnd.choice([1, 2, 3, 5, 8]) if late_rnd.random() < late_rate else 0
+        d = min(today, date.fromisoformat(po["DocDueDate"]) + timedelta(days=late))
         opdn.append({"DocEntry": gentry, "DocNum": gnum, "CardCode": po["CardCode"], "DocDate": _iso(d),
                      "NumAtCard": "", "CANCELED": "N", "UpdateDate": _iso(d), "UpdateTS": 150000})
         for i, ln in enumerate(received):
@@ -160,10 +164,52 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
 
     oitt, itt1 = add_mrp_data(oitm, por1, supplier_groups, seed)
     wor1 = production_order_lines(owor)
+    orpd, rpd1 = add_returns(opdn, pdn1, seed)
+    oinm = add_usage(oitm, today, seed)
 
     return {"_meta": {"generated_for": _iso(today), "seed": seed, "note": "가짜 테스트 데이터"},
             "OCRD": ocrd, "OITM": oitm, "OPOR": opor, "POR1": por1, "OPDN": opdn, "PDN1": pdn1, "OWOR": owor,
-            "OITT": oitt, "ITT1": itt1, "WOR1": wor1}
+            "OITT": oitt, "ITT1": itt1, "WOR1": wor1, "ORPD": orpd, "RPD1": rpd1, "OINM": oinm}
+
+
+def add_returns(opdn, pdn1, seed):
+    """구매 반품(ORPD/RPD1): 입고의 일부를 불량으로 되돌려 보냄. 업체마다 불량 정도를 다르게."""
+    rnd = random.Random(seed * 17 + 3)
+    orpd, rpd1 = [], []
+    entry, num = 12000, 61000
+    for rec in opdn:
+        rate = 0.03 + (int(rec["CardCode"][1:]) % 3) * 0.06
+        if rnd.random() >= rate:
+            continue
+        lines = [ln for ln in pdn1 if ln["DocEntry"] == rec["DocEntry"]]
+        ln = rnd.choice(lines)
+        entry += 1
+        num += 1
+        d = date.fromisoformat(rec["DocDate"]) + timedelta(days=rnd.choice([1, 2, 3]))
+        orpd.append({"DocEntry": entry, "DocNum": num, "CardCode": rec["CardCode"], "DocDate": _iso(d),
+                     "CANCELED": "N", "UpdateDate": _iso(d), "UpdateTS": 120000})
+        qty = max(1, round(ln["Quantity"] * rnd.choice([0.01, 0.02, 0.05, 0.1])))
+        rpd1.append({"DocEntry": entry, "LineNum": 0, "ItemCode": ln["ItemCode"], "Quantity": qty})
+    return orpd, rpd1
+
+
+def add_usage(oitm, today, seed):
+    """재고 거래(OINM): 구매 품목을 최근 90일 동안 꾸준히 출고(생산 출고 TransType 60)."""
+    rnd = random.Random(seed * 13 + 1)
+    out = []
+    for it in oitm:
+        if it.get("PrcrmntMtd") != "B":
+            continue
+        kg = it["BuyUnitMsr"] == "KG"
+        daily = rnd.choice([0, 2, 5, 10, 20]) if kg else rnd.choice([0, 50, 120, 300, 800])
+        it["MinLevel"] = daily * rnd.choice([0, 3, 5, 7])
+        if not daily:
+            continue
+        for back in range(90, 0, -7):  # 일주일에 한 번 묶어서 출고
+            qty = round(daily * 7 * rnd.uniform(0.6, 1.4))
+            out.append({"ItemCode": it["ItemCode"], "DocDate": _iso(today - timedelta(days=back)), "TransType": 60,
+                        "OutQty": qty, "InQty": 0})
+    return out
 
 
 # 완제품 BOM (하위품목코드, 수량). 머리 기준 수량(Qauntity)이 100인 BOM도 하나 둠

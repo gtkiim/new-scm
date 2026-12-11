@@ -104,10 +104,83 @@ def queue_canceled_po(po):
     return n
 
 
+def kakao_phone(user):
+    """알림톡을 받을 휴대폰 번호 (숫자만). 알림톡이 꺼져 있거나 번호가 없으면 빈 값."""
+    if not settings.KAKAO_PROVIDER or not getattr(user, "notify_kakao", False):
+        return ""
+    digits = "".join(ch for ch in (user.phone or "") if ch.isdigit())
+    return digits if len(digits) >= 10 else ""
+
+
+def queue_to_users(kind, ref, users, subject, body, kakao_text=None):
+    """사용자들에게 알림을 쌓음: 이메일이 있으면 메일, 알림톡을 켰으면 알림톡도. 같은 (종류, 대상, 받는 곳)은 한 번만.
+    쌓은 수를 돌려줌."""
+    n = 0
+    seen = set()
+    for u in users:
+        if not u.is_active:
+            continue
+        email = (u.email or "").strip().lower()
+        targets = []
+        if email:
+            targets.append((Outbox.Channel.EMAIL, email, body))
+        phone = kakao_phone(u)
+        if phone:
+            targets.append((Outbox.Channel.KAKAO, phone, kakao_text or subject))
+        for channel, to, text in targets:
+            if (channel, to) in seen:
+                continue
+            seen.add((channel, to))
+            _, created = Outbox.objects.get_or_create(
+                kind=kind, ref=str(ref)[:50], to=to, defaults={"channel": channel, "subject": subject[:200], "body": text}
+            )
+            n += int(created)
+    return n
+
+
+def vendor_users(partner_code):
+    return list(User.objects.filter(role=Role.VENDOR, is_active=True, partners__card_code=partner_code).distinct())
+
+
+def purchaser_users():
+    return list(User.objects.filter(role=Role.PURCHASER, is_active=True))
+
+
+def approver_users():
+    return list(User.objects.filter(is_active=True, can_approve=True).exclude(role=Role.VENDOR))
+
+
+def _send_kakao(m):
+    from .kakao import send
+
+    send(m.to, m.subject, m.body)
+
+
 def send_pending(limit=200):
-    """대기 중인 메일을 보냄. (보낸 수, 실패 수)"""
+    """대기 중인 알림을 보냄. (보낸 수, 실패 수)"""
+    sent = failed = 0
+    kakao = list(
+        Outbox.objects.filter(channel=Outbox.Channel.KAKAO, sent_at__isnull=True, attempts__lt=settings.MAIL_MAX_ATTEMPTS)
+        .order_by("created_at")[:limit]
+    )
+    for m in kakao:
+        try:
+            _send_kakao(m)
+            m.sent_at, m.last_error = timezone.now(), ""
+            sent += 1
+        except Exception as exc:
+            m.last_error = str(exc)[:500]
+            failed += 1
+        m.attempts += 1
+        m.save(update_fields=["sent_at", "last_error", "attempts"])
+    s2, f2 = _send_pending_mail(limit)
+    return sent + s2, failed + f2
+
+
+def _send_pending_mail(limit=200):
     pending = list(
-        Outbox.objects.filter(sent_at__isnull=True, attempts__lt=settings.MAIL_MAX_ATTEMPTS).order_by("created_at")[:limit]
+        Outbox.objects.filter(channel=Outbox.Channel.EMAIL, sent_at__isnull=True, attempts__lt=settings.MAIL_MAX_ATTEMPTS)
+        .order_by("created_at")[:limit]
     )
     if not pending:
         return 0, 0

@@ -188,3 +188,31 @@ class GoodsReceiptLine(models.Model):
     class Meta:
         ordering = ["receipt", "line_num"]
         constraints = [models.UniqueConstraint(fields=["receipt", "line_num"], name="uniq_grpo_line")]
+
+
+class GoodsReturn(models.Model):
+    """SAP 구매 반품(ORPD). 업체 평가의 불량률(반품 수량 ÷ 입고 수량)에 씀."""
+
+    doc_entry = models.IntegerField("SAP 문서번호", primary_key=True)  # ORPD.DocEntry
+    doc_num = models.IntegerField("반품번호", db_index=True)
+    partner_code = models.CharField("거래처코드", max_length=50, db_index=True)
+    doc_date = models.DateField("반품일", db_index=True)
+    canceled = models.BooleanField("취소", default=False)
+    sap_updated_at = models.DateTimeField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-doc_date", "-doc_entry"]
+        verbose_name = "SAP 구매 반품"
+        verbose_name_plural = "SAP 구매 반품"
+
+
+class GoodsReturnLine(models.Model):
+    ret = models.ForeignKey(GoodsReturn, on_delete=models.CASCADE, related_name="lines")
+    line_num = models.IntegerField()
+    item_code = models.CharField(max_length=50, blank=True)
+    quantity = models.DecimalField(max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["ret", "line_num"]
+        constraints = [models.UniqueConstraint(fields=["ret", "line_num"], name="uniq_return_line")]

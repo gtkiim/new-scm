@@ -89,6 +89,24 @@ class ReplyForm(forms.ModelForm):
     )
     files = MultipleFileField(label="견적서 첨부 (선택)", required=False)
 
+    def __init__(self, *args, lines=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.rfq_lines = list(lines)
+        self.fields["amount"].required = False
+        have = {p.line_no: f"{p.price.normalize():f}" for p in self.instance.line_prices.all()} if self.instance.pk else {}
+        for ln in self.rfq_lines:
+            self.fields[f"price_{ln.line_no}"] = forms.DecimalField(
+                label=f"{ln.line_no}. {ln.item_name}", max_digits=19, decimal_places=4, min_value=0, required=False,
+                initial=have.get(ln.line_no), widget=forms.NumberInput(attrs={"step": "any", "class": "rfq-price",
+                                                                              "data-qty": f"{ln.quantity.normalize():f}"}))
+
+    def price_fields(self):
+        return [(ln, self[f"price_{ln.line_no}"]) for ln in self.rfq_lines]
+
+    def line_prices(self):
+        return {ln.line_no: self.cleaned_data.get(f"price_{ln.line_no}") for ln in self.rfq_lines
+                if self.cleaned_data.get(f"price_{ln.line_no}") not in (None, "")}
+
     class Meta:
         model = RfqVendor
         fields = ["amount", "lead_days", "valid_until", "reply_note"]
@@ -101,11 +119,21 @@ class ReplyForm(forms.ModelForm):
     def clean(self):
         data = super().clean()
         if data.get("decision") == RfqVendor.Status.REPLIED:
+            prices = self.line_prices()
+            if data.get("amount") in (None, "") and self.rfq_lines and len(prices) == len(self.rfq_lines):
+                # 품목별 단가를 다 넣으면 견적 금액은 단가 × 수량 합계로
+                data["amount"] = round(sum(prices[ln.line_no] * ln.quantity for ln in self.rfq_lines))
+                self.instance.amount = data["amount"]
             if data.get("amount") in (None, ""):
-                self.add_error("amount", "견적 금액을 입력해 주세요.")
+                self.add_error("amount", "견적 금액을 입력하거나 품목별 단가를 모두 넣어 주세요.")
         elif not data.get("reply_note"):
             self.add_error("reply_note", "견적이 어려운 이유를 적어 주세요.")
         return data
+
+
+class SelectForm(forms.Form):
+    reason = forms.CharField(label="선정 사유", max_length=300, required=False,
+                             widget=forms.TextInput(attrs={"placeholder": "예: 최저가, 납기 가장 빠름"}))
 
 
 class CompleteForm(forms.Form):

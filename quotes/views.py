@@ -14,8 +14,8 @@ from accounts.utils import log_activity
 from orders.files import download
 
 from . import services
-from .forms import AddFilesForm, CompleteForm, LineFormSet, ReplyForm, RfqForm
-from .models import Rfq, RfqFile, RfqLine, RfqReplyFile, RfqVendor
+from .forms import AddFilesForm, CompleteForm, LineFormSet, ReplyForm, RfqForm, SelectForm
+from .models import Rfq, RfqFile, RfqLine, RfqReplyFile, RfqReplyPrice, RfqVendor
 
 
 def _get_rfq(request, pk):
@@ -134,7 +134,9 @@ def rfq_detail(request, pk):
     user = request.user
     ctx = {"rfq": rfq, "lines": rfq.lines.all(), "files": rfq.files.all(), "today": timezone.localdate()}
     if user.is_purchaser:
-        ctx["vendors"] = rfq.vendors.select_related("partner", "replied_by").prefetch_related("files")
+        ctx["vendors"] = rfq.vendors.select_related("partner", "replied_by", "selected_by").prefetch_related("files", "line_prices")
+        ctx["compare"] = services.compare(rfq)
+        ctx["select_form"] = SelectForm()
         if not rfq.is_locked:
             ctx["add_files_form"] = AddFilesForm()
             ctx["complete_form"] = CompleteForm()
@@ -145,7 +147,7 @@ def rfq_detail(request, pk):
                 v.first_viewed_at = timezone.now()
                 v.save(update_fields=["first_viewed_at"])
             if not rfq.is_locked:
-                v.form = ReplyForm(instance=v, prefix=f"v{v.pk}", initial={
+                v.form = ReplyForm(instance=v, prefix=f"v{v.pk}", lines=ctx["lines"], initial={
                     "decision": v.status if v.status != RfqVendor.Status.WAITING else RfqVendor.Status.REPLIED})
         ctx["my_rows"] = rows
     return render(request, "quotes/rfq_detail.html", ctx)
@@ -227,7 +229,7 @@ def rfq_reply(request, pk, vendor_pk):
     rfq = _get_rfq(request, pk)
     services.ensure_open(rfq)
     v = get_object_or_404(RfqVendor, pk=vendor_pk, rfq=rfq, partner_id__in=request.user.partner_codes)
-    form = ReplyForm(request.POST, request.FILES, instance=v, prefix=f"v{v.pk}")
+    form = ReplyForm(request.POST, request.FILES, instance=v, prefix=f"v{v.pk}", lines=rfq.lines.all())
     if form.is_valid():
         with transaction.atomic():
             v = form.save(commit=False)
@@ -237,8 +239,15 @@ def rfq_reply(request, pk, vendor_pk):
             v.replied_by = request.user
             v.replied_at = timezone.now()
             v.save()
+            v.line_prices.all().delete()
+            if v.status == RfqVendor.Status.REPLIED:
+                RfqReplyPrice.objects.bulk_create(
+                    [RfqReplyPrice(vendor=v, line_no=no, price=price) for no, price in form.line_prices().items()])
             _save_files(RfqReplyFile, form.cleaned_data["files"], request.user, vendor=v)
             log_activity(request, "rfq_reply", rfq.number, status=v.status, amount=str(v.amount or ""))
+            from notify.alerts import rfq_replied
+
+            rfq_replied(rfq, v)
         messages.success(request, "견적을 회신했습니다. 구매팀이 완료 처리하기 전까지는 고칠 수 있습니다.")
         return redirect("quotes:rfq_detail", pk=rfq.pk)
     v.form = form
@@ -262,3 +271,31 @@ def rfq_complete(request, pk):
     log_activity(request, "rfq_complete", rfq.number, note=rfq.completed_note)
     messages.success(request, f"견적문의 {rfq.number}을(를) 완료했습니다. 이제 고칠 수 없습니다.")
     return redirect("quotes:rfq_detail", pk=rfq.pk)
+
+
+@require_POST
+@role_required(Role.PURCHASER)
+def rfq_select(request, pk, vendor_pk):
+    """견적 비교 후 업체 선정 (한 곳). 다시 누르면 선정 취소. 완료된 견적문의도 선정은 기록할 수 있음."""
+    rfq = _get_rfq(request, pk)
+    v = get_object_or_404(RfqVendor.objects.select_related("partner"), pk=vendor_pk, rfq=rfq)
+    if v.status != RfqVendor.Status.REPLIED:
+        messages.error(request, "견적을 회신한 업체만 고를 수 있습니다.")
+        return redirect("quotes:rfq_detail", pk=rfq.pk)
+    form = SelectForm(request.POST)
+    form.is_valid()
+    with transaction.atomic():
+        if v.selected:
+            v.selected, v.selected_by, v.selected_at, v.select_reason = False, None, None, ""
+            v.save()
+            log_activity(request, "rfq_unselect", rfq.number, vendor=v.partner_id)
+            messages.success(request, f"{v.partner.card_name} 선정을 취소했습니다.")
+        else:
+            rfq.vendors.exclude(pk=v.pk).filter(selected=True).update(selected=False, selected_by=None, selected_at=None,
+                                                                     select_reason="")
+            v.selected, v.selected_by, v.selected_at = True, request.user, timezone.now()
+            v.select_reason = form.cleaned_data.get("reason", "")
+            v.save()
+            log_activity(request, "rfq_select", rfq.number, vendor=v.partner_id, reason=v.select_reason)
+            messages.success(request, f"{v.partner.card_name}을(를) 골랐습니다. 아래 '단가 계약 만들기'로 이 견적 단가를 계약으로 남길 수 있습니다.")
+    return redirect(f"{redirect('quotes:rfq_detail', pk=rfq.pk).url}#compare")

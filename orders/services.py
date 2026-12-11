@@ -91,6 +91,9 @@ def reject(request, po, reason):
         confirmed_ip=client_ip(request), snapshot=full_snapshot(po), reject_reason=reason,
     )
     log_activity(request, "po_reject", f"PO {po.doc_num}", doc_entry=po.doc_entry, reason=reason)
+    from notify.alerts import po_rejected
+
+    po_rejected(po, reason, request.user)
     return c
 
 
@@ -148,10 +151,14 @@ def flag_changed_orders(pos):
                 log_activity(None, "po_changed_after_reject", f"PO {po.doc_num}", doc_entry=po.doc_entry)
                 n += 1
                 continue
+            diff = snapshot_diff(c.snapshot, full_snapshot(po))
             c.status = PoConfirmation.Status.NEEDS_RECONFIRM
             c.changed_at = timezone.now()
             c.save(update_fields=["status", "changed_at"])
             log_activity(None, "po_changed_after_confirm", f"PO {po.doc_num}", doc_entry=po.doc_entry)
+            from notify.alerts import po_changed
+
+            po_changed(po, diff)
             n += 1
     return n
 

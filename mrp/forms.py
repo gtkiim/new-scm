@@ -49,6 +49,38 @@ class BaseDemandFormSet(forms.BaseFormSet):
 DemandFormSet = formset_factory(DemandForm, formset=BaseDemandFormSet, extra=0)
 
 
+class AutoForm(forms.ModelForm):
+    """자동 발주 제안 조건."""
+
+    usage_days = forms.IntegerField(label="사용량을 볼 기간(일)", min_value=7, max_value=365, initial=90,
+                                    help_text="최근 이 기간의 출고량으로 하루 사용량을 냅니다.")
+    cover_days = forms.IntegerField(label="한 번에 확보할 일수", min_value=1, max_value=180, initial=14,
+                                    help_text="제작기간 뒤로 며칠 쓸 만큼 살지. 발주 주기와 같게 두면 됩니다.")
+    safety_days = forms.IntegerField(label="안전 일수", min_value=0, max_value=90, initial=7,
+                                     help_text="품목 마스터에 최소 재고가 없으면 하루 사용량 × 이 일수를 안전재고로 봅니다.")
+
+    class Meta:
+        model = MrpPlan
+        fields = ["title", "note"]
+        widgets = {"note": forms.Textarea(attrs={"rows": 2})}
+        labels = {"note": "메모 (선택)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            for k in ("usage_days", "cover_days", "safety_days"):
+                if k in (self.instance.params or {}):
+                    self.fields[k].initial = self.instance.params[k]
+
+    def params(self):
+        d = self.cleaned_data
+        return {"usage_days": d["usage_days"], "cover_days": d["cover_days"], "safety_days": d["safety_days"]}
+
+
+class DecisionForm(forms.Form):
+    note = forms.CharField(label="메모", max_length=300, required=False)
+
+
 class OrderDemandForm(forms.Form):
     """생산오더번호 MRP 한 줄. 필요수량·필요일을 비우면 오더의 남은 수량과 완료예정일을 씀."""
 

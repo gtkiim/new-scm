@@ -17,7 +17,7 @@ from accounts.utils import log_activity
 from sap.models import BusinessPartner, Item
 
 from . import services
-from .forms import DemandFormSet, OrderDemandFormSet, PlanForm
+from .forms import AutoForm, DemandFormSet, OrderDemandFormSet, PlanForm
 from .models import MrpDemand, MrpLine, MrpPlan
 
 
@@ -114,15 +114,16 @@ def _ctx(kind, **extra):
     from .models import URL_PREFIX
 
     production = kind in (MrpPlan.Kind.PRODUCTION, MrpPlan.Kind.ORDER)
+    auto = kind == MrpPlan.Kind.AUTO
     return {
-        "kind": kind, "production": production, "order_mode": kind == MrpPlan.Kind.ORDER, "P": URL_PREFIX[kind],
-        "kind_label": MrpPlan.Kind(kind).label, "method": "생산" if production else "구매",
-        "draft_label": "사내 생산오더 초안" if production else "구매오더 초안", **extra,
+        "kind": kind, "production": production, "order_mode": kind == MrpPlan.Kind.ORDER, "auto": auto,
+        "P": URL_PREFIX[kind], "kind_label": MrpPlan.Kind(kind).label, "method": "생산" if production else "구매",
+        "draft_label": "사내 생산오더 초안" if production else "구매요청 초안" if auto else "구매오더 초안", **extra,
     }
 
 
 def _calc(request, plan):
-    services.run_plan(plan)
+    services.recalc(plan)
     if plan.calc_error:
         messages.error(request, plan.calc_error)
     log_activity(request, "mrp_calc", plan.number, ok=not plan.calc_error)
@@ -134,9 +135,11 @@ def plan_list(request, kind=MrpPlan.Kind.PURCHASE):
         demand_count=Count("demands", distinct=True),
         order_lines=Count("lines", filter=Q(lines__order_qty__gt=0), distinct=True),
     )
-    status = request.GET.get("status", "draft")
+    status = request.GET.get("status", "open")
     q = request.GET.get("q", "").strip()
-    if status in (MrpPlan.Status.DRAFT, MrpPlan.Status.ORDERED):
+    if status == "open":
+        qs = qs.exclude(status=MrpPlan.Status.ORDERED)
+    elif status in MrpPlan.Status.values:
         qs = qs.filter(status=status)
     if q:
         cond = (Q(number__icontains=q) | Q(title__icontains=q) | Q(demands__item_code__icontains=q)
@@ -145,10 +148,14 @@ def plan_list(request, kind=MrpPlan.Kind.PURCHASE):
             cond |= Q(demands__order_num=int(q))
         qs = qs.filter(cond).distinct()
     page = Paginator(qs.order_by("-created_at"), 30).get_page(request.GET.get("page"))
+    if kind == MrpPlan.Kind.AUTO:
+        for p in page:
+            p.amount = sum((ln.amount for ln in p.lines.filter(order_qty__gt=0)), Decimal("0"))
     params = request.GET.copy()
     params.pop("page", None)
     return render(request, "mrp/plan_list.html", _ctx(kind, page=page, status=status, q=q,
-                                                      querystring=params.urlencode()))
+                                                      querystring=params.urlencode(),
+                                                      waiting=MrpPlan.objects.filter(kind=kind, status=MrpPlan.Status.REQUESTED).count()))
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)
@@ -205,6 +212,8 @@ def upload_template(request, kind=MrpPlan.Kind.PURCHASE):
 
 @role_required(Role.PURCHASER, Role.ADMIN)
 def plan_create(request, kind=MrpPlan.Kind.PURCHASE):
+    if kind == MrpPlan.Kind.AUTO:
+        return _auto_form(request, None)
     if request.method == "POST" and "do_upload" in request.POST:
         return _from_upload(request, kind)
     form = PlanForm(request.POST or None)
@@ -226,14 +235,38 @@ def plan_create(request, kind=MrpPlan.Kind.PURCHASE):
                                                       title=f"{_ctx(kind)['kind_label']} 등록"))
 
 
+def _auto_form(request, plan):
+    kind = MrpPlan.Kind.AUTO
+    initial = {} if plan else {"title": f"{timezone.localdate():%Y-%m-%d} 자동 발주 제안"}
+    form = AutoForm(request.POST or None, instance=plan, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            p = form.save(commit=False)
+            if plan is None:
+                p.kind = kind
+                p.number = MrpPlan.next_number(kind)
+                p.created_by = request.user
+            p.params = form.params()
+            p.save()
+            log_activity(request, "mrp_create" if plan is None else "mrp_edit", p.number, params=p.params)
+        _calc(request, p)
+        if not p.calc_error:
+            messages.success(request, f"자동 발주 제안 {p.number}을(를) 계산했습니다.")
+        return _detail(p)
+    return render(request, "mrp/auto_form.html", _ctx(kind, form=form, plan=plan,
+                                                      title=f"자동 발주 제안 조건 수정: {plan.number}" if plan else "자동 발주 제안 만들기"))
+
+
 @role_required(Role.PURCHASER, Role.ADMIN)
 def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
     plan = _get(kind, pk)
     if request.method == "POST" and "do_upload" in request.POST and not plan.is_locked:
         return _from_upload(request, kind, plan)
     if plan.is_locked:
-        messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
+        messages.error(request, plan.lock_message)
         return _detail(plan)
+    if plan.is_auto:
+        return _auto_form(request, plan)
     form = PlanForm(request.POST or None, instance=plan)
     formset = _formset_class(kind)(request.POST or None, prefix="d", initial=_initial(plan, 3))
     if request.method == "POST" and form.is_valid() and formset.is_valid():
@@ -262,6 +295,8 @@ def plan_detail(request, pk, kind=MrpPlan.Kind.PURCHASE):
         "vendors": BusinessPartner.objects.filter(active=True).values_list("card_code", "card_name"),
         "edited_count": plan.lines.filter(edited=True).count(),
         "other_short": 0 if plan.is_production else plan.lines.filter(in_scope=False, shortage__gt=0).count(),
+        "approval_required": not plan.is_production and services.approval_required(),
+        "can_decide": services.can_decide(request.user, plan), "auto_params": services.auto_params(plan) if plan.is_auto else None,
     }))
 
 
@@ -270,11 +305,11 @@ def plan_detail(request, pk, kind=MrpPlan.Kind.PURCHASE):
 def plan_recalc(request, pk, kind=MrpPlan.Kind.PURCHASE):
     plan = _get(kind, pk)
     if plan.is_locked:
-        messages.error(request, "발주 완료로 바꾼 MRP는 다시 계산할 수 없습니다.")
+        messages.error(request, plan.lock_message)
         return _detail(plan)
     _calc(request, plan)
     if not plan.calc_error:
-        messages.success(request, "최신 재고·BOM으로 다시 계산했습니다.")
+        messages.success(request, "최신 재고·사용량으로 다시 계산했습니다." if plan.is_auto else "최신 재고·BOM으로 다시 계산했습니다.")
     return _detail(plan)
 
 
@@ -292,7 +327,7 @@ def plan_save_draft(request, pk, kind=MrpPlan.Kind.PURCHASE):
     """초안의 발주 수량과 업체 고치기."""
     plan = _get(kind, pk)
     if plan.is_locked:
-        messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다.")
+        messages.error(request, plan.lock_message)
         return _detail(plan)
     vendors = set(BusinessPartner.objects.values_list("card_code", flat=True))
     changed, errors = [], []
@@ -334,13 +369,89 @@ def plan_save_draft(request, pk, kind=MrpPlan.Kind.PURCHASE):
 @role_required(Role.PURCHASER, Role.ADMIN)
 @require_POST
 def plan_status(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    """작성 중(또는 승인) → 발주 완료, 그 밖의 상태 → 작성 중으로 되돌리기.
+    승인권자가 있으면 승인받은 초안만 발주 완료로 바꿀 수 있음 (생산 MRP는 사내 일이라 승인 없이)."""
     plan = _get(kind, pk)
-    new = MrpPlan.Status.DRAFT if plan.is_locked else MrpPlan.Status.ORDERED
+    to_ordered = plan.status in (MrpPlan.Status.DRAFT, MrpPlan.Status.APPROVED) and not request.POST.get("back")
+    if (to_ordered and plan.status == MrpPlan.Status.DRAFT and not plan.is_production
+            and services.approval_required()):
+        messages.error(request, "승인을 받아야 발주 완료로 바꿀 수 있습니다. 먼저 '승인 요청'을 눌러 주세요.")
+        return _detail(plan)
+    new = MrpPlan.Status.ORDERED if to_ordered else MrpPlan.Status.DRAFT
     plan.status = new
-    plan.save(update_fields=["status"])
+    if new == MrpPlan.Status.DRAFT:
+        plan.returned = False
+    plan.save(update_fields=["status", "returned"])
     log_activity(request, "mrp_status", plan.number, status=new)
     messages.success(request, "발주 완료로 바꿨습니다. 이제 고칠 수 없습니다." if new == MrpPlan.Status.ORDERED
-                     else "다시 작성 중으로 바꿨습니다.")
+                     else "다시 작성 중으로 바꿨습니다." + (" 고친 뒤에는 다시 승인을 받아야 합니다." if services.approval_required() else ""))
+    return _detail(plan)
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+@require_POST
+def plan_request(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    """승인 요청 (작성 중 → 승인 대기). 승인권자에게 알림."""
+    plan = _get(kind, pk)
+    if plan.status != MrpPlan.Status.DRAFT or plan.is_production:
+        messages.error(request, "작성 중인 초안만 승인을 요청할 수 있습니다.")
+        return _detail(plan)
+    if not plan.lines.filter(order_qty__gt=0).exists():
+        messages.error(request, "발주할 품목이 없어 승인을 요청할 수 없습니다.")
+        return _detail(plan)
+    if not services.approval_required():
+        messages.error(request, "승인권자가 정해져 있지 않습니다. 시스템관리자에게 '구매 승인권자' 지정을 요청해 주세요.")
+        return _detail(plan)
+    plan.status = MrpPlan.Status.REQUESTED
+    plan.requested_by, plan.requested_at = request.user, timezone.now()
+    plan.request_note = request.POST.get("note", "").strip()[:300]
+    plan.decided_by = plan.decided_at = None
+    plan.decision_note, plan.returned = "", False
+    plan.save()
+    log_activity(request, "mrp_request", plan.number, note=plan.request_note)
+    from notify.alerts import approval_requested
+
+    n = approval_requested(plan)
+    messages.success(request, f"승인을 요청했습니다. 승인권자에게 알림 {n}건을 보냅니다.")
+    return _detail(plan)
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+@require_POST
+def plan_decide(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    """승인권자: 승인 또는 반려. 반려하면 다시 작성 중."""
+    plan = _get(kind, pk)
+    if not services.can_decide(request.user, plan):
+        messages.error(request, "승인 대기 중인 초안을 승인권자만 처리할 수 있습니다.")
+        return _detail(plan)
+    approved = request.POST.get("decision") == "approve"
+    note = request.POST.get("note", "").strip()[:300]
+    if not approved and not note:
+        messages.error(request, "반려할 때는 이유를 적어 주세요.")
+        return _detail(plan)
+    plan.status = MrpPlan.Status.APPROVED if approved else MrpPlan.Status.DRAFT
+    plan.returned = not approved
+    plan.decided_by, plan.decided_at, plan.decision_note = request.user, timezone.now(), note
+    plan.save()
+    log_activity(request, "mrp_approve" if approved else "mrp_return", plan.number, note=note)
+    from notify.alerts import approval_decided
+
+    approval_decided(plan, approved)
+    messages.success(request, "승인했습니다. 요청한 사람이 발주를 넣을 수 있습니다." if approved
+                     else "반려했습니다. 요청한 사람에게 알립니다.")
+    return _detail(plan)
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+@require_POST
+def plan_withdraw(request, pk, kind=MrpPlan.Kind.PURCHASE):
+    """승인 요청 거두기 (승인 대기 → 작성 중)."""
+    plan = _get(kind, pk)
+    if plan.status == MrpPlan.Status.REQUESTED:
+        plan.status = MrpPlan.Status.DRAFT
+        plan.save(update_fields=["status"])
+        log_activity(request, "mrp_withdraw", plan.number)
+        messages.success(request, "승인 요청을 거뒀습니다.")
     return _detail(plan)
 
 
@@ -349,7 +460,7 @@ def plan_status(request, pk, kind=MrpPlan.Kind.PURCHASE):
 def plan_delete(request, pk, kind=MrpPlan.Kind.PURCHASE):
     plan = _get(kind, pk)
     if plan.is_locked:
-        messages.error(request, "발주 완료로 바꾼 MRP는 지울 수 없습니다.")
+        messages.error(request, plan.lock_message)
         return _detail(plan)
     number = plan.number
     plan.delete()
