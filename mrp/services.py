@@ -1,5 +1,7 @@
 """구매 MRP 계산.
 
+생산오더번호 MRP는 1의 상위품목 대신 생산오더 자재 목록(WOR1)의 남은 양을 씀 (order_rows). 상위품목 재고 차감은 없음.
+
 1. 상위품목: 같은 품목이 여러 줄이면 필요일이 빠른 줄부터 상위품목 재고를 먼저 빼고, 남은 부족분만 전개
 2. BOM 전개(한 단계): 하위 소요량 = 전개 수량 × BOM 수량 ÷ BOM 기준 수량
 3. 하위품목별 합계. 품목 마스터 계획 데이터 탭의 조달방법이 구매 MRP는 '구매', 생산 MRP는 '생산'인 품목만 대상
@@ -88,7 +90,77 @@ class ComponentOut:
     sources: list = field(default_factory=list)
 
 
-METHOD = {MrpPlan.Kind.PURCHASE: "B", MrpPlan.Kind.PRODUCTION: "M"}
+METHOD = {MrpPlan.Kind.PURCHASE: "B", MrpPlan.Kind.PRODUCTION: "M", MrpPlan.Kind.ORDER: "M"}
+
+# 생산오더 상태: P 계획, R 릴리즈만 MRP에 넣을 수 있음 (L 마감, C 취소는 안 됨)
+OPEN_ORDER = {"P": "계획", "R": "릴리즈"}
+CLOSED_ORDER = {"L": "마감", "C": "취소"}
+
+
+def order_remaining(row) -> Decimal:
+    """생산오더의 남은 수량 = 계획수량 - 완료수량."""
+    return max(dec(row.get("PlannedQty")) - dec(row.get("CmpltQty")), ZERO)
+
+
+def order_due(row):
+    """생산오더 완료예정일 (HANA는 datetime으로 올 수 있음)."""
+    v = row.get("DueDate")
+    return v.date() if hasattr(v, "date") and callable(v.date) else v
+
+
+def order_problem(num, row):
+    """생산오더를 MRP에 넣을 수 없는 이유 (넣을 수 있으면 None)."""
+    if row is None:
+        return f"생산오더번호 {num}이(가) ERP에 없습니다"
+    status = (row.get("Status") or "").upper()
+    if status not in OPEN_ORDER:
+        return f"생산오더 {num}은(는) {CLOSED_ORDER.get(status, status or '알 수 없는')} 상태입니다"
+    if order_remaining(row) <= 0:
+        return f"생산오더 {num}은(는) 남은 수량이 없습니다"
+    return None
+
+
+def read_orders(doc_nums, source=None) -> dict:
+    """ERP 생산오더를 번호로 읽음: {번호: OWOR 행}. 읽지 못하면 예외를 그대로 올림."""
+    own = source is None
+    if own:
+        source = get_source()
+    try:
+        return {int(r["DocNum"]): r for r in source.production_orders(sorted({int(n) for n in doc_nums}))}
+    finally:
+        if own:
+            source.close()
+
+
+def order_parent(num):
+    return f"생산오더 {num}"
+
+
+def order_rows(demands, orders, order_lines):
+    """생산오더번호 MRP: 오더 자재 목록(WOR1)을 calculate()가 쓰는 BOM 행 모양으로 바꿈.
+
+    상위품목 = '생산오더 번호', BOM 기준 수량 = 오더의 남은 수량, 하위 수량 = 자재별 (계획 - 출고) 수량.
+    그래서 필요수량이 남은 수량과 같으면 아직 출고 안 된 자재 양 그대로, 다르면 그 비율만큼 계산됨.
+    """
+    by_entry = {}
+    for ln in order_lines:
+        by_entry.setdefault(int(ln["DocEntry"]), []).append(ln)
+    inputs, bom_rows, done = [], [], set()
+    for d in demands:
+        parent = order_parent(d.order_num)
+        inputs.append(DemandIn(parent, d.quantity, d.need_date, key=d.pk))
+        o = orders.get(d.order_num)
+        if o is None or parent in done:
+            continue
+        done.add(parent)
+        remaining = order_remaining(o)
+        if remaining <= 0:
+            continue
+        for ln in by_entry.get(int(o["DocEntry"]), []):
+            rest = dec(ln.get("PlannedQty")) - dec(ln.get("IssuedQty"))
+            if rest > 0 and ln.get("ItemCode"):
+                bom_rows.append({"Father": parent, "Qauntity": remaining, "Code": ln["ItemCode"], "Quantity": rest})
+    return inputs, bom_rows
 
 
 def calculate(demands: list[DemandIn], bom_rows: list[dict], planning_rows: list[dict], kind=MrpPlan.Kind.PURCHASE):
@@ -158,9 +230,15 @@ def run_plan(plan: MrpPlan, source=None) -> MrpPlan:
     try:
         if own:
             source = get_source()
-        parents = sorted({d.item_code for d in demands})
-        bom_rows = list(source.boms(parents))
-        codes = set(parents) | {r["Code"] for r in bom_rows}
+        if plan.is_order:
+            orders = read_orders([d.order_num for d in demands if d.order_num], source)
+            lines = list(source.production_order_lines([int(o["DocEntry"]) for o in orders.values()]))
+            inputs, bom_rows = order_rows(demands, orders, lines)
+            codes = {r["Code"] for r in bom_rows}
+        else:
+            parents = sorted({d.item_code for d in demands})
+            bom_rows = list(source.boms(parents))
+            codes = set(parents) | {r["Code"] for r in bom_rows}
         planning_rows = list(source.item_planning(sorted(codes)))
     except Exception as exc:
         plan.calc_error = f"ERP에서 읽지 못했습니다: {type(exc).__name__}: {exc}"
@@ -218,6 +296,11 @@ def draft_groups(plan: MrpPlan):
 def warnings(plan: MrpPlan):
     out = []
     no_bom = [d.item_code for d in plan.demands.all() if not d.has_bom and d.net_qty > 0]
+    if plan.is_order:
+        no_bom = [str(d.order_num) for d in plan.demands.all() if not d.has_bom]
+        if no_bom:
+            out.append(f"남은 자재가 없거나 ERP에서 찾지 못한 생산오더: {', '.join(no_bom)}. 이 오더는 계산하지 않았습니다.")
+        no_bom = []
     if no_bom:
         out.append(f"BOM이 없는 상위품목: {', '.join(no_bom)}. 이 품목은 전개하지 않았습니다.")
     lines = list(plan.lines.filter(order_qty__gt=0))

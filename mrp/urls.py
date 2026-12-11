@@ -5,7 +5,8 @@ from .models import MrpPlan
 
 app_name = "mrp"
 
-# 구매 MRP는 /mrp/ (이름 plan_*), 생산 MRP는 /mrp/production/ (이름 prod_*), 자동 발주 제안은 /mrp/auto/ (auto_*). 같은 화면을 kind로 나눠 씀
+# 구매 MRP는 /mrp/ (이름 plan_*), 생산 MRP는 /mrp/production/ (이름 prod_*),
+# 생산오더번호 MRP는 /mrp/production-orders/ (이름 word_*), 자동 발주 제안은 /mrp/auto/ (auto_*). 같은 화면을 kind로 나눠 씀
 ROUTES = [
     ("", views.plan_list, "list"),
     ("new/", views.plan_create, "create"),
@@ -22,7 +23,12 @@ ROUTES = [
     ("<int:pk>/buy-list/", views.plan_order_list, "order_list"),
 ]
 
-urlpatterns = [path("items/", views.item_lookup, name="item_lookup")]
+urlpatterns = [
+    path("items/", views.item_lookup, name="item_lookup"),
+    path("upload-form/", views.upload_template, name="upload_template"),
+    path("production-orders/lookup/", views.order_lookup, name="word_lookup"),
+    path("production-orders/upload-form/", views.upload_template, {"kind": MrpPlan.Kind.ORDER}, name="word_upload_template"),
+]
 for base, name_prefix, kind in [("", "plan_", MrpPlan.Kind.PURCHASE), ("production/", "prod_", MrpPlan.Kind.PRODUCTION),
-                                ("auto/", "auto_", MrpPlan.Kind.AUTO)]:
+                                ("production-orders/", "word_", MrpPlan.Kind.ORDER), ("auto/", "auto_", MrpPlan.Kind.AUTO)]:
     urlpatterns += [path(base + route, view, {"kind": kind}, name=name_prefix + name) for route, view, name in ROUTES]

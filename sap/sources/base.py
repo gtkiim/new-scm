@@ -67,6 +67,17 @@ class SapSource(ABC):
         """OITM 재고·계획 값. 열: ItemCode, ItemName, InvntryUom, BuyUnitMsr, OnHand, OnOrder, PrcrmntMtd(조달방법 B=구매, M=제조),
         U_MrpVendor, U_MrpMoq, U_MrpMultiple, U_MrpLead, U_MrpPrice (설정의 SAP_ITEM_*_FIELD 열을 이 이름으로)"""
 
+    # ── 생산오더번호 MRP용 ──
+
+    def production_orders(self, doc_nums: list[int]) -> Iterable[dict]:
+        """OWOR을 생산오더번호(DocNum)로 (외주·사내 구분 없이). 열: DocEntry, DocNum, ItemCode, ProdName, PlannedQty,
+        CmpltQty, DueDate, Status(P=계획, R=릴리즈, L=마감, C=취소)"""
+        raise NotImplementedError
+
+    def production_order_lines(self, doc_entries: list[int]) -> Iterable[dict]:
+        """WOR1 자재 목록 중 품목 줄 (자원 줄은 뺌). 열: DocEntry, LineNum, ItemCode, PlannedQty, IssuedQty"""
+        raise NotImplementedError
+
     # ── 업체 평가용 (동기화) ──
 
     def goods_returns(self, updated_since: date | None, doc_date_from: date) -> Iterable[dict]:

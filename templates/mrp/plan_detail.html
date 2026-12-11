@@ -13,7 +13,7 @@
     {% if not production %}<a href="{% url P|add:'order_list' plan.pk %}" role="button" class="secondary outline" title="업체명, 품목코드, 수량, 납기">구매 목록 엑셀</a>{% endif %}
     <a href="{% url P|add:'export' plan.pk %}" role="button" class="secondary outline">{% if production %}생산 목록 엑셀{% else %}전체 엑셀{% endif %}</a>
     {% if not plan.is_locked %}
-    <a href="{% url P|add:'edit' plan.pk %}" role="button" class="secondary outline">{% if auto %}조건 수정{% else %}상위품목 수정{% endif %}</a>
+    <a href="{% url P|add:'edit' plan.pk %}" role="button" class="secondary outline">{% if auto %}조건 수정{% elif order_mode %}생산오더 수정{% else %}상위품목 수정{% endif %}</a>
     <form method="post" action="{% url P|add:'recalc' plan.pk %}" style="margin:0"
       {% if edited_count %}onsubmit="return confirm('직접 고친 수량·업체 {{ edited_count }}건이 계산값으로 돌아갑니다. 다시 계산할까요?')"{% endif %}>
       {% csrf_token %}<button type="submit" class="secondary">최신값으로 다시 계산</button></form>
@@ -54,6 +54,17 @@
     제작기간 뒤 <b>{{ auto_params.cover_days }}일</b> 쓸 만큼 채우도록 제안합니다. 안전재고는 품목 마스터의 최소 재고, 없으면 하루 사용량 × <b>{{ auto_params.safety_days }}일</b>입니다.
     {% if auto_params.daily %}<br><small class="muted">매일 아침 자동으로 만든 제안입니다. 아무도 고치지 않은 작성 중 제안은 다음 날 새 제안으로 바뀝니다.</small>{% endif %}</p>
 </section>
+{% elif order_mode %}
+<h3>생산오더</h3>
+<div class="overflow"><table class="striped">
+  <thead><tr><th>#</th><th>생산오더번호</th><th>품목</th><th class="num">필요수량</th><th>필요일</th><th>자재 목록</th></tr></thead>
+  <tbody>{% for d in demands %}
+  <tr><td>{{ d.line_no }}</td><td><strong>{{ d.order_num }}</strong></td><td>{{ d.item_code }} <span class="muted">{{ d.item_name }}</span></td>
+    <td class="num">{{ d.quantity|floatformat:-2|intcomma }} {{ d.unit }}</td><td>{{ d.need_date|date:"Y-m-d" }}</td>
+    <td>{% if d.has_bom %}<span class="badge ok">있음</span>{% else %}<span class="badge bad">남은 자재 없음</span>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<p><small class="muted">하위품목 소요량 = 자재 목록의 (계획 - 출고) 수량 × 필요수량 ÷ 오더의 남은 수량</small></p>
 {% else %}
 <h3>상위품목</h3>
 <div class="overflow"><table class="striped">
@@ -112,7 +123,7 @@
     <small class="muted">누르면 재고가 충분한 품목을 숨깁니다. 다시 누르면 모두 보입니다.</small></p>
   <div class="overflow"><table class="striped">
     <thead><tr><th class="c">No</th><th>품목</th>{% if auto %}<th class="num">하루 사용량</th><th class="num">안전재고</th><th class="num">목표 재고</th>{% else %}<th class="num">소요량</th>{% endif %}<th class="num">재고</th><th class="num">미입고</th><th class="num">부족분</th>
-      <th class="num">MOQ</th><th class="num">배수</th><th class="num">계산 수량</th>{% if not production %}<th>기본 업체</th>{% endif %}<th>{% if auto %}근거{% else %}어느 상위품목에서{% endif %}</th></tr></thead>
+      <th class="num">MOQ</th><th class="num">배수</th><th class="num">계산 수량</th>{% if not production %}<th>기본 업체</th>{% endif %}<th>{% if auto %}근거{% elif order_mode %}어느 생산오더에서{% else %}어느 상위품목에서{% endif %}</th></tr></thead>
     <tbody>{% for ln in lines %}
     <tr class="{% if ln.shortage <= 0 %}mrp-enough{% endif %}"><td class="c muted mrp-no">{{ forloop.counter }}</td><td>{{ ln.item_code }} <span class="muted">{{ ln.item_name }}</span></td>
       {% if auto %}<td class="num">{{ ln.daily_usage|floatformat:-2|intcomma }}</td><td class="num">{{ ln.safety_stock|floatformat:-2|intcomma }}</td>{% endif %}

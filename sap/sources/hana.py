@@ -197,6 +197,32 @@ class HanaSource(SapSource):
         )
         return self._chunked(sql, parent_codes, ' ORDER BY T1."Father",T1."ChildNum"')
 
+    def production_orders(self, doc_nums):
+        # 외주업체가 없는 사내 생산오더도 읽음 (work_orders와 달리 업체 조건 없음)
+        sql = (
+            f'SELECT "DocEntry","DocNum","ItemCode","ProdName","PlannedQty","CmpltQty","DueDate","Status" '
+            f'FROM {self.t("OWOR")} WHERE "DocNum" IN ({{marks}})'
+        )
+        return self._ints(sql, doc_nums)
+
+    def production_order_lines(self, doc_entries):
+        # OITM과 이어지는 줄만 = 품목 줄 (자원 줄은 OITM에 없어서 빠짐)
+        sql = (
+            f'SELECT T0."DocEntry",T0."LineNum",T0."ItemCode",T0."PlannedQty",T0."IssuedQty" '
+            f'FROM {self.t("WOR1")} T0 JOIN {self.t("OITM")} T1 ON T1."ItemCode" = T0."ItemCode" '
+            f'WHERE T0."DocEntry" IN ({{marks}})'
+        )
+        return self._ints(sql, doc_entries, ' ORDER BY T0."DocEntry",T0."LineNum"')
+
+    def _ints(self, sql_head, numbers, tail=""):
+        rows = []
+        numbers = [int(n) for n in dict.fromkeys(numbers)]
+        for i in range(0, len(numbers), 500):
+            chunk = numbers[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            rows.extend(self._query(sql_head.format(marks=marks) + tail, tuple(chunk)))
+        return rows
+
     @staticmethod
     def planning_columns():
         def col(name):
@@ -246,7 +272,8 @@ class HanaSource(SapSource):
     def ping(self):
         """접속과 각 테이블 조회 권한 확인. 결과: {테이블: 건수 또는 오류}"""
         out = {}
-        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "OSLP", "OITT", "ITT1", "ORPD", "RPD1", "OINM"]:
+        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "WOR1", "OSLP", "OITT", "ITT1", "ORPD", "RPD1",
+                      "OINM"]:
             try:
                 row = next(self._query(f'SELECT COUNT(*) AS "N" FROM {self.t(table)}'))
                 out[table] = row["N"]
