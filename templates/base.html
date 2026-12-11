@@ -27,9 +27,9 @@
   <div class="tb-right">
     <span class="sync-chip {% if SAP_SYNC_FAILING %}bad{% endif %}" title="ERP에서 마지막으로 가져온 시각"><span class="dot"></span>{% if SAP_SYNCED_AT %}연동 {{ SAP_SYNCED_AT|date:"m/d H:i" }}{% else %}연동 전{% endif %}{% if SAP_SYNC_FAILING %} · 오류{% endif %}</span>
     <span class="tb-user">{% for p in user.partners.all|slice:":1" %}{{ p.card_name }} · {% endfor %}{{ user.get_name }}</span>
-    {% if user.is_vendor or user.is_purchaser %}<a href="{% url 'm:pc' %}?m=1" class="tb-link">모바일 화면</a>{% endif %}
+    {% if user.is_vendor or user.is_purchaser %}<a href="{% url 'm:pc' %}?m=1" class="tb-link tb-opt">모바일 화면</a>{% endif %}
     <a href="{% url 'help' %}" class="tb-link tb-help" target="_blank" rel="noopener">도움말</a>
-    <a href="{% url 'accounts:password_change' %}" class="tb-link">비밀번호 변경</a>
+    <a href="{% url 'accounts:password_change' %}" class="tb-link tb-opt">비밀번호 변경</a>
     <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" class="tb-link tb-logout">로그아웃</button></form>
   </div>
 </header>
@@ -42,6 +42,9 @@
   </nav>
   <div class="drawer" id="drawer" hidden>
     {% for g in MENU %}<div class="drawer-group"><strong>{{ g.label }}</strong>{% for it in g.items %}<a href="{{ it.url }}">{{ it.label }}</a>{% endfor %}</div>{% endfor %}
+    <div class="drawer-group drawer-me"><strong>{% for p in user.partners.all|slice:":1" %}{{ p.card_name }} · {% endfor %}{{ user.get_name }}</strong>
+      {% if user.is_vendor or user.is_purchaser %}<a href="{% url 'm:pc' %}?m=1">모바일 화면</a>{% endif %}
+      <a href="{% url 'accounts:password_change' %}">비밀번호 변경</a></div>
   </div>
   <main class="app-main">
     <div class="tabbar" id="tabbar" data-key="{{ MENU_ITEM.key|default:'home' }}" data-label="{{ MENU_ITEM.label|default:'HOME' }}">

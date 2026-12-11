@@ -47,7 +47,7 @@ h2.section { margin: 1.5rem 0 .6rem; }
 .tb-top { display: flex; align-items: center; padding: 0 18px; color: #fff; text-decoration: none; font-weight: 500; font-size: 15px; border-bottom: 3px solid transparent; white-space: nowrap; }
 @media (max-width: 1440px) { .tb-top { padding: 0 11px; font-size: 14px; } .tb-menu { gap: 0; } }
 .tb-group.active .tb-top, .tb-top:hover { border-bottom-color: #fff; background: rgba(255,255,255,.08); }
-.tb-drop { display: none; position: absolute; top: 48px; left: 0; min-width: 180px; background: #fff; border: 1px solid var(--scm-border); border-radius: 0 0 8px 8px; box-shadow: 0 8px 24px rgba(16,24,40,.14); padding: 6px 0; }
+.tb-drop { display: none; position: absolute; top: 100%; left: 0; min-width: 180px; background: #fff; border: 1px solid var(--scm-border); border-radius: 0 0 8px 8px; box-shadow: 0 8px 24px rgba(16,24,40,.14); padding: 6px 0; }
 .tb-group:hover .tb-drop, .tb-group:focus-within .tb-drop { display: block; }
 .tb-drop a { display: block; padding: 9px 16px; color: var(--scm-text); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .tb-drop a:hover, .tb-drop a[aria-current=page] { background: var(--scm-blue-soft); color: var(--scm-blue); }
@@ -78,8 +78,17 @@ h2.section { margin: 1.5rem 0 .6rem; }
 .tab-x { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; width: auto !important; color: inherit !important; font-size: 15px; line-height: 1; opacity: .6; }
 .tab-x:hover { opacity: 1; }
 .tab-closeall { background: none !important; border: 0 !important; color: var(--scm-muted) !important; font-size: 12px; padding: 6px 4px !important; margin: 0 0 4px !important; width: auto !important; }
-.crumbs { float: right; font-size: 12px; color: #3E557A; margin-top: 6px; }
-@media (max-width: 900px) { .tb-menu, .tb-user { display: none; } .crumbs { float: none; margin-bottom: 6px; } }
+/* 현재 위치: 제목·버튼 줄과 겹치지 않게 그 위에 한 줄로 */
+.crumbs { display: block; text-align: right; font-size: 12px; color: #3E557A; margin: -6px 0 6px; }
+/* 창이 좁아 위쪽 메뉴와 오른쪽 링크가 겹치면 shell.js가 단계별로 줄임 (tb-c1~3) */
+.topbar.tb-c1 .tb-user { display: none; }
+.topbar.tb-c2 .tb-user, .topbar.tb-c2 .tb-opt { display: none; }
+.topbar.tb-c2 .tb-top { padding: 0 8px; font-size: 13px; }
+.topbar.tb-c2 .tb-brand { padding-right: 10px; }
+.topbar.tb-c3 .tb-menu { visibility: hidden; }
+.topbar.tb-c3 .tb-user { display: none; }
+.drawer-me { border-top: 1px solid var(--scm-border); padding-top: 10px; }
+@media (max-width: 900px) { .tb-menu, .tb-user { display: none; } nav.crumbs { text-align: left; } }
 .page { max-width: 1600px; margin: 0 auto; padding: 18px 20px 64px; box-sizing: border-box; }
 .pilot { background: #FFF4D6; color: #6B4E00; font-size: .85rem; padding: .45rem 24px; }
 
