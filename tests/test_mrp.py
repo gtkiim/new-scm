@@ -350,3 +350,114 @@ def test_upload_template_and_edit_upload(client, plan):
                        {"title": plan.title, "do_upload": "1",
                         "upload": xlsx([["품목코드", "필요수량", "필요일"], ["FG-20004", 7, date(2027, 3, 3)]])})
     assert 'value="FG-20004"' in resp.content.decode()
+
+
+# ── 생산오더번호 MRP ──
+
+ORDER = MrpPlan.Kind.ORDER
+
+
+def mock_orders(path):
+    import json
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    fg = {"FG-20001", "FG-20002", "FG-20003", "FG-20004"}
+    open_ = [o for o in data["OWOR"] if o["Status"] in ("P", "R") and o["PlannedQty"] > o["CmpltQty"] and o["ItemCode"] in fg]
+    closed = [o for o in data["OWOR"] if o["Status"] == "L"]
+    return data, open_, closed
+
+
+def order_post(rows, title="오더분"):
+    data = {"title": title, "note": "", "d-TOTAL_FORMS": str(len(rows) + 1), "d-INITIAL_FORMS": "0",
+            "d-MIN_NUM_FORMS": "0", "d-MAX_NUM_FORMS": "1000"}
+    for i, (num, qty, need) in enumerate(rows):
+        data.update({f"d-{i}-order_num": str(num), f"d-{i}-quantity": "" if qty is None else str(qty),
+                     f"d-{i}-need_date": need.isoformat() if need else ""})
+    return data
+
+
+def test_order_rows_use_unissued_component_qty_scaled_by_demand():
+    from types import SimpleNamespace
+
+    from mrp.services import order_rows
+
+    need = date(2027, 1, 20)
+    d = SimpleNamespace(pk=1, order_num=500, quantity=D("50"), need_date=need)
+    orders = {500: {"DocEntry": 9, "DocNum": 500, "PlannedQty": 100, "CmpltQty": 0, "Status": "R"}}
+    lines = [{"DocEntry": 9, "ItemCode": "S1", "PlannedQty": 40, "IssuedQty": 10},  # 남은 30
+             {"DocEntry": 9, "ItemCode": "S2", "PlannedQty": 5, "IssuedQty": 5}]  # 다 출고됨
+    inputs, rows = order_rows([d], orders, lines)
+    outs, comps = calculate(inputs, rows, [item("S1", on_hand=3, mtd="M")], ORDER)
+    (c,) = comps
+    assert outs[0].on_hand_used == 0 and outs[0].net_qty == 50  # 상위품목 재고 차감 없음
+    assert c.item_code == "S1" and c.gross_qty == 15 and c.order_qty == 12 and c.in_scope  # 30 × 50/100 - 재고 3
+    assert c.sources[0]["parent"] == "생산오더 500"
+
+
+def test_order_mrp_from_erp_production_order(client, login, users, mock_path):
+    data, open_, closed = mock_orders(mock_path)
+    o = open_[0]
+    login(users["buyer"])
+    assert "생산오더번호 MRP 등록" in client.get(reverse("mrp:prod_list")).content.decode()
+    resp = client.post(reverse("mrp:word_create"), order_post([(o["DocNum"], None, None)]))
+    assert resp.status_code == 302
+    plan = MrpPlan.objects.get()
+    assert plan.kind == ORDER and plan.number.startswith("W") and not plan.calc_error
+    d = plan.demands.get()
+    assert d.order_num == o["DocNum"] and d.item_code == o["ItemCode"]
+    assert d.quantity == o["PlannedQty"] - o["CmpltQty"] and d.need_date.isoformat() == o["DueDate"]  # 비우면 오더 값
+    want = {r["ItemCode"]: D(str(r["PlannedQty"])) - D(str(r["IssuedQty"])) for r in data["WOR1"] if r["DocEntry"] == o["DocEntry"]}
+    lines = list(plan.lines.all())
+    assert lines and all(ln.item_code in want for ln in lines)
+    for ln in lines:
+        assert abs(ln.gross_qty - want[ln.item_code]) < D("0.001")
+        assert ln.vendor_id is None
+    html = client.get(reverse("mrp:word_detail", args=[plan.pk])).content.decode()
+    assert "생산오더번호 MRP" in html and str(o["DocNum"]) in html and "구매 목록 엑셀" not in html
+    assert client.get(reverse("mrp:word_order_list", args=[plan.pk])).status_code == 404
+    assert client.get(reverse("mrp:prod_detail", args=[plan.pk])).status_code == 404  # 종류가 다르면 안 열림
+    lst = client.get(reverse("mrp:word_list"), {"q": str(o["DocNum"])}).content.decode()
+    assert plan.number in lst
+
+
+def test_order_form_rejects_missing_closed_and_duplicate(client, login, users, mock_path):
+    _, open_, closed = mock_orders(mock_path)
+    login(users["buyer"])
+    need = date(2027, 1, 1)
+    for rows, msg in [([(99999999, 10, need)], "ERP에 없습니다"), ([(closed[0]["DocNum"], 10, need)], "마감 상태"),
+                      ([(open_[0]["DocNum"], 10, need), (open_[0]["DocNum"], 5, need)], "두 번")]:
+        resp = client.post(reverse("mrp:word_create"), order_post(rows))
+        assert resp.status_code == 200 and msg in resp.content.decode()
+    assert not MrpPlan.objects.exists()
+
+
+def test_order_excel_upload_and_lookup(client, login, users, mock_path):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    _, open_, closed = mock_orders(mock_path)
+    o1, o2 = open_[0], open_[1]
+    login(users["buyer"])
+    ws = load_workbook(BytesIO(client.get(reverse("mrp:word_upload_template")).content)).active
+    assert [c.value for c in ws[1]] == ["생산오더번호", "필요수량", "필요일"]
+    f = xlsx([["생산오더번호", "필요수량", "필요일"], [o1["DocNum"], 100, date(2027, 1, 15)], [str(o2["DocNum"]), None, None]])
+    html = client.post(reverse("mrp:word_create"), {"title": "엑셀", "do_upload": "1", "upload": f}).content.decode()
+    assert f'value="{o1["DocNum"]}"' in html and 'value="100"' in html and 'value="2027-01-15"' in html
+    assert f'value="{o2["DocNum"]}"' in html and f'value="{o2["DueDate"]}"' in html  # 비운 칸은 오더 값으로
+    assert not MrpPlan.objects.exists()
+    for rows, msg in [([["생산오더번호", "필요수량", "필요일"], [o1["DocNum"], 1, None, "x"]], "세 칸만"),
+                      ([["품목코드", "필요수량", "필요일"], [o1["DocNum"], 1, None]], "제목 줄"),
+                      ([["생산오더번호", "필요수량", "필요일"], [closed[0]["DocNum"], 1, None], [o1["DocNum"], 1, None]], "마감 상태"),
+                      ([["생산오더번호", "필요수량", "필요일"], ["ABC", 1, None]], "숫자여야")]:
+        html = client.post(reverse("mrp:word_create"), {"title": "x", "do_upload": "1", "upload": xlsx(rows)}).content.decode()
+        assert "엑셀을 올리지 않았습니다" in html and msg in html, msg
+        assert f'value="{o1["DocNum"]}"' not in html
+    j = client.get(reverse("mrp:word_lookup"), {"n": o1["DocNum"]}).json()
+    assert j["problem"] is None and j["item_code"] == o1["ItemCode"]
+    assert "마감" in client.get(reverse("mrp:word_lookup"), {"n": closed[0]["DocNum"]}).json()["problem"]
+
+
+def test_vendor_cannot_open_order_mrp(client, login, users):
+    login(users["sup1"])
+    assert client.get(reverse("mrp:word_list")).status_code in (302, 403)

@@ -5,7 +5,7 @@
   <h1>{{ kind_label }}</h1>
   <a href="{% url P|add:'create' %}" role="button">+ {{ kind_label }} 등록</a>
 </div>
-<p class="muted">상위품목과 필요수량·필요일을 넣으면 BOM을 펼쳐, 품목 마스터 조달방법이 <b>{{ method }}</b>인 하위품목의 재고·미입고·MOQ·제작기간을 따져 업체별 {{ draft_label }}을 만듭니다.</p>
+<p class="muted">{% if order_mode %}ERP 생산오더번호를 넣으면 그 오더의 자재 목록에서 아직 출고되지 않은 양을 모아, 품목 마스터 조달방법이 <b>생산</b>인 하위품목의 재고·미입고·MOQ·제작기간을 따져 {{ draft_label }}을 만듭니다.{% else %}상위품목과 필요수량·필요일을 넣으면 BOM을 펼쳐, 품목 마스터 조달방법이 <b>{{ method }}</b>인 하위품목의 재고·미입고·MOQ·제작기간을 따져 업체별 {{ draft_label }}을 만듭니다.{% endif %}</p>
 <nav class="tabs" aria-label="상태">
   <a href="?status=draft" {% if status == "draft" %}aria-current="page"{% endif %}>작성 중</a>
   <a href="?status=ordered" {% if status == "ordered" %}aria-current="page"{% endif %}>발주 완료</a>
@@ -13,12 +13,12 @@
 </nav>
 <form method="get" class="filters">
   <input type="hidden" name="status" value="{{ status }}">
-  <label>번호·제목·상위품목 <input name="q" value="{{ q }}"></label>
+  <label>번호·제목·{% if order_mode %}생산오더번호·품목{% else %}상위품목{% endif %} <input name="q" value="{{ q }}"></label>
   <button type="submit" class="secondary">찾기</button>
 </form>
 <p class="muted">{{ page.paginator.count }}건</p>
 <div class="overflow"><table class="striped">
-  <thead><tr><th class="c">No</th><th>번호</th><th>제목</th><th class="num">상위품목</th><th class="num">{% if production %}생산할{% else %}발주할{% endif %} 품목</th><th>계산 시각</th><th>등록</th><th>상태</th></tr></thead>
+  <thead><tr><th class="c">No</th><th>번호</th><th>제목</th><th class="num">{% if order_mode %}생산오더{% else %}상위품목{% endif %}</th><th class="num">{% if production %}생산할{% else %}발주할{% endif %} 품목</th><th>계산 시각</th><th>등록</th><th>상태</th></tr></thead>
   <tbody>
   {% for p in page %}
   <tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td>

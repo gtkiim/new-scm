@@ -12,11 +12,13 @@
     <label>{{ form.note.label }} {{ form.note }}</label>
   </div>
 
-  <h3>상위품목</h3>
+  <h3>{% if order_mode %}생산오더{% else %}상위품목{% endif %}</h3>
   <div class="mrp-upload">
     <strong>엑셀로 올리기</strong>
-    <small class="muted">품목코드, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 넷째 칸 이후에 값이 있거나, ERP에 없는 품목코드가 하나라도 있으면 올라가지 않습니다.
-      <a href="{% url 'mrp:upload_template' %}">양식 받기</a></small>
+    {% if order_mode %}<small class="muted">생산오더번호, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 필요수량·필요일은 비워도 됩니다. 넷째 칸 이후에 값이 있거나, ERP에 없거나 마감·취소된 생산오더가 하나라도 있으면 올라가지 않습니다.
+      <a href="{% url 'mrp:word_upload_template' %}">양식 받기</a></small>
+    {% else %}<small class="muted">품목코드, 필요수량, 필요일 세 칸만 적은 엑셀을 올리면 아래 줄을 채웁니다. 넷째 칸 이후에 값이 있거나, ERP에 없는 품목코드가 하나라도 있으면 올라가지 않습니다.
+      <a href="{% url 'mrp:upload_template' %}">양식 받기</a></small>{% endif %}
     <div class="inline-form" style="margin-top:.4rem"><input type="file" name="upload" accept=".xlsx,.xlsm">
       <button type="submit" name="do_upload" value="1" class="secondary" formnovalidate>엑셀 올리기</button></div>
     {% if upload_errors %}<div class="notice error" style="margin-top:.6rem"><strong>엑셀을 올리지 않았습니다.</strong>
@@ -26,21 +28,23 @@
   {{ formset.management_form }}
   {% if formset.non_form_errors %}<div class="notice error">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
   <div class="overflow"><table class="lines-input" id="mrp-demands">
-    <thead><tr><th>#</th><th>상위품목코드</th><th>품목명</th><th>필요수량</th><th>필요일</th></tr></thead>
+    <thead><tr><th>#</th>{% if order_mode %}<th>생산오더번호</th><th>품목 · 남은 수량</th><th>필요수량</th><th>필요일</th>{% else %}<th>상위품목코드</th><th>품목명</th><th>필요수량</th><th>필요일</th>{% endif %}</tr></thead>
     <tbody>
     {% for f in formset %}
-      <tr><td class="muted">{{ forloop.counter }}</td><td>{{ f.item_code }}{{ f.item_code.errors }}</td>
-        <td class="mrp-name muted"></td>
+      <tr><td class="muted">{{ forloop.counter }}</td>{% if order_mode %}<td>{{ f.order_num }}{{ f.order_num.errors }}</td><td class="mrp-name muted"></td>{% else %}<td>{{ f.item_code }}{{ f.item_code.errors }}</td>
+        <td class="mrp-name muted"></td>{% endif %}
         <td>{{ f.quantity }}{{ f.quantity.errors }}</td><td>{{ f.need_date }}{{ f.need_date.errors }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
   <datalist id="mrp-items"></datalist>
   <p><button type="button" class="secondary outline small" id="mrp-add-row">+ 줄 추가</button></p>
-  <small class="muted">품목코드나 품목명 두 글자 이상을 넣으면 품목을 찾아 줍니다. 빈 줄은 무시합니다.
-    필요일은 상위품목을 만들기 시작해야 하는 날(하위품목이 들어와 있어야 하는 날)입니다.</small>
+  {% if order_mode %}<small class="muted">ERP의 생산오더번호(계획·릴리즈 상태)를 넣습니다. 필요수량을 비우면 오더의 남은 수량(계획 - 완료), 필요일을 비우면 오더의 완료예정일을 씁니다. 빈 줄은 무시합니다.
+    하위품목은 BOM이 아니라 그 생산오더의 자재 목록에서 아직 출고되지 않은 양으로 계산합니다.</small>
+  {% else %}<small class="muted">품목코드나 품목명 두 글자 이상을 넣으면 품목을 찾아 줍니다. 빈 줄은 무시합니다.
+    필요일은 상위품목을 만들기 시작해야 하는 날(하위품목이 들어와 있어야 하는 날)입니다.</small>{% endif %}
 
   <div style="margin-top:1.5rem"><button type="submit">{% if plan %}저장하고 다시 계산{% else %}등록하고 계산{% endif %}</button></div>
 </form>
-<script src="{% static 'js/mrp.js' %}" data-lookup="{% url 'mrp:item_lookup' %}"></script>
+<script src="{% static 'js/mrp.js' %}" data-lookup="{% url 'mrp:item_lookup' %}"{% if order_mode %} data-order-lookup="{% url 'mrp:word_lookup' %}"{% endif %}></script>
 {% endblock %}

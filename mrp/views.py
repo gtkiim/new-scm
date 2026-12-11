@@ -17,12 +17,14 @@ from accounts.utils import log_activity
 from sap.models import BusinessPartner, Item
 
 from . import services
-from .forms import DemandFormSet, PlanForm
+from .forms import DemandFormSet, OrderDemandFormSet, PlanForm
 from .models import MrpDemand, MrpLine, MrpPlan
 
 
 def _save_demands(plan, formset):
     plan.demands.all().delete()
+    if plan.is_order:
+        return _save_order_demands(plan, formset)
     n = 0
     names = {}
     for form in formset.forms:
@@ -38,6 +40,33 @@ def _save_demands(plan, formset):
                                  quantity=d["quantity"], need_date=d["need_date"])
 
 
+def _save_order_demands(plan, formset):
+    """생산오더번호 MRP: 비운 필요수량·필요일은 오더의 남은 수량과 완료예정일로."""
+    n = 0
+    for form in formset.forms:
+        d = form.cleaned_data
+        if not d.get("_filled"):
+            continue
+        n += 1
+        o = d["_order"]
+        item = Item.objects.filter(item_code=o.get("ItemCode") or "").first()
+        MrpDemand.objects.create(
+            plan=plan, line_no=n, order_num=d["order_num"], item_code=o.get("ItemCode") or "",
+            item_name=o.get("ProdName") or (item.item_name if item else ""), unit=item.unit if item else "",
+            quantity=d.get("quantity") or services.order_remaining(o), need_date=d.get("need_date") or services.order_due(o),
+        )
+
+
+def _formset_class(kind):
+    return OrderDemandFormSet if kind == MrpPlan.Kind.ORDER else DemandFormSet
+
+
+def _initial(plan, extra):
+    rows = [{"order_num": d.order_num, "item_code": d.item_code, "quantity": f"{d.quantity.normalize():f}", "need_date": d.need_date}
+            for d in plan.demands.all()] if plan else []
+    return rows + [{}] * extra
+
+
 @role_required(Role.PURCHASER, Role.ADMIN)
 def item_lookup(request):
     """등록 화면에서 품목코드를 넣으면 품목명을 보여 주는 작은 조회 (JSON)."""
@@ -50,7 +79,27 @@ def item_lookup(request):
     return JsonResponse({"items": [{"code": i.item_code, "name": i.item_name, "unit": i.unit} for i in qs]})
 
 
-KINDS = {"purchase": MrpPlan.Kind.PURCHASE, "production": MrpPlan.Kind.PRODUCTION}
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def order_lookup(request):
+    """생산오더번호 MRP 등록 화면: 번호를 넣으면 ERP 생산오더의 품목과 남은 수량 (JSON)."""
+    from django.http import JsonResponse
+
+    n = request.GET.get("n", "").strip()
+    if not n.isdigit():
+        return JsonResponse({"problem": "생산오더번호는 숫자입니다"})
+    num = int(n)
+    try:
+        row = services.read_orders([num]).get(num)
+    except Exception as exc:
+        return JsonResponse({"problem": f"ERP에서 읽지 못했습니다: {type(exc).__name__}"})
+    problem = services.order_problem(num, row)
+    if row is None:
+        return JsonResponse({"problem": problem})
+    due = services.order_due(row)
+    return JsonResponse({"problem": problem, "item_code": row.get("ItemCode") or "", "item_name": row.get("ProdName") or "",
+                         "remaining": f"{services.order_remaining(row).normalize():f}", "due": due.isoformat() if due else ""})
 
 
 def _get(kind, pk, qs=None):
@@ -62,10 +111,12 @@ def _detail(plan):
 
 
 def _ctx(kind, **extra):
-    production = kind == MrpPlan.Kind.PRODUCTION
+    from .models import URL_PREFIX
+
+    production = kind in (MrpPlan.Kind.PRODUCTION, MrpPlan.Kind.ORDER)
     return {
-        "kind": kind, "production": production, "P": "mrp:prod_" if production else "mrp:plan_",
-        "kind_label": "생산 MRP" if production else "구매 MRP", "method": "생산" if production else "구매",
+        "kind": kind, "production": production, "order_mode": kind == MrpPlan.Kind.ORDER, "P": URL_PREFIX[kind],
+        "kind_label": MrpPlan.Kind(kind).label, "method": "생산" if production else "구매",
         "draft_label": "사내 생산오더 초안" if production else "구매오더 초안", **extra,
     }
 
@@ -88,8 +139,11 @@ def plan_list(request, kind=MrpPlan.Kind.PURCHASE):
     if status in (MrpPlan.Status.DRAFT, MrpPlan.Status.ORDERED):
         qs = qs.filter(status=status)
     if q:
-        qs = qs.filter(Q(number__icontains=q) | Q(title__icontains=q) | Q(demands__item_code__icontains=q)
-                       | Q(demands__item_name__icontains=q)).distinct()
+        cond = (Q(number__icontains=q) | Q(title__icontains=q) | Q(demands__item_code__icontains=q)
+                | Q(demands__item_name__icontains=q))
+        if q.isdigit():
+            cond |= Q(demands__order_num=int(q))
+        qs = qs.filter(cond).distinct()
     page = Paginator(qs.order_by("-created_at"), 30).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
@@ -106,17 +160,19 @@ def _from_upload(request, kind, plan=None):
     form = PlanForm(initial={"title": request.POST.get("title", ""), "note": request.POST.get("note", "")}, instance=plan)
     ctx = _ctx(kind, form=form, plan=plan,
                title=f"{plan.get_kind_display()} 수정: {plan.number}" if plan else f"{_ctx(kind)['kind_label']} 등록")
+    orders = kind == MrpPlan.Kind.ORDER
     if not f:
         ctx["upload_errors"] = ["올릴 엑셀 파일을 골라 주세요."]
         rows = []
     else:
         try:
-            rows = parse(f)
+            rows = parse(f, orders=orders)
         except UploadError as exc:
             ctx["upload_errors"] = exc.errors
             rows = []
         else:
-            messages.success(request, f"엑셀에서 상위품목 {len(rows)}줄을 읽었습니다. 확인한 뒤 아래 버튼을 눌러 주세요.")
+            messages.success(request, f"엑셀에서 {'생산오더' if orders else '상위품목'} {len(rows)}줄을 읽었습니다. "
+                                      "확인한 뒤 아래 버튼을 눌러 주세요.")
             log_activity(request, "mrp_upload", plan.number if plan else "", rows=len(rows), name=f.name[:100])
     if not rows:
         # 올리지 못했으면 화면에 있던 줄을 그대로 둠
@@ -124,15 +180,14 @@ def _from_upload(request, kind, plan=None):
             n = int(request.POST.get("d-TOTAL_FORMS", 0))
         except ValueError:
             n = 0
-        rows = [{"item_code": request.POST.get(f"d-{i}-item_code", ""), "quantity": request.POST.get(f"d-{i}-quantity", ""),
-                 "need_date": request.POST.get(f"d-{i}-need_date", "")} for i in range(min(n, 1000))]
+        keys = ["order_num", "quantity", "need_date"] if orders else ["item_code", "quantity", "need_date"]
+        rows = [{k: request.POST.get(f"d-{i}-{k}", "") for k in keys} for i in range(min(n, 1000))]
         rows = [r for r in rows if any(r.values())]
         if not rows and plan is not None:
-            rows = [{"item_code": d.item_code, "quantity": f"{d.quantity.normalize():f}", "need_date": d.need_date}
-                    for d in plan.demands.all()]
-    initial = [{"item_code": r["item_code"], "quantity": f"{r['quantity'].normalize():f}" if isinstance(r["quantity"], Decimal) else r["quantity"],
-                "need_date": r["need_date"]} for r in rows] + [{}] * (2 if rows else 5)
-    ctx["formset"] = DemandFormSet(prefix="d", initial=initial)
+            rows = _initial(plan, 0)
+    initial = [{**r, "quantity": f"{r['quantity'].normalize():f}" if isinstance(r["quantity"], Decimal) else r["quantity"]}
+               for r in rows] + [{}] * (2 if rows else 5)
+    ctx["formset"] = _formset_class(kind)(prefix="d", initial=initial)
     return render(request, "mrp/plan_form.html", ctx)
 
 
@@ -141,9 +196,10 @@ def upload_template(request, kind=MrpPlan.Kind.PURCHASE):
     from .upload import template_workbook
 
     buf = BytesIO()
-    template_workbook().save(buf)
+    orders = kind == MrpPlan.Kind.ORDER
+    template_workbook(orders=orders).save(buf)
     resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    resp["Content-Disposition"] = 'attachment; filename="mrp_upload_form.xlsx"'
+    resp["Content-Disposition"] = f'attachment; filename="mrp_{"order_" if orders else ""}upload_form.xlsx"'
     return resp
 
 
@@ -152,7 +208,7 @@ def plan_create(request, kind=MrpPlan.Kind.PURCHASE):
     if request.method == "POST" and "do_upload" in request.POST:
         return _from_upload(request, kind)
     form = PlanForm(request.POST or None)
-    formset = DemandFormSet(request.POST or None, prefix="d", initial=[{}] * 5)
+    formset = _formset_class(kind)(request.POST or None, prefix="d", initial=[{}] * 5)
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         with transaction.atomic():
             plan = form.save(commit=False)
@@ -178,10 +234,8 @@ def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
     if plan.is_locked:
         messages.error(request, "발주 완료로 바꾼 MRP는 고칠 수 없습니다. 먼저 '작성 중'으로 되돌려 주세요.")
         return _detail(plan)
-    initial = [{"item_code": d.item_code, "quantity": f"{d.quantity.normalize():f}", "need_date": d.need_date}
-               for d in plan.demands.all()] + [{}] * 3
     form = PlanForm(request.POST or None, instance=plan)
-    formset = DemandFormSet(request.POST or None, prefix="d", initial=initial)
+    formset = _formset_class(kind)(request.POST or None, prefix="d", initial=_initial(plan, 3))
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         with transaction.atomic():
             form.save()

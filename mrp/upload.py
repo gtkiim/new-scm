@@ -1,8 +1,10 @@
-"""MRP 등록 화면 엑셀 올리기: 품목코드, 필요수량, 필요일 세 칸만.
+"""MRP 등록 화면 엑셀 올리기: 품목코드(생산오더번호 MRP는 생산오더번호), 필요수량, 필요일 세 칸만.
 
 - 첫 줄은 제목 줄(품목코드, 필요수량, 필요일)
 - 넷째 칸(D열) 이후에 값이 하나라도 있으면 파일 전체를 받지 않음
 - 품목코드가 ERP 품목에 없거나, 수량·날짜가 잘못된 줄이 하나라도 있으면 파일 전체를 받지 않음
+- 생산오더번호 MRP: 생산오더가 ERP에 없거나 마감·취소됐거나 같은 오더가 두 번 있으면 받지 않음.
+  필요수량·필요일은 비워도 되고, 비우면 오더의 남은 수량과 완료예정일을 채움
 """
 
 from datetime import date, datetime
@@ -11,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from sap.models import Item
 
 HEADERS = ["품목코드", "필요수량", "필요일"]
+ORDER_HEADERS = ["생산오더번호", "필요수량", "필요일"]
 MAX_ROWS = 500
 
 
@@ -53,8 +56,19 @@ def _qty(v):
     return q if q > 0 else None
 
 
-def parse(f):
-    """올린 파일 → [{"item_code", "quantity", "need_date"}]. 문제가 있으면 UploadError(줄별 오류 목록)."""
+def _order_num(v):
+    if isinstance(v, bool) or _blank(v):
+        return None
+    if isinstance(v, float):
+        return int(v) if v.is_integer() and v > 0 else None
+    s = str(v).strip()
+    return int(s) if s.isdigit() and int(s) > 0 else None
+
+
+def parse(f, orders=False):
+    """올린 파일 → [{"item_code", "quantity", "need_date"}] (orders=True면 "order_num"도).
+    문제가 있으면 UploadError(줄별 오류 목록)."""
+    headers = ORDER_HEADERS if orders else HEADERS
     from openpyxl import load_workbook
 
     name = (getattr(f, "name", "") or "").lower()
@@ -77,19 +91,21 @@ def parse(f):
     # 세 칸을 넘는 값이 있으면 받지 않음
     extra = [i + 1 for i, r in enumerate(rows) if any(not _blank(v) for v in r[3:])]
     if extra:
-        errors.append(f"품목코드, 필요수량, 필요일 세 칸만 올릴 수 있습니다. 넷째 칸 이후에 값이 있는 줄: "
+        errors.append(f"{', '.join(headers)} 세 칸만 올릴 수 있습니다. 넷째 칸 이후에 값이 있는 줄: "
                       f"{', '.join(map(str, extra[:10]))}{' 등' if len(extra) > 10 else ''}")
         raise UploadError(errors)
     head = [str(v).strip() if v is not None else "" for v in (rows[0] + [None] * 3)[:3]]
-    if head != HEADERS:
-        raise UploadError([f"첫 줄은 제목 줄이어야 합니다: {', '.join(HEADERS)} (지금: {', '.join(h or '(빈칸)' for h in head)})"])
+    if head != headers:
+        raise UploadError([f"첫 줄은 제목 줄이어야 합니다: {', '.join(headers)} (지금: {', '.join(h or '(빈칸)' for h in head)})"])
 
     body = [(i + 1, (r + [None] * 3)[:3]) for i, r in enumerate(rows[1:], start=1)]
     body = [(n, r) for n, r in body if not all(_blank(v) for v in r)]
     if not body:
-        raise UploadError(["제목 줄 아래에 품목이 없습니다."])
+        raise UploadError(["제목 줄 아래에 품목이 없습니다." if not orders else "제목 줄 아래에 생산오더가 없습니다."])
     if len(body) > MAX_ROWS:
         raise UploadError([f"한 번에 {MAX_ROWS}줄까지 올릴 수 있습니다."])
+    if orders:
+        return _parse_orders(body)
 
     codes = {str(r[0]).strip() for _, r in body if not _blank(r[0])}
     known = set(Item.objects.filter(item_code__in=codes).values_list("item_code", flat=True))
@@ -116,14 +132,57 @@ def parse(f):
     return out
 
 
-def template_workbook():
+def _parse_orders(body):
+    from . import services
+
+    nums = {_order_num(r[0]) for _, r in body} - {None}
+    try:
+        found = services.read_orders(nums) if nums else {}
+    except Exception as exc:
+        raise UploadError([f"ERP에서 생산오더를 읽지 못했습니다: {type(exc).__name__}: {exc}"])
+    errors, out, seen = [], [], set()
+    for n, (raw, qty, need) in body:
+        row_err = []
+        num = _order_num(raw)
+        if num is None:
+            row_err.append("생산오더번호가 비어 있습니다" if _blank(raw) else "생산오더번호는 숫자여야 합니다")
+        else:
+            problem = services.order_problem(num, found.get(num))
+            if problem is None and num in seen:
+                problem = f"생산오더 {num}이(가) 두 번 있습니다"
+            if problem:
+                row_err.append(problem)
+            seen.add(num)
+        q = None
+        if not _blank(qty):
+            q = _qty(qty)
+            if q is None:
+                row_err.append("필요수량은 0보다 큰 숫자여야 합니다 (비우면 남은 수량)")
+        d = None
+        if not _blank(need):
+            d = _date(need)
+            if d is None:
+                row_err.append("필요일은 2027-01-15 같은 날짜여야 합니다 (비우면 완료예정일)")
+        if row_err:
+            errors.append(f"{n + 1}번째 줄: " + ", ".join(row_err))
+            continue
+        o = found[num]
+        out.append({"order_num": num, "item_code": o.get("ItemCode") or "",
+                    "quantity": q if q is not None else services.order_remaining(o),
+                    "need_date": d or services.order_due(o)})
+    if errors:
+        raise UploadError(errors)
+    return out
+
+
+def template_workbook(orders=False):
     from openpyxl import Workbook
     from openpyxl.styles import Font
 
     wb = Workbook()
     ws = wb.active
     ws.title = "MRP 올리기"
-    ws.append(HEADERS)
+    ws.append(ORDER_HEADERS if orders else HEADERS)
     for c in ws[1]:
         c.font = Font(bold=True)
     for col, w in zip("ABC", [18, 12, 14]):

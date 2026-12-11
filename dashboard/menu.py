@@ -37,6 +37,8 @@ def build(user):
         {"label": "생산 MRP", "show": p or a, "items": [
             _item("pmrp", "생산 MRP 조회", "mrp:prod_list", [("mrp", "prod_")]),
             _item("pmrp_new", "생산 MRP 등록", "mrp:prod_create", [("mrp", "prod_create")]),
+            _item("omrp", "생산오더번호 MRP 조회", "mrp:word_list", [("mrp", "word_")]),
+            _item("omrp_new", "생산오더번호 MRP 등록", "mrp:word_create", [("mrp", "word_create")]),
         ]},
         {"label": "시스템관리", "show": a, "items": [
             _item("users", "사용자", "accounts:user_list", [("accounts", "user_")]),
