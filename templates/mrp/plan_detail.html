@@ -25,7 +25,7 @@
 
 {% if plan.calc_error %}<div class="notice error">{{ plan.calc_error }} 잠시 뒤 '다시 계산'을 눌러 주세요.</div>{% endif %}
 {% for w in warnings %}<div class="notice warn">{{ w }}</div>{% endfor %}
-{% if other_short %}<div class="notice info">조달방법이 {% if production %}생산이{% else %}구매가{% endif %} 아닌 부족 품목 {{ other_short }}개는 {% if production %}구매 MRP{% else %}생산 MRP{% endif %}에서 다룹니다. 계산 내역에서 "{{ method }} 아님"으로 볼 수 있습니다.</div>{% endif %}
+{% if other_short %}<div class="notice info">조달방법이 {% if production %}생산이{% else %}구매가{% endif %} 아닌 부족 품목 {{ other_short }}개는 {% if production %}구매 MRP{% else %}생산품목번호 MRP{% endif %}에서 다룹니다. 계산 내역에서 "{{ method }} 아님"으로 볼 수 있습니다.</div>{% endif %}
 
 <section class="panel meta-grid">
   <div><span class="muted">계산 시각 (ERP 재고 기준)</span><strong>{{ plan.calculated_at|date:"Y-m-d H:i"|default:"-" }}</strong></div>
