@@ -3,7 +3,7 @@
 
 <h2>계정 만들기</h2>
 <p><b>시스템관리 › 사용자</b>에서 <b>계정 만들기</b>를 누릅니다.</p>
-<figure><img src="{% static 'help/img/a-users.png' %}" alt="사용자 목록" loading="lazy"><figcaption>사용자 목록. 아이디를 누르면 수정 화면이 열립니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/a-users.png' %}" alt="사용자 목록" loading="lazy"><figcaption>사용자 목록. 아이디를 누르면 수정 화면이 열립니다. 업체가 많으면 외주업체 엑셀로 만들기를 씁니다.</figcaption></figure>
 <figure><img src="{% static 'help/img/a-user-new.png' %}" alt="계정 만들기" loading="lazy"><figcaption>계정 만들기</figcaption></figure>
 <figure><img src="{% static 'help/img/a-user-approver.png' %}" alt="승인권자와 알림톡" loading="lazy"><figcaption>계정 화면 아래쪽의 구매 승인권자, 카카오 알림톡 받기</figcaption></figure>
 <ol>
@@ -15,6 +15,20 @@
   <li><b>카카오 알림톡 받기:</b> 알림톡을 켠 뒤(아래 "알림 설정") 이 칸을 체크한 사람에게 메일과 함께 알림톡이 갑니다. 연락처에 휴대폰 번호가 있어야 합니다.</li>
   <li>저장하면 <b>임시 비밀번호</b>가 한 번만 나옵니다. 아이디와 임시 비밀번호를 나눠서(메일 본문과 전화 등) 전달하세요. 사용자는 첫 로그인 때 비밀번호를 바꿔야 합니다.</li>
 </ol>
+
+<h2>외주업체 계정을 엑셀로 한꺼번에 만들기</h2>
+<p>업체가 많을 때는 <b>시스템관리 › 사용자</b>에서 <b>외주업체 엑셀로 만들기</b>를 누릅니다. 여기서 만든 계정은 모두 외주업체 역할입니다.</p>
+<figure><img src="{% static 'help/img/a-user-upload.png' %}" alt="외주업체 계정 엑셀로 만들기" loading="lazy"><figcaption>외주업체 계정 엑셀로 만들기</figcaption></figure>
+<ol>
+  <li><b>양식 받기</b>를 눌러 엑셀 양식을 내려받습니다. 둘째 시트 "거래처 목록(참고)"에 ERP 거래처코드, 회사명, 이미 연결된 계정이 있습니다.</li>
+  <li>첫 시트에 <b>아이디, 이름, 이메일, 연락처, 거래처코드</b> 다섯 칸을 적습니다. 아이디, 이름, 거래처코드는 꼭 적어야 합니다. 한 계정에 거래처를 여럿 연결하려면 <code>V1001, V1002</code>처럼 쉼표로 나눕니다.</li>
+  <li>파일을 골라 <b>엑셀 올리기</b>를 누르면 미리 보기가 나옵니다. 이때는 아직 계정이 만들어지지 않았습니다.</li>
+  <li>확인한 뒤 <b>계정 만들기</b>를 누르면 계정별 임시 비밀번호가 한 번만 나옵니다. <b>엑셀로 받기</b>를 눌러 저장해 두고, 아이디와 임시 비밀번호는 나눠서 전달하세요.</li>
+</ol>
+<figure><img src="{% static 'help/img/a-user-upload-preview.png' %}" alt="미리 보기" loading="lazy"><figcaption>미리 보기. 계정 만들기를 눌러야 만들어집니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/a-user-upload-done.png' %}" alt="만든 계정과 임시 비밀번호" loading="lazy"><figcaption>만든 계정과 임시 비밀번호. 이 화면을 벗어나면 다시 볼 수 없습니다.</figcaption></figure>
+<p>이미 있는 아이디(대소문자만 달라도), 파일 안에서 겹치는 아이디, ERP에 없거나 사용 중지된 거래처코드, 잘못된 이메일, 사업자번호 형태의 아이디가 <b>한 줄이라도 있으면 파일 전체를 받지 않고</b> 줄 번호와 이유를 보여 줍니다. 고쳐서 다시 올리면 됩니다. 한 번에 300줄까지 올릴 수 있습니다.</p>
+<figure><img src="{% static 'help/img/a-user-upload-error.png' %}" alt="엑셀 오류" loading="lazy"><figcaption>문제가 있는 줄. 줄 번호는 엑셀의 행 번호입니다.</figcaption></figure>
 
 <h2>비밀번호 초기화, 잠금 풀기, 계정 중지</h2>
 <ul>

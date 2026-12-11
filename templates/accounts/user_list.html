@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}사용자 관리{% endblock %}
 {% block content %}
-<div class="toolbar"><h1>사용자 관리</h1><a href="{% url 'accounts:user_create' %}" role="button">계정 만들기</a></div>
+<div class="toolbar"><h1>사용자 관리</h1><span style="display:flex;gap:.5rem;flex-wrap:wrap"><a href="{% url 'accounts:user_upload' %}" role="button" class="secondary">외주업체 엑셀로 만들기</a> <a href="{% url 'accounts:user_create' %}" role="button">계정 만들기</a></span></div>
 <form method="get" class="filters">
   <label>검색 <input name="q" value="{{ q }}" placeholder="아이디, 이름, 회사명"></label>
   <label>역할 <select name="role"><option value="">전체</option>{% for v, l in roles %}<option value="{{ v }}" {% if v == role %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
