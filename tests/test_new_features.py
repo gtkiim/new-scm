@@ -248,6 +248,7 @@ def test_purchase_mrp_without_approvers_works_as_before(client, login, users):
 
 def test_daily_alerts_vendor_due_and_overdue_and_buyer_summary(users, settings):
     settings.KAKAO_PROVIDER = "log"
+    settings.ALERT_VENDOR_DAILY = True
     sup = users["sup2"]  # V1001
     sup.email, sup.phone, sup.notify_kakao = "v@vendor.example", "010-1234-5678", True
     sup.save()

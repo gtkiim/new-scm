@@ -249,7 +249,7 @@ MAIL_MAX_ATTEMPTS = int(env("MAIL_MAX_ATTEMPTS", "5"))
 KAKAO_PROVIDER = env("KAKAO_PROVIDER", "")
 # 매일 알림(납기 임박·지연, 미확인 발주, 단가 계약 만료)을 보내는 시각(시)
 ALERT_DAILY_HOUR = int(env("ALERT_DAILY_HOUR", "8"))
-ALERT_VENDOR_DAILY = env_bool("ALERT_VENDOR_DAILY", True)  # 외주업체에 납기 임박·지연 메일을 매일 보낼지
+ALERT_VENDOR_DAILY = env_bool("ALERT_VENDOR_DAILY", False)  # 외주업체에 납기 임박·지연 메일을 매일 보낼지
 ALERT_DUE_SOON_DAYS = int(env("ALERT_DUE_SOON_DAYS", "3"))  # 납기 며칠 전에 업체에 알릴지
 ALERT_UNCONFIRMED_DAYS = int(env("ALERT_UNCONFIRMED_DAYS", "2"))  # 발주 후 며칠 동안 업체가 확인하지 않으면 구매담당에게
 ALERT_CONTRACT_DAYS = int(env("ALERT_CONTRACT_DAYS", "30"))  # 단가 계약 만료 며칠 전부터
