@@ -302,7 +302,7 @@ def return_list(request):
     partner, canceled = g.get("partner", ""), g.get("canceled", "")
     q, item = g.get("q", "").strip(), g.get("item", "").strip()
     lines = services.return_lines(date_from, date_to, partner, q, item, canceled)
-    qs = GoodsReturn.objects.filter(pk__in=lines.values("ret_id")).order_by("-doc_date", "-doc_entry")
+    qs = GoodsReturn.objects.filter(pk__in=lines.values("ret_id")).order_by("-doc_num", "-doc_entry")  # 최근에 B1에 등록한 반품부터
     page = Paginator(qs, 50).get_page(g.get("page"))
     start = (page.number - 1) * 50
     docs = list(page.object_list)

@@ -108,3 +108,10 @@ def test_handler_shown(users, login):
     assert with_buyer.buyer_name in body
     docs = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01", "q": with_buyer.buyer_name}).context["docs"]
     assert docs and all(d.buyer_name == with_buyer.buyer_name for d in docs)
+
+
+def test_list_newest_number_first(users, login):
+    c = login(users["buyer"])
+    docs = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01"}).context["docs"]
+    nums = [d.doc_num for d in docs]
+    assert len(nums) > 1 and nums == sorted(nums, reverse=True)
