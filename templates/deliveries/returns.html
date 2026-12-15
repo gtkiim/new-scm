@@ -17,7 +17,8 @@
 <div class="result-bar">
   <span class="muted">Results : <strong>{{ page.paginator.count|intcomma }}</strong>건 · 반품번호를 누르면 세부 내역이 나옵니다.</span>
 </div>
-<div class="overflow"><table class="grid-table">
+<div class="overflow fit-wrap"><table class="grid-table fit-table">
+  <colgroup><col style="width:56px"><col style="width:110px"><col style="width:120px"><col style="width:220px"><col style="width:120px"></colgroup>
   <thead><tr><th class="c">No</th><th class="c">반품번호</th><th class="c">반품일</th><th>업체명</th><th class="c">반품담당자</th></tr></thead>
   <tbody>
   {% for d in docs %}
