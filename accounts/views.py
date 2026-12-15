@@ -12,13 +12,13 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import LoginForm, SetOwnPasswordForm, UserForm, temp_password
+from .forms import AdminSetPasswordForm, LoginForm, SetOwnPasswordForm, UserForm, temp_password
 from .models import ActivityLog, LoginEvent, Role, User
 from .permissions import role_required
 from .utils import log_activity
@@ -60,15 +60,21 @@ def locked_usernames():
 
 @role_required(Role.ADMIN)
 def user_list(request):
-    qs = User.objects.prefetch_related("partners").order_by("role", "username")
+    # 시스템관리자 → 구매관리자 → 외주업체, 같은 역할 안에서는 아이디 순
+    role_order = Case(When(role=Role.ADMIN, then=0), When(role=Role.PURCHASER, then=1), default=2,
+                      output_field=IntegerField())
+    qs = User.objects.prefetch_related("partners").order_by(role_order, "username")
     q = request.GET.get("q", "").strip()
     role = request.GET.get("role", "")
+    status = request.GET.get("status", "")
     if q:
         qs = qs.filter(Q(username__icontains=q) | Q(display_name__icontains=q) | Q(partners__card_name__icontains=q)).distinct()
     if role:
         qs = qs.filter(role=role)
+    if status in ("active", "inactive"):
+        qs = qs.filter(is_active=(status == "active"))
     return render(request, "accounts/user_list.html", {
-        "users": qs, "locked": locked_usernames(), "q": q, "role": role, "roles": Role.choices,
+        "users": qs, "locked": locked_usernames(), "q": q, "role": role, "roles": Role.choices, "status": status,
     })
 
 
@@ -185,11 +191,54 @@ def user_edit(request, pk):
             log_activity(request, "user_update", user.username, before=before, after=after)
             messages.success(request, "계정을 저장했습니다.")
             return redirect("accounts:user_list")
+    return _render_edit(request, target, form)
+
+
+def _render_edit(request, target, form=None, pw_form=None):
     recent = LoginEvent.objects.filter(Q(user=target) | Q(username=target.username))[:20]
     return render(request, "accounts/user_form.html", {
-        "form": form, "title": f"계정 수정: {target.username}", "target": target, "recent": recent,
-        "is_locked": target.username in locked_usernames(),
+        "form": form or UserForm(instance=target), "title": f"계정 수정: {target.username}", "target": target,
+        "recent": recent, "is_locked": target.username in locked_usernames(),
+        "is_self": target == request.user,
+        "pw_form": pw_form or AdminSetPasswordForm(target),
     })
+
+
+@require_POST
+@role_required(Role.ADMIN)
+def user_set_active(request, pk):
+    """사용 중지 / 다시 사용. 중지하면 로그인이 막히고, 이미 열린 화면도 다음 클릭에서 로그아웃된다."""
+    target = get_object_or_404(User, pk=pk)
+    active = request.POST.get("active") == "1"
+    if target == request.user:
+        messages.error(request, "자기 계정은 사용 중지할 수 없습니다.")
+    elif target.is_active != active:
+        target.is_active = active
+        target.save(update_fields=["is_active"])
+        if active:
+            axes_reset(username=target.username)
+        log_activity(request, "user_activate" if active else "user_deactivate", target.username)
+        messages.success(request, f"{target.username} 계정을 " + ("다시 쓸 수 있게 했습니다." if active else "사용 중지했습니다. 이제 로그인할 수 없습니다."))
+    return redirect("accounts:user_edit", pk=pk)
+
+
+@require_POST
+@role_required(Role.ADMIN)
+def user_set_password(request, pk):
+    """관리자가 새 비밀번호를 직접 정한다. 자기 비밀번호는 '비밀번호 변경' 화면에서 바꾼다."""
+    target = get_object_or_404(User, pk=pk)
+    if target == request.user:
+        messages.error(request, "자기 비밀번호는 위쪽 메뉴의 비밀번호 변경에서 바꿔 주세요.")
+        return redirect("accounts:user_edit", pk=pk)
+    pw_form = AdminSetPasswordForm(target, request.POST)
+    if not pw_form.is_valid():
+        return _render_edit(request, target, pw_form=pw_form)
+    pw_form.save()
+    axes_reset(username=target.username)
+    log_activity(request, "user_password_set", target.username, must_change=target.must_change_password)
+    messages.success(request, f"{target.username} 계정의 비밀번호를 바꿨습니다."
+                     + (" 다음 로그인 때 사용자가 새로 바꾸게 됩니다." if target.must_change_password else ""))
+    return redirect("accounts:user_edit", pk=pk)
 
 
 @require_POST

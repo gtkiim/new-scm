@@ -35,10 +35,41 @@
       <p><span class="badge bad">잠김</span> 비밀번호 실패로 잠겨 있습니다.</p>
       <form method="post" action="{% url 'accounts:user_unlock' target.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button type="submit">잠금 풀기</button></form>
     {% endif %}
+    <p>상태:
+      {% if not target.is_active %}<span class="badge muted">사용 중지</span>
+      {% elif is_locked %}<span class="badge bad">잠김</span>
+      {% else %}<span class="badge ok">사용</span>{% endif %}</p>
+    {% if is_self %}
+      <p class="muted"><small>자기 계정은 사용 중지할 수 없습니다. 비밀번호는 위쪽 메뉴의 비밀번호 변경에서 바꿉니다.</small></p>
+    {% elif target.is_active %}
+      <form method="post" action="{% url 'accounts:user_set_active' target.pk %}" onsubmit="return confirm('{{ target.username }} 계정을 사용 중지할까요? 바로 로그인할 수 없게 되고, 지금 열려 있는 화면도 로그아웃됩니다. 기록은 그대로 남습니다.')">
+        {% csrf_token %}<input type="hidden" name="active" value="0"><button type="submit" class="contrast">사용 중지</button>
+      </form>
+    {% else %}
+      <form method="post" action="{% url 'accounts:user_set_active' target.pk %}">
+        {% csrf_token %}<input type="hidden" name="active" value="1"><button type="submit">다시 사용하게 하기</button>
+      </form>
+    {% endif %}
+  </article>
+  {% if not is_self %}
+  <article id="set-password">
+    <header>비밀번호 바꾸기</header>
+    <form method="post" action="{% url 'accounts:user_set_password' target.pk %}#set-password">
+      {% csrf_token %}
+      {% if pw_form.non_field_errors %}<div class="notice error">{{ pw_form.non_field_errors|join:" " }}</div>{% endif %}
+      <label>{{ pw_form.new_password1.label }} {{ pw_form.new_password1 }}</label>{{ pw_form.new_password1.errors }}
+      <label>{{ pw_form.new_password2.label }} {{ pw_form.new_password2 }}</label>{{ pw_form.new_password2.errors }}
+      <label>{{ pw_form.must_change }} {{ pw_form.must_change.label }}</label>
+      <small class="muted">10자 이상, 최근 3개와 다르게. 사용자에게 알려 준 비밀번호를 그대로 쓰게 하려면 체크를 빼세요.</small>
+      <button type="submit">비밀번호 바꾸기</button>
+    </form>
+    <hr>
+    <p class="muted"><small>새 비밀번호를 정하기 어려우면 임시 비밀번호를 자동으로 만듭니다.</small></p>
     <form method="post" action="{% url 'accounts:user_reset_password' target.pk %}" onsubmit="return confirm('임시 비밀번호를 새로 만들까요? 지금 비밀번호는 더 이상 쓸 수 없습니다.')">
-      {% csrf_token %}<button type="submit" class="secondary">비밀번호 초기화</button>
+      {% csrf_token %}<button type="submit" class="secondary">임시 비밀번호 만들기</button>
     </form>
   </article>
+  {% endif %}
   <h2 class="section">최근 로그인 기록</h2>
   <table class="striped"><tbody>
     {% for e in recent %}<tr><td>{{ e.at|date:"m-d H:i" }}</td><td>{{ e.get_kind_display }}</td><td>{{ e.ip|default:"" }}</td></tr>
