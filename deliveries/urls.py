@@ -7,6 +7,7 @@ urlpatterns = [
     path("", views.delivery_list, name="list"),
     path("new/", views.delivery_create, name="create"),
     path("print/", views.delivery_print_many, name="print_many"),
+    path("returns/", views.return_list, name="returns"),
     path("bulk/", views.delivery_bulk, name="bulk"),
     path("<int:pk>/", views.delivery_detail, name="detail"),
     path("<int:pk>/print/", views.delivery_print, name="print"),

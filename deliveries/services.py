@@ -302,3 +302,76 @@ def canceled_po_nums(d):
         PurchaseOrder.objects.filter(doc_entry__in=entries, status=PurchaseOrder.Status.CANCELED)
         .order_by("doc_num").values_list("doc_num", flat=True)
     )
+
+
+# ── 반품확인 (구매담당): SAP B1 구매 반품(ORPD/RPD1) 복사본을 읽기만 함 ──
+
+RECEIPT_OBJECT_TYPE = 20  # RPD1.BaseType: 20 = 입고(OPDN)
+PO_OBJECT_TYPE = 22  # RPD1.BaseType: 22 = 발주(OPOR)
+
+
+def return_lines(date_from=None, date_to=None, partner="", q="", item="", canceled=""):
+    """반품 줄 목록. canceled: ""(취소 문서 빼고), "all"(모두), "Y"(취소 문서만)."""
+    from sap.models import GoodsReceipt, GoodsReturnLine
+
+    qs = GoodsReturnLine.objects.select_related("ret")
+    if canceled == "Y":
+        qs = qs.filter(ret__canceled=True)
+    elif canceled != "all":
+        qs = qs.filter(ret__canceled=False)
+    if date_from:
+        qs = qs.filter(ret__doc_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(ret__doc_date__lte=date_to)
+    if partner:
+        qs = qs.filter(ret__partner_code=partner)
+    if item:
+        qs = qs.filter(Q(item_code__icontains=item) | Q(description__icontains=item))
+    if q:
+        cond = Q(ret__num_at_card__icontains=q) | Q(ret__comments__icontains=q)
+        if q.isdigit():
+            n = int(q)
+            cond |= Q(ret__doc_num=n)
+            rec = list(GoodsReceipt.objects.filter(doc_num=n).values_list("doc_entry", flat=True))
+            cond |= Q(base_type=RECEIPT_OBJECT_TYPE, base_entry__in=rec)
+            po = list(PurchaseOrder.objects.filter(doc_num=n).values_list("doc_entry", flat=True))
+            cond |= Q(base_type=PO_OBJECT_TYPE, base_entry__in=po)
+            rec_from_po = GoodsReceiptLine.objects.filter(base_entry__in=po).values_list("receipt_id", flat=True)
+            cond |= Q(base_type=RECEIPT_OBJECT_TYPE, base_entry__in=rec_from_po)
+        qs = qs.filter(cond)
+    return qs.order_by("-ret__doc_date", "-ret__doc_entry", "line_num")
+
+
+def attach_return_refs(lines):
+    """화면에 보일 반품 줄에 거래처명, 원본 입고번호, 발주번호, 납품서 번호를 붙입니다."""
+    from sap.models import BusinessPartner, GoodsReceipt, Item
+
+    lines = list(lines)
+    rec_keys = {(l.base_entry, l.base_line) for l in lines if l.base_type == RECEIPT_OBJECT_TYPE and l.base_entry}
+    receipts = {r.doc_entry: r for r in GoodsReceipt.objects.filter(doc_entry__in={k[0] for k in rec_keys})}
+    rlines = {
+        (rl.receipt_id, rl.line_num): rl
+        for rl in GoodsReceiptLine.objects.filter(receipt_id__in=receipts).prefetch_related("matches__delivery_line__delivery")
+    }
+    po_entries = {rl.base_entry for rl in rlines.values() if rl.base_entry}
+    po_entries |= {l.base_entry for l in lines if l.base_type == PO_OBJECT_TYPE and l.base_entry}
+    pos = dict(PurchaseOrder.objects.filter(doc_entry__in=po_entries).values_list("doc_entry", "doc_num"))
+    names = dict(BusinessPartner.objects.filter(card_code__in={l.ret.partner_code for l in lines})
+                 .values_list("card_code", "card_name"))
+    items = dict(Item.objects.filter(item_code__in={l.item_code for l in lines if not l.description})
+                 .values_list("item_code", "item_name"))
+    for l in lines:
+        l.partner_name = l.ret.partner_name or names.get(l.ret.partner_code, l.ret.partner_code)
+        l.item_name = l.description or items.get(l.item_code, "")
+        l.receipt = l.po_entry = l.po_num = None
+        l.deliveries = []
+        if l.base_type == RECEIPT_OBJECT_TYPE:
+            l.receipt = receipts.get(l.base_entry)
+            rl = rlines.get((l.base_entry, l.base_line))
+            if rl is not None:
+                l.po_entry = rl.base_entry
+                l.deliveries = sorted({m.delivery_line.delivery for m in rl.matches.all()}, key=lambda d: d.number)
+        elif l.base_type == PO_OBJECT_TYPE:
+            l.po_entry = l.base_entry
+        l.po_num = pos.get(l.po_entry)
+    return lines

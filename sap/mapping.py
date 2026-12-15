@@ -149,11 +149,32 @@ def return_fields(r):
     return int(r["DocEntry"]), {
         "doc_num": int(r["DocNum"]),
         "partner_code": r.get("CardCode") or "",
+        "partner_name": (r.get("CardName") or "")[:200],
         "doc_date": _date(r["DocDate"]),
+        "num_at_card": (r.get("NumAtCard") or "").strip()[:100],
+        "comments": r.get("Comments") or "",
+        "doc_total": _dec(r.get("DocTotal")),
+        "currency": r.get("DocCur") or "",
         "canceled": str(r.get("CANCELED") or "N").upper() in ("Y", "C"),
         "sap_updated_at": sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")),
     }
 
 
+def _int_or_none(v):
+    return int(v) if v not in (None, "", -1) else None
+
+
 def return_line_fields(r):
-    return int(r["LineNum"]), {"item_code": r.get("ItemCode") or "", "quantity": _dec(r.get("Quantity"))}
+    base_type = _int_or_none(r.get("BaseType"))
+    has_base = base_type is not None and base_type > 0
+    return int(r["LineNum"]), {
+        "item_code": r.get("ItemCode") or "",
+        "description": (r.get("Dscription") or "")[:200],
+        "quantity": _dec(r.get("Quantity")),
+        "unit": (r.get("unitMsr") or "")[:20],
+        "price": _dec(r.get("Price")),
+        "line_total": _dec(r.get("LineTotal")),
+        "base_type": base_type if has_base else None,
+        "base_entry": _int_or_none(r.get("BaseEntry")) if has_base else None,
+        "base_line": _int_or_none(r.get("BaseLine")) if has_base else None,
+    }

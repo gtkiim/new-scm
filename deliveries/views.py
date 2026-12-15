@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -278,3 +278,42 @@ def delivery_cancel(request, pk):
         services.cancel(request, d, form.cleaned_data["reason"])
         messages.success(request, f"{d.number}을(를) 취소했습니다. 발주 잔량이 다시 납품 가능으로 돌아갑니다.")
     return redirect("deliveries:detail", d.pk)
+
+
+RETURN_CANCELED_CHOICES = [("", "취소 문서 빼고"), ("all", "모두"), ("Y", "취소 문서만")]
+
+
+def _parse_date(value, default):
+    try:
+        return date.fromisoformat(value) if value else default
+    except ValueError:
+        return default
+
+
+@role_required(Role.PURCHASER)
+def return_list(request):
+    """반품확인: SAP B1에서 구매 반품(ORPD) 처리된 품목을 한 줄씩 봅니다. 읽기만 함."""
+    from sap.models import GoodsReturn
+
+    g = request.GET
+    today = timezone.localdate()
+    date_from = _parse_date(g.get("date_from"), today - timedelta(days=90))
+    date_to = _parse_date(g.get("date_to"), today)
+    partner, canceled = g.get("partner", ""), g.get("canceled", "")
+    q, item = g.get("q", "").strip(), g.get("item", "").strip()
+    qs = services.return_lines(date_from, date_to, partner, q, item, canceled)
+    totals = qs.aggregate(qty=Sum("quantity"), amt=Sum("line_total"))
+    totals["docs"] = qs.values("ret_id").distinct().count()
+    page = Paginator(qs, 50).get_page(g.get("page"))
+    start = (page.number - 1) * 50
+    rows = services.attach_return_refs(page.object_list)
+    for i, ln in enumerate(rows, start=start + 1):
+        ln.no = i
+    codes = GoodsReturn.objects.values_list("partner_code", flat=True).distinct()
+    params = {k: v for k, v in g.items() if k != "page" and v}
+    return render(request, "deliveries/returns.html", {
+        "page": page, "rows": rows, "totals": totals, "querystring": urlencode(params),
+        "date_from": date_from, "date_to": date_to, "partner": partner, "q": q, "item": item,
+        "canceled": canceled, "canceled_choices": RETURN_CANCELED_CHOICES,
+        "partners": BusinessPartner.objects.filter(card_code__in=codes).order_by("card_name"),
+    })

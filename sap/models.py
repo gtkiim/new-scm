@@ -191,12 +191,17 @@ class GoodsReceiptLine(models.Model):
 
 
 class GoodsReturn(models.Model):
-    """SAP 구매 반품(ORPD). 업체 평가의 불량률(반품 수량 ÷ 입고 수량)에 씀."""
+    """SAP 구매 반품(ORPD). 구매담당 반품확인 화면, 업체 평가의 불량률(반품 수량 ÷ 입고 수량)에 씀."""
 
     doc_entry = models.IntegerField("SAP 문서번호", primary_key=True)  # ORPD.DocEntry
     doc_num = models.IntegerField("반품번호", db_index=True)
     partner_code = models.CharField("거래처코드", max_length=50, db_index=True)
+    partner_name = models.CharField("거래처명", max_length=200, blank=True)  # ORPD.CardName
     doc_date = models.DateField("반품일", db_index=True)
+    num_at_card = models.CharField("거래처 참조번호", max_length=100, blank=True)  # ORPD.NumAtCard
+    comments = models.TextField("비고", blank=True)  # ORPD.Comments
+    doc_total = models.DecimalField("합계", max_digits=19, decimal_places=4, default=0)  # ORPD.DocTotal
+    currency = models.CharField("통화", max_length=10, blank=True)  # ORPD.DocCur
     canceled = models.BooleanField("취소", default=False)
     sap_updated_at = models.DateTimeField(null=True, blank=True)
     synced_at = models.DateTimeField(auto_now=True)
@@ -211,7 +216,14 @@ class GoodsReturnLine(models.Model):
     ret = models.ForeignKey(GoodsReturn, on_delete=models.CASCADE, related_name="lines")
     line_num = models.IntegerField()
     item_code = models.CharField(max_length=50, blank=True)
+    description = models.CharField("품목명", max_length=200, blank=True)  # RPD1.Dscription
     quantity = models.DecimalField(max_digits=19, decimal_places=4)
+    unit = models.CharField("단위", max_length=20, blank=True)  # RPD1.unitMsr
+    price = models.DecimalField("단가", max_digits=19, decimal_places=4, default=0)  # RPD1.Price
+    line_total = models.DecimalField("금액", max_digits=19, decimal_places=4, default=0)  # RPD1.LineTotal
+    base_type = models.IntegerField("원본 문서 종류", null=True, blank=True)  # RPD1.BaseType (20 = 입고, 22 = 발주)
+    base_entry = models.IntegerField("원본 SAP 문서번호", null=True, blank=True, db_index=True)  # RPD1.BaseEntry
+    base_line = models.IntegerField("원본 줄", null=True, blank=True)  # RPD1.BaseLine
 
     class Meta:
         ordering = ["ret", "line_num"]

@@ -236,7 +236,10 @@ class HanaSource(SapSource):
         )
 
     def goods_returns(self, updated_since, doc_date_from):
-        sql = f'SELECT "DocEntry","DocNum","CardCode","DocDate","CANCELED","UpdateDate","UpdateTS" FROM {self.t("ORPD")} '
+        sql = (
+            f'SELECT "DocEntry","DocNum","CardCode","CardName","DocDate","NumAtCard","Comments","DocTotal","DocCur",'
+            f'"CANCELED","UpdateDate","UpdateTS" FROM {self.t("ORPD")} '
+        )
         if updated_since:
             sql += 'WHERE "UpdateDate" >= ?'
             params = (updated_since,)
@@ -246,7 +249,10 @@ class HanaSource(SapSource):
         return list(self._query(sql, params))
 
     def goods_return_lines(self, doc_entries):
-        sql = f'SELECT "DocEntry","LineNum","ItemCode","Quantity" FROM {self.t("RPD1")} WHERE "DocEntry" IN ({{marks}})'
+        sql = (
+            f'SELECT "DocEntry","LineNum","ItemCode","Dscription","Quantity","unitMsr","Price","LineTotal",'
+            f'"BaseType","BaseEntry","BaseLine" FROM {self.t("RPD1")} WHERE "DocEntry" IN ({{marks}})'
+        )
         return self._chunked(sql, [int(x) for x in doc_entries])
 
     def item_usage(self, date_from, date_to):
