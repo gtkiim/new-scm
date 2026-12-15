@@ -164,7 +164,7 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
 
     oitt, itt1 = add_mrp_data(oitm, por1, supplier_groups, seed)
     wor1 = production_order_lines(owor)
-    orpd, rpd1 = add_returns(opdn, pdn1, seed)
+    orpd, rpd1 = add_returns(opdn, pdn1, seed, por1, ocrd)
     oinm = add_usage(oitm, today, seed)
 
     return {"_meta": {"generated_for": _iso(today), "seed": seed, "note": "가짜 테스트 데이터"},
@@ -172,9 +172,15 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
             "OITT": oitt, "ITT1": itt1, "WOR1": wor1, "ORPD": orpd, "RPD1": rpd1, "OINM": oinm}
 
 
-def add_returns(opdn, pdn1, seed):
+RETURN_REASONS = ["외관 불량(찍힘)", "치수 불량", "수량 초과 입고", "도금 불량", "포장 파손", ""]
+
+
+def add_returns(opdn, pdn1, seed, por1=(), ocrd=()):
     """구매 반품(ORPD/RPD1): 입고의 일부를 불량으로 되돌려 보냄. 업체마다 불량 정도를 다르게."""
     rnd = random.Random(seed * 17 + 3)
+    why = random.Random(seed * 19 + 5)  # 비고 문구용 (위 rnd 순서를 바꾸지 않게 따로)
+    po_lines = {(ln["DocEntry"], ln["LineNum"]): ln for ln in por1}
+    names = {bp["CardCode"]: bp.get("CardName", "") for bp in ocrd}
     orpd, rpd1 = [], []
     entry, num = 12000, 61000
     for rec in opdn:
@@ -186,10 +192,16 @@ def add_returns(opdn, pdn1, seed):
         entry += 1
         num += 1
         d = date.fromisoformat(rec["DocDate"]) + timedelta(days=rnd.choice([1, 2, 3]))
-        orpd.append({"DocEntry": entry, "DocNum": num, "CardCode": rec["CardCode"], "DocDate": _iso(d),
-                     "CANCELED": "N", "UpdateDate": _iso(d), "UpdateTS": 120000})
         qty = max(1, round(ln["Quantity"] * rnd.choice([0.01, 0.02, 0.05, 0.1])))
-        rpd1.append({"DocEntry": entry, "LineNum": 0, "ItemCode": ln["ItemCode"], "Quantity": qty})
+        po_ln = po_lines.get((ln.get("BaseEntry"), ln.get("BaseLine")), {})
+        price = po_ln.get("Price", 0)
+        orpd.append({"DocEntry": entry, "DocNum": num, "CardCode": rec["CardCode"],
+                     "CardName": names.get(rec["CardCode"], ""), "DocDate": _iso(d), "NumAtCard": "",
+                     "Comments": why.choice(RETURN_REASONS), "DocTotal": round(qty * price), "DocCur": "KRW",
+                     "CANCELED": "N", "UpdateDate": _iso(d), "UpdateTS": 120000})
+        rpd1.append({"DocEntry": entry, "LineNum": 0, "ItemCode": ln["ItemCode"], "Dscription": po_ln.get("Dscription", ""),
+                     "Quantity": qty, "unitMsr": po_ln.get("unitMsr", ""), "Price": price, "LineTotal": round(qty * price),
+                     "BaseType": 20, "BaseEntry": rec["DocEntry"], "BaseLine": ln["LineNum"]})
     return orpd, rpd1
 
 

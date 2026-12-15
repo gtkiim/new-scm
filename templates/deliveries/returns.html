@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}반품확인{% endblock %}
+{% block content %}
+<h1 class="page-title">반품확인</h1>
+<p class="muted">ERP에서 구매 반품 처리한 품목입니다. 약 5분마다 ERP에서 가져오며, 이 화면에서는 보기만 합니다.</p>
+<form method="get" class="search-panel">
+  <label class="sp-field sp-date"><span>반품일</span><input type="date" name="date_from" value="{{ date_from|date:'Y-m-d' }}"><em>~</em><input type="date" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></label>
+  <label class="sp-field"><span>업체</span><select name="partner"><option value="">전체</option>
+    {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>
+  <label class="sp-field"><span>문서번호</span><input name="q" value="{{ q }}" placeholder="반품·입고·발주번호, 비고"></label>
+  <label class="sp-field"><span>자재번호</span><input name="item" value="{{ item }}" placeholder="품목코드 또는 자재명"></label>
+  <label class="sp-field"><span>취소 문서</span><select name="canceled">{% for v, l in canceled_choices %}<option value="{{ v }}" {% if v == canceled %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <div class="sp-actions"><button type="submit" class="btn-search">Search</button><a href="{% url 'deliveries:returns' %}" role="button" class="btn-reset">Reset</a></div>
+</form>
+
+<div class="result-bar">
+  <span class="muted">Results : <strong>{{ page.paginator.count|intcomma }}</strong> 줄 · 반품 문서 <strong>{{ totals.docs|intcomma }}</strong>건</span>
+</div>
+<div class="overflow"><table class="grid-table">
+  <thead><tr><th class="c">No</th><th class="c">반품번호</th><th class="c">반품일</th><th class="c">업체명</th>
+    <th class="c">품목코드</th><th>자재명</th><th class="num">반품수량</th><th class="c">단위</th><th class="num">단가</th><th class="num">금액</th>
+    <th class="c">입고번호</th><th class="c">발주번호</th><th class="c">납품서번호</th><th>비고</th><th class="c">상태</th></tr></thead>
+  <tbody>
+  {% for l in rows %}
+  <tr>
+    <td class="c muted">{{ l.no }}</td>
+    <td class="c">{{ l.ret.doc_num }}</td>
+    <td class="c">{{ l.ret.doc_date|date:"Y-m-d" }}</td>
+    <td class="c">{{ l.partner_name }}</td>
+    <td class="c">{{ l.item_code }}</td><td>{{ l.item_name }}</td>
+    <td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td>
+    <td class="c">{{ l.unit }}</td>
+    <td class="num">{{ l.price|floatformat:-2|intcomma }}</td>
+    <td class="num">{{ l.line_total|floatformat:0|intcomma }}</td>
+    <td class="c">{{ l.receipt.doc_num|default:"-" }}</td>
+    <td class="c">{% if l.po_num %}<a href="{% url 'orders:po_detail' l.po_entry %}">{{ l.po_num }}</a>{% else %}-{% endif %}</td>
+    <td class="c">{% for d in l.deliveries %}<a href="{% url 'deliveries:detail' d.pk %}">{{ d.number }}</a>{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}</td>
+    <td>{{ l.ret.comments|truncatechars:40 }}{% if l.ret.num_at_card %} <span class="muted">({{ l.ret.num_at_card }})</span>{% endif %}</td>
+    <td class="c">{% if l.ret.canceled %}<span class="pill muted">취소</span>{% else %}<span class="pill bad">반품</span>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="15" class="muted c">이 기간에 반품이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+  {% if page.paginator.count %}<tfoot><tr><th class="c">합계</th><th colspan="5"></th>
+    <th class="num">{{ totals.qty|floatformat:-2|intcomma }}</th><th colspan="2"></th><th class="num">{{ totals.amt|floatformat:0|intcomma }}</th><th colspan="5"></th></tr></tfoot>{% endif %}
+</table></div>
+{% include "_pagination.html" %}
+{% endblock %}
