@@ -172,6 +172,7 @@ def generate(today: date | None = None, seed: int = 42) -> dict:
             "OITT": oitt, "ITT1": itt1, "WOR1": wor1, "ORPD": orpd, "RPD1": rpd1, "OINM": oinm}
 
 
+RETURN_BUYERS = ["-담당자 없음-", "김구매", "박자재"]  # SlpCode -1, 1, 2
 RETURN_REASONS = ["외관 불량(찍힘)", "치수 불량", "수량 초과 입고", "도금 불량", "포장 파손", ""]
 
 
@@ -198,6 +199,7 @@ def add_returns(opdn, pdn1, seed, por1=(), ocrd=()):
         orpd.append({"DocEntry": entry, "DocNum": num, "CardCode": rec["CardCode"],
                      "CardName": names.get(rec["CardCode"], ""), "DocDate": _iso(d), "NumAtCard": "",
                      "Comments": why.choice(RETURN_REASONS), "DocTotal": round(qty * price), "DocCur": "KRW",
+                     "SlpCode": (entry % 3) or -1, "SlpName": RETURN_BUYERS[entry % 3], "U_NAME": "이입고",
                      "CANCELED": "N", "UpdateDate": _iso(d), "UpdateTS": 120000})
         rpd1.append({"DocEntry": entry, "LineNum": 0, "ItemCode": ln["ItemCode"], "Dscription": po_ln.get("Dscription", ""),
                      "Quantity": qty, "unitMsr": po_ln.get("unitMsr", ""), "Price": price, "LineTotal": round(qty * price),

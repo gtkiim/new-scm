@@ -236,15 +236,19 @@ class HanaSource(SapSource):
         )
 
     def goods_returns(self, updated_since, doc_date_from):
+        # 반품담당자: 문서의 구매 담당자(OSLP.SlpName), 없으면 문서를 만든 사용자(OUSR.U_NAME)
         sql = (
-            f'SELECT "DocEntry","DocNum","CardCode","CardName","DocDate","NumAtCard","Comments","DocTotal","DocCur",'
-            f'"CANCELED","UpdateDate","UpdateTS" FROM {self.t("ORPD")} '
+            f'SELECT T0."DocEntry",T0."DocNum",T0."CardCode",T0."CardName",T0."DocDate",T0."NumAtCard",T0."Comments",'
+            f'T0."DocTotal",T0."DocCur",T0."CANCELED",T0."UpdateDate",T0."UpdateTS",'
+            f'T0."SlpCode",T1."SlpName",T2."U_NAME" '
+            f'FROM {self.t("ORPD")} T0 LEFT JOIN {self.t("OSLP")} T1 ON T0."SlpCode" = T1."SlpCode" '
+            f'LEFT JOIN {self.t("OUSR")} T2 ON T0."UserSign" = T2."USERID" '
         )
         if updated_since:
-            sql += 'WHERE "UpdateDate" >= ?'
+            sql += 'WHERE T0."UpdateDate" >= ?'
             params = (updated_since,)
         else:
-            sql += 'WHERE "DocDate" >= ?'
+            sql += 'WHERE T0."DocDate" >= ?'
             params = (doc_date_from,)
         return list(self._query(sql, params))
 

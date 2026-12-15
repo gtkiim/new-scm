@@ -202,6 +202,8 @@ class GoodsReturn(models.Model):
     comments = models.TextField("비고", blank=True)  # ORPD.Comments
     doc_total = models.DecimalField("합계", max_digits=19, decimal_places=4, default=0)  # ORPD.DocTotal
     currency = models.CharField("통화", max_length=10, blank=True)  # ORPD.DocCur
+    buyer_name = models.CharField("구매 담당자", max_length=100, blank=True)  # ORPD.SlpCode → OSLP.SlpName
+    created_by_name = models.CharField("작성자", max_length=100, blank=True)  # ORPD.UserSign → OUSR.U_NAME
     canceled = models.BooleanField("취소", default=False)
     sap_updated_at = models.DateTimeField(null=True, blank=True)
     synced_at = models.DateTimeField(auto_now=True)
@@ -210,6 +212,11 @@ class GoodsReturn(models.Model):
         ordering = ["-doc_date", "-doc_entry"]
         verbose_name = "SAP 구매 반품"
         verbose_name_plural = "SAP 구매 반품"
+
+    @property
+    def handler(self):
+        """반품담당자: 반품 문서의 구매 담당자, 없으면 ERP에서 문서를 만든 사람."""
+        return self.buyer_name or self.created_by_name
 
 
 class GoodsReturnLine(models.Model):

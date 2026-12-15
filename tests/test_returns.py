@@ -91,3 +91,20 @@ def test_resync_after_watermark_reset(synced):
     run = run_sync(source=MockSource(synced))
     assert run.success, run.error
     assert not GoodsReturnLine.objects.filter(description="").exists()
+
+
+def test_handler_shown(users, login):
+    """반품담당자: 구매 담당자(OSLP), 담당자 없음(-1)이면 문서 작성자(OUSR)."""
+    _, f = mapping.return_fields({"DocEntry": 1, "DocNum": 1, "DocDate": "2026-12-01", "SlpCode": -1,
+                                  "SlpName": "-담당자 없음-", "U_NAME": "이입고"})
+    assert f["buyer_name"] == "" and f["created_by_name"] == "이입고"
+    with_buyer = GoodsReturn.objects.exclude(buyer_name="").first()
+    without = GoodsReturn.objects.filter(buyer_name="").first()
+    assert with_buyer and without and without.handler == "이입고"
+    c = login(users["buyer"])
+    body = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01", "canceled": "all"}).content.decode()
+    assert "반품담당자" in body and with_buyer.buyer_name in body
+    body = c.get(reverse("deliveries:return_detail", args=[with_buyer.pk])).content.decode()
+    assert with_buyer.buyer_name in body
+    docs = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01", "q": with_buyer.buyer_name}).context["docs"]
+    assert docs and all(d.buyer_name == with_buyer.buyer_name for d in docs)

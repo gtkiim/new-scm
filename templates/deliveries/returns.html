@@ -8,7 +8,7 @@
   <label class="sp-field sp-date"><span>반품일</span><input type="date" name="date_from" value="{{ date_from|date:'Y-m-d' }}"><em>~</em><input type="date" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></label>
   <label class="sp-field"><span>업체</span><select name="partner"><option value="">전체</option>
     {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>
-  <label class="sp-field"><span>문서번호</span><input name="q" value="{{ q }}" placeholder="반품·입고·발주번호, 비고"></label>
+  <label class="sp-field"><span>문서번호</span><input name="q" value="{{ q }}" placeholder="반품·발주번호, 담당자"></label>
   <label class="sp-field"><span>자재번호</span><input name="item" value="{{ item }}" placeholder="품목코드 또는 자재명"></label>
   <label class="sp-field"><span>취소 문서</span><select name="canceled">{% for v, l in canceled_choices %}<option value="{{ v }}" {% if v == canceled %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
   <div class="sp-actions"><button type="submit" class="btn-search">Search</button><a href="{% url 'deliveries:returns' %}" role="button" class="btn-reset">Reset</a></div>
@@ -18,7 +18,7 @@
   <span class="muted">Results : <strong>{{ page.paginator.count|intcomma }}</strong>건 · 반품번호를 누르면 세부 내역이 나옵니다.</span>
 </div>
 <div class="overflow"><table class="grid-table">
-  <thead><tr><th class="c">No</th><th class="c">반품번호</th><th class="c">반품일</th><th>업체명</th></tr></thead>
+  <thead><tr><th class="c">No</th><th class="c">반품번호</th><th class="c">반품일</th><th>업체명</th><th class="c">반품담당자</th></tr></thead>
   <tbody>
   {% for d in docs %}
   <tr>
@@ -26,8 +26,9 @@
     <td class="c"><a href="{% url 'deliveries:return_detail' d.doc_entry %}?back={{ back|urlencode }}">{{ d.doc_num }}</a>{% if d.canceled %} <span class="pill muted">취소</span>{% endif %}</td>
     <td class="c">{{ d.doc_date|date:"Y-m-d" }}</td>
     <td>{{ d.name }}</td>
+    <td class="c">{{ d.handler|default:"-" }}</td>
   </tr>
-  {% empty %}<tr><td colspan="4" class="muted c">이 기간에 반품이 없습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="5" class="muted c">이 기간에 반품이 없습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 {% include "_pagination.html" %}
