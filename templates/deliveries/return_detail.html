@@ -10,6 +10,7 @@
 <section class="panel meta-grid">
   <div><span class="muted">업체</span><strong>{{ partner_name }}</strong></div>
   <div><span class="muted">반품일</span><strong>{{ ret.doc_date|date:"Y-m-d" }}</strong></div>
+  <div><span class="muted">반품담당자</span><strong>{{ ret.handler|default:"-" }}</strong>{% if ret.buyer_name and ret.created_by_name and ret.created_by_name != ret.buyer_name %} <small class="muted">ERP 작성 {{ ret.created_by_name }}</small>{% endif %}</div>
   <div><span class="muted">거래처 참조번호</span><strong>{{ ret.num_at_card|default:"-" }}</strong></div>
   <div><span class="muted">합계(ERP)</span><strong>{{ ret.doc_total|floatformat:0|intcomma }} {{ ret.currency }}</strong></div>
 </section>

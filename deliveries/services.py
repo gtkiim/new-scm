@@ -328,7 +328,8 @@ def return_lines(date_from=None, date_to=None, partner="", q="", item="", cancel
     if item:
         qs = qs.filter(Q(item_code__icontains=item) | Q(description__icontains=item))
     if q:
-        cond = Q(ret__num_at_card__icontains=q) | Q(ret__comments__icontains=q)
+        cond = (Q(ret__num_at_card__icontains=q) | Q(ret__comments__icontains=q)
+                | Q(ret__buyer_name__icontains=q) | Q(ret__created_by_name__icontains=q))
         if q.isdigit():
             n = int(q)
             cond |= Q(ret__doc_num=n)

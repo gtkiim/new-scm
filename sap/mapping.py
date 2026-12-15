@@ -145,6 +145,13 @@ def receipt_line_fields(r):
     }
 
 
+def _int_or_none(v):
+    try:
+        return int(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def return_fields(r):
     return int(r["DocEntry"]), {
         "doc_num": int(r["DocNum"]),
@@ -155,13 +162,12 @@ def return_fields(r):
         "comments": r.get("Comments") or "",
         "doc_total": _dec(r.get("DocTotal")),
         "currency": r.get("DocCur") or "",
+        # SlpCode -1 = "담당자 없음"
+        "buyer_name": "" if _int_or_none(r.get("SlpCode")) in (None, -1) else (r.get("SlpName") or "")[:100],
+        "created_by_name": (r.get("U_NAME") or "")[:100],
         "canceled": str(r.get("CANCELED") or "N").upper() in ("Y", "C"),
         "sap_updated_at": sap_timestamp(r.get("UpdateDate"), r.get("UpdateTS")),
     }
-
-
-def _int_or_none(v):
-    return int(v) if v not in (None, "", -1) else None
 
 
 def return_line_fields(r):
