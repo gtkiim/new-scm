@@ -193,6 +193,9 @@ input[aria-invalid=true] { border-color: #B42318 !important; }
 .btn-outline { background: #fff !important; color: var(--scm-text) !important; border: 1px solid var(--scm-border) !important; }
 .warn-text { color: #B54708; } .bad-text { color: #B42318; }
 .grid-table { font-size: 13px; }
+/* 열이 적은 표: 화면 끝까지 늘리지 않고 내용 폭만큼 (예: 반품확인 목록) */
+.grid-table.fit-table { width: auto; table-layout: fixed; }
+.overflow.fit-wrap { display: inline-block; max-width: 100%; vertical-align: top; }
 .grid-table th { background: #F4F6F9; color: var(--scm-text); font-weight: 600; border-bottom: 1px solid var(--scm-border); }
 .grid-table td, .grid-table th { padding: 8px 10px; border-right: 1px solid #EEF1F5; }
 .grid-table tbody tr:hover { background: #F6F9FE; }
