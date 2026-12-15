@@ -34,6 +34,24 @@ def test_menu_and_page_for_buyer(users, login):
     ret = GoodsReturn.objects.filter(canceled=False).first()
     assert str(ret.doc_num) in body
     assert "HOME › 납품관리 › 반품확인" in body
+    # 목록에는 반품번호, 반품일, 업체명만
+    assert "<th>업체명</th>" in body and "<th class=\"num\">반품수량</th>" not in body and "<th>자재명</th>" not in body
+    detail = reverse("deliveries:return_detail", args=[ret.pk])
+    assert detail in body
+
+
+def test_detail_shows_lines(users, login):
+    c = login(users["buyer"])
+    ret = GoodsReturn.objects.filter(canceled=False).first()
+    ln = ret.lines.first()
+    r = c.get(reverse("deliveries:return_detail", args=[ret.pk]), {"back": "/deliveries/returns/?partner=X"})
+    assert r.status_code == 200
+    body = r.content.decode()
+    assert ln.item_code in body and ln.description in body and "반품수량" in body
+    assert "/deliveries/returns/?partner=X" in body
+    assert "HOME › 납품관리 › 반품확인" in body
+    assert c.get(reverse("deliveries:return_detail", args=[999999])).status_code == 404
+    assert c.get(reverse("deliveries:return_detail", args=[ret.pk]), {"back": "https://evil.example"}).context["back"] == reverse("deliveries:returns")
 
 
 def test_search_by_po_number(users, login):
@@ -52,16 +70,17 @@ def test_canceled_hidden_by_default(users, login):
     ret = GoodsReturn.objects.first()
     GoodsReturn.objects.filter(pk=ret.pk).update(canceled=True)
     c = login(users["buyer"])
-    rows = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01"}).context["rows"]
-    assert all(not l.ret.canceled for l in rows)
-    rows = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01", "canceled": "Y"}).context["rows"]
-    assert rows and all(l.ret.canceled for l in rows)
+    docs = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01"}).context["docs"]
+    assert all(not d.canceled for d in docs)
+    docs = c.get(reverse("deliveries:returns"), {"date_from": "2000-01-01", "canceled": "Y"}).context["docs"]
+    assert docs and all(d.canceled for d in docs)
 
 
 def test_vendor_and_admin_cannot_open(users, login):
     for who in ("sup1", "admin"):
         c = login(users[who])
         assert c.get(reverse("deliveries:returns")).status_code == 403
+        assert c.get(reverse("deliveries:return_detail", args=[GoodsReturn.objects.first().pk])).status_code == 403
         assert "반품확인" not in c.get("/").content.decode()
 
 

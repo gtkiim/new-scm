@@ -18,7 +18,7 @@ def build(user):
         {"label": "납품관리", "show": work, "items": [
             _item("dn_new", "납품서 생성", "deliveries:create", [("deliveries", "create")], show=v),
             _item("dn", "납품서 조회/출력", "deliveries:list", [("deliveries", "")]),
-            _item("returns", "반품확인", "deliveries:returns", [("deliveries", "returns")], show=p),
+            _item("returns", "반품확인", "deliveries:returns", [("deliveries", "return")], show=p),
         ]},
         {"label": "품질관리", "show": work, "items": [
             _item("ncr", "시정조치(NCR)", "dashboard:ncr_list", [("dashboard", "ncr_list")]),

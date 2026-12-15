@@ -292,7 +292,7 @@ def _parse_date(value, default):
 
 @role_required(Role.PURCHASER)
 def return_list(request):
-    """반품확인: SAP B1에서 구매 반품(ORPD) 처리된 품목을 한 줄씩 봅니다. 읽기만 함."""
+    """반품확인: SAP B1에서 구매 반품(ORPD) 처리된 문서 목록 (반품번호, 반품일, 업체명). 읽기만 함."""
     from sap.models import GoodsReturn
 
     g = request.GET
@@ -301,19 +301,42 @@ def return_list(request):
     date_to = _parse_date(g.get("date_to"), today)
     partner, canceled = g.get("partner", ""), g.get("canceled", "")
     q, item = g.get("q", "").strip(), g.get("item", "").strip()
-    qs = services.return_lines(date_from, date_to, partner, q, item, canceled)
-    totals = qs.aggregate(qty=Sum("quantity"), amt=Sum("line_total"))
-    totals["docs"] = qs.values("ret_id").distinct().count()
+    lines = services.return_lines(date_from, date_to, partner, q, item, canceled)
+    qs = GoodsReturn.objects.filter(pk__in=lines.values("ret_id")).order_by("-doc_date", "-doc_entry")
     page = Paginator(qs, 50).get_page(g.get("page"))
     start = (page.number - 1) * 50
-    rows = services.attach_return_refs(page.object_list)
-    for i, ln in enumerate(rows, start=start + 1):
-        ln.no = i
+    docs = list(page.object_list)
+    names = dict(BusinessPartner.objects.filter(card_code__in={d.partner_code for d in docs})
+                 .values_list("card_code", "card_name"))
+    for i, d in enumerate(docs, start=start + 1):
+        d.no = i
+        d.name = d.partner_name or names.get(d.partner_code, d.partner_code)
     codes = GoodsReturn.objects.values_list("partner_code", flat=True).distinct()
     params = {k: v for k, v in g.items() if k != "page" and v}
     return render(request, "deliveries/returns.html", {
-        "page": page, "rows": rows, "totals": totals, "querystring": urlencode(params),
+        "page": page, "docs": docs, "querystring": urlencode(params), "back": request.get_full_path(),
         "date_from": date_from, "date_to": date_to, "partner": partner, "q": q, "item": item,
         "canceled": canceled, "canceled_choices": RETURN_CANCELED_CHOICES,
         "partners": BusinessPartner.objects.filter(card_code__in=codes).order_by("card_name"),
+    })
+
+
+@role_required(Role.PURCHASER)
+def return_detail(request, doc_entry):
+    """반품 한 건의 세부 내역 (품목 줄, 원본 입고·발주, 비고)."""
+    from sap.models import GoodsReturn
+
+    ret = GoodsReturn.objects.filter(pk=doc_entry).first()
+    if ret is None:
+        raise Http404
+    rows = services.attach_return_refs(ret.lines.select_related("ret").order_by("line_num"))
+    for i, ln in enumerate(rows, start=1):
+        ln.no = i
+    back = request.GET.get("back", "")
+    return render(request, "deliveries/return_detail.html", {
+        "ret": ret, "rows": rows, "partner_name": rows[0].partner_name if rows else (
+            ret.partner_name or BusinessPartner.objects.filter(pk=ret.partner_code).values_list("card_name", flat=True).first()
+            or ret.partner_code),
+        "total_qty": sum(r.quantity for r in rows), "total_amt": sum(r.line_total for r in rows),
+        "back": back if back.startswith("/") else reverse("deliveries:returns"),
     })
