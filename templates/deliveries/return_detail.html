@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}반품 {{ ret.doc_num }}{% endblock %}
+{% block content %}
+<p><a href="{{ back }}">← 반품 목록</a></p>
+<div class="toolbar">
+  <div><span class="muted">반품</span><h1 style="margin:0">{{ ret.doc_num }} {% if ret.canceled %}<span class="pill muted">취소</span>{% else %}<span class="pill bad">반품</span>{% endif %}</h1></div>
+</div>
+{% if ret.canceled %}<div class="notice info">ERP에서 취소된 반품입니다.</div>{% endif %}
+<section class="panel meta-grid">
+  <div><span class="muted">업체</span><strong>{{ partner_name }}</strong></div>
+  <div><span class="muted">반품일</span><strong>{{ ret.doc_date|date:"Y-m-d" }}</strong></div>
+  <div><span class="muted">거래처 참조번호</span><strong>{{ ret.num_at_card|default:"-" }}</strong></div>
+  <div><span class="muted">합계(ERP)</span><strong>{{ ret.doc_total|floatformat:0|intcomma }} {{ ret.currency }}</strong></div>
+</section>
+{% if ret.comments %}<section class="panel"><span class="muted">비고</span> {{ ret.comments|linebreaksbr }}</section>{% endif %}
+
+<h3>품목 {{ rows|length }}개</h3>
+<div class="overflow"><table class="grid-table">
+  <thead><tr><th class="c">No</th><th class="c">품목코드</th><th>자재명</th><th class="num">반품수량</th><th class="c">단위</th><th class="num">단가</th><th class="num">금액</th>
+    <th class="c">입고번호</th><th class="c">입고일</th><th class="c">발주번호</th><th class="c">납품서번호</th></tr></thead>
+  <tbody>
+  {% for l in rows %}
+  <tr>
+    <td class="c muted">{{ l.no }}</td>
+    <td class="c">{{ l.item_code }}</td><td>{{ l.item_name }}</td>
+    <td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td>
+    <td class="c">{{ l.unit }}</td>
+    <td class="num">{{ l.price|floatformat:-2|intcomma }}</td>
+    <td class="num">{{ l.line_total|floatformat:0|intcomma }}</td>
+    <td class="c">{{ l.receipt.doc_num|default:"-" }}</td>
+    <td class="c">{{ l.receipt.doc_date|date:"Y-m-d"|default:"-" }}</td>
+    <td class="c">{% if l.po_num %}<a href="{% url 'orders:po_detail' l.po_entry %}">{{ l.po_num }}</a>{% else %}-{% endif %}</td>
+    <td class="c">{% for d in l.deliveries %}<a href="{% url 'deliveries:detail' d.pk %}">{{ d.number }}</a>{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="11" class="muted c">품목 줄이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+  {% if rows %}<tfoot><tr><th class="c">합계</th><th colspan="2"></th><th class="num">{{ total_qty|floatformat:-2|intcomma }}</th><th colspan="2"></th>
+    <th class="num">{{ total_amt|floatformat:0|intcomma }}</th><th colspan="4"></th></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}
