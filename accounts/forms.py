@@ -97,3 +97,33 @@ class SetOwnPasswordForm(forms.Form):
         self.user.must_change_password = False
         self.user.save()
         return self.user
+
+
+class AdminSetPasswordForm(forms.Form):
+    """시스템관리자가 다른 사용자의 비밀번호를 직접 정한다. 지금 비밀번호는 묻지 않는다."""
+
+    new_password1 = forms.CharField(label="새 비밀번호", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    new_password2 = forms.CharField(label="새 비밀번호 확인", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    must_change = forms.BooleanField(label="다음 로그인 때 사용자가 비밀번호를 바꾸게 하기", required=False, initial=True)
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        data = super().clean()
+        p1, p2 = data.get("new_password1"), data.get("new_password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("new_password2", "두 비밀번호가 같지 않습니다.")
+        elif p1:
+            try:
+                validate_password(p1, self.user)
+            except forms.ValidationError as e:
+                self.add_error("new_password1", e)
+        return data
+
+    def save(self):
+        self.user.set_password(self.cleaned_data["new_password1"])
+        self.user.must_change_password = self.cleaned_data["must_change"]
+        self.user.save()
+        return self.user

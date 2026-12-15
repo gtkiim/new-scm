@@ -14,6 +14,8 @@ urlpatterns = [
     path("users/upload-form/", views.user_upload_template, name="user_upload_template"),
     path("users/<int:pk>/", views.user_edit, name="user_edit"),
     path("users/<int:pk>/unlock/", views.user_unlock, name="user_unlock"),
+    path("users/<int:pk>/active/", views.user_set_active, name="user_set_active"),
+    path("users/<int:pk>/set-password/", views.user_set_password, name="user_set_password"),
     path("users/<int:pk>/reset-password/", views.user_reset_password, name="user_reset_password"),
     path("history/", views.login_history, name="login_history"),
 ]

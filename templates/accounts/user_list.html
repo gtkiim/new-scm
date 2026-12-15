@@ -5,6 +5,7 @@
 <form method="get" class="filters">
   <label>검색 <input name="q" value="{{ q }}" placeholder="아이디, 이름, 회사명"></label>
   <label>역할 <select name="role"><option value="">전체</option>{% for v, l in roles %}<option value="{{ v }}" {% if v == role %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label>상태 <select name="status"><option value="">전체</option><option value="active" {% if status == "active" %}selected{% endif %}>사용</option><option value="inactive" {% if status == "inactive" %}selected{% endif %}>사용 중지</option></select></label>
   <button type="submit" class="secondary">찾기</button>
 </form>
 <div class="overflow"><table class="striped">
