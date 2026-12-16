@@ -169,7 +169,7 @@ class MrpLine(models.Model):
 
 
 class AssemblyPriority(models.Model):
-    """조립가능 화면의 납기 우선순위. 숫자가 작을수록 먼저 재고를 받음 (없는 오더는 납기순). SCM에만 저장, SAP에는 쓰지 않음."""
+    """조립가능 화면의 납기 우선순위: 1 긴급, 2 우선 (없는 오더는 보통). 긴급 → 우선 → 보통 순, 같은 단계는 납기순으로 재고를 받음. SCM에만 저장, SAP에는 쓰지 않음."""
 
     doc_num = models.IntegerField("생산오더번호", primary_key=True)
     priority = models.PositiveIntegerField("납기 우선순위")

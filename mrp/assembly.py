@@ -27,6 +27,13 @@ READY, PARTIAL, BLOCKED = "ready", "partial", "blocked"
 STATES = [(READY, "바로 가능"), (PARTIAL, "일부 가능"), (BLOCKED, "불가능")]
 IN_HOUSE = "사내"
 NO_KIND = "품종 없음"
+
+# 납기 우선순위 3단계: 긴급 → 우선 → 보통(저장 안 함). 같은 단계 안에서는 납기순
+URGENT, HIGH = 1, 2
+PRIORITY_CHOICES = [(URGENT, "긴급"), (HIGH, "우선")]
+PRIORITY_LABELS = dict(PRIORITY_CHOICES)
+PRIORITY_CLASSES = {URGENT: "urgent", HIGH: "high"}
+NORMAL_LABEL = "보통"
 # 납기 신호등: 남은 날이 14일 넘으면 초록, 14일 이하 노랑, 7일 이하(지난 것 포함) 빨강
 DUE_YELLOW_DAYS, DUE_RED_DAYS = 14, 7
 DUE_LABELS = {"green": "납기 2주 넘게 남음", "yellow": "납기 2주 이내", "red": "납기 1주 이내"}
@@ -76,7 +83,7 @@ class OrderRow:
     vendor_from: str = ""
     kinds: list = field(default_factory=list)  # 품종: 완제품에 켜진 품목 등록정보 이름들 (기본 이름 '품목 등록정보 N'은 뺌)
     vendor_name: str = IN_HOUSE
-    priority: int | None = None
+    priority: int | None = None  # 1 긴급, 2 우선, 없으면 보통
     seq: int = 0
     max_qty: Decimal = ZERO
     component_count: int = 0
@@ -88,6 +95,14 @@ class OrderRow:
         if self.no_lines or self.max_qty <= 0:
             return BLOCKED
         return READY if self.max_qty >= self.remaining else PARTIAL
+
+    @property
+    def priority_label(self):
+        return PRIORITY_LABELS.get(self.priority, NORMAL_LABEL)
+
+    @property
+    def priority_class(self):
+        return PRIORITY_CLASSES.get(self.priority, "normal")
 
     @property
     def kind(self):
