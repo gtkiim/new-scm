@@ -1,6 +1,8 @@
 """MES DB(MS-SQL)에서 생산실적 읽기. 읽기만 하고, MES가 막히지 않도록 잠금 없이(READ UNCOMMITTED) 읽는다.
 
 어느 테이블·열을 읽을지는 서버 .env로 정한다 (MES_RESULT_TABLE, MES_COL_*).
+실적 테이블에 품목코드가 없으면 MES_JOIN_TABLE(예: 작업지시 dbo.P_WO)을 MES_JOIN_KEY(예: WO_NO)로 붙이고,
+그 테이블의 열은 'w.열'로 적는다 (예: MES_COL_ITEM=w.ITEM_CD, MES_FILTER=OP_CD=PACK,w.ORD_TYPE=P).
 처음에는 'python manage.py check_mes'로 후보 테이블과 열을 찾는다."""
 
 import re
@@ -20,6 +22,18 @@ def q(name):
     if not 1 <= len(parts) <= 2 or not all(IDENT.match(p) for p in parts):
         raise ValueError(f"잘못된 이름: {name!r}")
     return ".".join(f"[{p}]" for p in parts)
+
+
+def col(name, joined=False):
+    """열 이름. 'w.열'은 붙인 테이블(MES_JOIN_TABLE), 나머지는 실적 테이블."""
+    n = (name or "").strip()
+    if n[:2].lower() == "w.":
+        if not joined:
+            raise ValueError(f"{name!r}: w.열을 쓰려면 MES_JOIN_TABLE과 MES_JOIN_KEY를 넣어 주세요.")
+        return "w." + q(n[2:])
+    if "." in n:
+        raise ValueError(f"잘못된 열 이름: {name!r}")
+    return ("r." if joined else "") + q(n)
 
 
 def connect(conf=None):
@@ -86,26 +100,42 @@ class MssqlMes(MesSource):
         except Exception:
             pass
 
-    def sql(self):
+    @property
+    def joined(self):
+        return bool(self.conf.get("JOIN_TABLE"))
+
+    def source(self):
+        """FROM 절. 붙일 테이블이 있으면 실적 r, 붙인 테이블 w."""
         c = self.conf
-        d, item, qty = q(c["COL_DATE"]), q(c["COL_ITEM"]), q(c["COL_QTY"])
+        if not self.joined:
+            return q(c["RESULT_TABLE"])
+        key = c.get("JOIN_KEY") or ""
+        if not key:
+            raise ValueError("MES_JOIN_TABLE을 쓰려면 MES_JOIN_KEY(두 테이블에 같은 이름으로 있는 열)도 넣어 주세요.")
+        return f"{q(c['RESULT_TABLE'])} r JOIN {q(c['JOIN_TABLE'])} w ON w.{q(key)} = r.{q(key)}"
+
+    def where(self):
+        j = self.joined
+        return "".join(f" AND {col(name, j)} = %s" for name, _ in filters(self.conf.get("FILTER")))
+
+    def sql(self):
+        c, j = self.conf, self.joined
+        d, item, qty = col(c["COL_DATE"], j), col(c["COL_ITEM"], j), col(c["COL_QTY"], j)
         day = d if c["DATE_FORMAT"] else f"CAST({d} AS date)"
         extra = ""
         if c["COL_NAME"]:
-            extra += f", MAX({q(c['COL_NAME'])}) AS item_name"
+            extra += f", MAX({col(c['COL_NAME'], j)}) AS item_name"
         if c["COL_UNIT"]:
-            extra += f", MAX({q(c['COL_UNIT'])}) AS unit"
-        where = "".join(f" AND {q(col)} = %s" for col, _ in filters(c.get("FILTER")))
+            extra += f", MAX({col(c['COL_UNIT'], j)}) AS unit"
         return (f"SELECT {day} AS work_date, {item} AS item_code, SUM(CAST({qty} AS decimal(19,4))) AS qty{extra} "
-                f"FROM {q(c['RESULT_TABLE'])} WHERE {d} >= %s AND {d} < %s{where} GROUP BY {day}, {item}")
+                f"FROM {self.source()} WHERE {d} >= %s AND {d} < %s{self.where()} GROUP BY {day}, {item}")
 
     def params(self, date_from, date_to):
         return (*self._bounds(date_from, date_to), *(v for _, v in filters(self.conf.get("FILTER"))))
 
     def latest(self):
         """조건에 맞는 가장 최근 일자 (설정 확인용)."""
-        where = " AND ".join(f"{q(col)} = %s" for col, _ in filters(self.conf.get("FILTER")))
-        sql = f"SELECT MAX({q(self.conf['COL_DATE'])}) AS d FROM {q(self.conf['RESULT_TABLE'])}" + (f" WHERE {where}" if where else "")
+        sql = f"SELECT MAX({col(self.conf['COL_DATE'], self.joined)}) AS d FROM {self.source()} WHERE 1 = 1{self.where()}"
         r = rows(self.conn, sql, tuple(v for _, v in filters(self.conf.get("FILTER"))))
         return r[0]["d"] if r else None
 

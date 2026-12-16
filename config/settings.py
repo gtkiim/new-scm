@@ -220,6 +220,8 @@ MES = {
     "COL_UNIT": env("MES_COL_UNIT", ""),
     "DATE_FORMAT": env("MES_DATE_FORMAT", ""),
     "FILTER": env("MES_FILTER", ""),
+    "JOIN_TABLE": env("MES_JOIN_TABLE", ""),
+    "JOIN_KEY": env("MES_JOIN_KEY", ""),
 }
 MES_SOURCE = (env("MES_SOURCE") or "").strip() or (
     "mock" if SAP_SOURCE == "mock" else "mssql" if MES["HOST"] and MES["RESULT_TABLE"] else "sap")

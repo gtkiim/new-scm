@@ -129,6 +129,22 @@ def test_mssql_sql_is_safe_and_grouped(settings):
         q("TB; DROP TABLE x")
 
 
+def test_mssql_join_takes_item_from_work_order(settings):
+    conf = dict(settings.MES, RESULT_TABLE="dbo.P_WO_OPER_RSLT", COL_DATE="WRK_DT", COL_ITEM="w.ITEM_CD",
+                COL_QTY="PRD_QTY", COL_NAME="", COL_UNIT="w.UNIT", DATE_FORMAT="", FILTER="OP_CD=PACK,w.ORD_TYPE=P",
+                JOIN_TABLE="dbo.P_WO", JOIN_KEY="WO_NO")
+    src = MssqlMes.__new__(MssqlMes)
+    src.conf = conf
+    sql = src.sql()
+    assert "FROM [dbo].[P_WO_OPER_RSLT] r JOIN [dbo].[P_WO] w ON w.[WO_NO] = r.[WO_NO]" in sql
+    assert "w.[ITEM_CD] AS item_code" in sql and "SUM(CAST(r.[PRD_QTY]" in sql and "MAX(w.[UNIT])" in sql
+    assert "AND r.[OP_CD] = %s AND w.[ORD_TYPE] = %s" in sql and "GROUP BY CAST(r.[WRK_DT] AS date), w.[ITEM_CD]" in sql
+    assert src.params(date(2026, 12, 1), date(2026, 12, 1))[2:] == ("PACK", "P")
+    src.conf = dict(conf, JOIN_TABLE="")
+    with pytest.raises(ValueError):
+        src.sql()  # w.열은 붙인 테이블이 있어야 함
+
+
 def test_sequence_puts_urgent_first_and_skips_assembly(users, login, monkeypatch):
     from mrp.models import AssemblyPriority
     from production import views
