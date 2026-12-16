@@ -21,7 +21,8 @@ def build(user):
             _item("returns", "반품확인", "deliveries:returns", [("deliveries", "return")], show=p),
         ]},
         {"label": "품질관리", "show": work, "items": [
-            _item("ncr", "시정조치(NCR)", "dashboard:ncr_list", [("dashboard", "ncr_list")]),
+            _item("ncr", "시정조치(NCR)", "quality:ncr_list", [("quality", "ncr_")]),
+            _item("ncr_new", "NCR 발행", "quality:ncr_create", [("quality", "ncr_create")], show=p),
         ]},
         {"label": "견적문의", "show": work, "items": [
             _item("rfq", "견적문의 조회", "quotes:rfq_list", [("quotes", "")]),

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}NCR {{ ncr.number }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'quality:ncr_list' %}">← NCR 목록</a></p>
+<div class="toolbar">
+  <div><span class="muted">시정조치(NCR)</span><h1 style="margin:0">{{ ncr.number }} {% include "quality/_status.html" %}</h1></div>
+  <div class="actions">
+    {% if user.is_purchaser and not ncr.is_locked %}
+      {% if ncr.status == "issued" %}<form method="post" action="{% url 'quality:ncr_remind' ncr.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn-remind">회신 독촉</button></form>{% endif %}
+      <a href="{% url 'quality:ncr_edit' ncr.pk %}" role="button" class="secondary outline">수정</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if ncr.status == "closed" %}<div class="notice info">{{ ncr.closed_at|date:"Y-m-d H:i" }}에 {{ ncr.closed_by.get_name }}님이 종결했습니다{% if ncr.close_note %} · {{ ncr.close_note }}{% endif %}. 더 이상 고칠 수 없습니다.</div>
+{% elif ncr.status == "canceled" %}<div class="notice info">{{ ncr.canceled_at|date:"Y-m-d H:i" }}에 {{ ncr.canceled_by.get_name }}님이 취소했습니다 · {{ ncr.cancel_reason }}</div>
+{% elif ncr.status == "issued" and ncr.rework_count %}<div class="notice warn"><strong>회신 보완 요청</strong> · {{ ncr.rework_note }}</div>
+{% elif ncr.status == "issued" and user.is_vendor and ncr.reminder_count %}<div class="notice bad">구매팀이 회신을 독촉했습니다 ({{ ncr.reminder_count }}회 · {{ ncr.last_reminded_at|date:"m-d H:i" }}).</div>{% endif %}
+{% if ncr.replace_overdue %}<div class="notice bad">대체품 납기({{ ncr.replace_due|date:"Y-m-d" }})가 지났습니다. 입고 {{ ncr.replaced_qty|floatformat:-2|intcomma }} / {{ ncr.return_qty_value|floatformat:-2|intcomma }} {{ ncr.unit }}</div>{% endif %}
+
+<section class="panel meta-grid">
+  <div><span class="muted">외주업체</span><strong>{{ ncr.partner.card_name }}</strong></div>
+  <div><span class="muted">품목</span><strong>{{ ncr.item_name }}</strong><small class="muted">{{ ncr.item_code }}</small></div>
+  <div><span class="muted">발주번호</span><strong>{% if ncr.po_doc_entry %}<a href="{% url 'orders:po_detail' ncr.po_doc_entry %}">{{ ncr.po_doc_num }}</a>{% else %}-{% endif %}</strong></div>
+  <div><span class="muted">납품서</span><strong>{% if ncr.delivery %}<a href="{% url 'deliveries:detail' ncr.delivery.pk %}">{{ ncr.delivery.number }}</a>{% else %}-{% endif %}</strong></div>
+  <div><span class="muted">LOT</span><strong>{{ ncr.lot_no|default:"-" }}</strong></div>
+  <div><span class="muted">불량 수량</span><strong>{{ ncr.defect_qty|floatformat:-2|intcomma }} {{ ncr.unit }}</strong></div>
+  <div><span class="muted">불량 유형</span><strong>{{ ncr.get_defect_type_display }}</strong></div>
+  <div><span class="muted">발견일</span><strong>{{ ncr.found_date|date:"Y-m-d" }}</strong></div>
+  <div><span class="muted">회신 기한</span><strong>{{ ncr.reply_due|date:"Y-m-d" }}{% if ncr.status == "issued" and ncr.reply_due < today %} <span class="badge bad">지남</span>{% endif %}</strong></div>
+  <div><span class="muted">발행</span><strong>{{ ncr.created_by.get_name }} · {{ ncr.created_at|date:"m-d H:i" }}</strong>{% if user.is_purchaser %}<small class="muted">{% if ncr.first_viewed_at %}업체 확인 {{ ncr.first_viewed_at|date:"m-d H:i" }}{% else %}업체 아직 안 봄{% endif %}</small>{% endif %}</div>
+</section>
+
+<section class="panel">
+  <h3>불량 내용</h3>
+  <p style="white-space:pre-line;margin:0">{{ ncr.description }}</p>
+  {% if defect_files %}<div class="ncr-files">{% for f in defect_files %}
+    {% if f.is_image %}<a href="{% url 'quality:ncr_file_view' f.pk %}" target="_blank"><img src="{% url 'quality:ncr_file_view' f.pk %}" alt="{{ f.original_name }}"></a>
+    {% else %}<a href="{% url 'quality:ncr_file' f.pk %}">{{ f.original_name }}</a> <small class="muted">{{ f.size|filesizeformat }}</small>{% endif %}
+  {% endfor %}</div>{% endif %}
+  {% if user.is_purchaser and not ncr.is_locked %}
+  <form method="post" action="{% url 'quality:ncr_add_files' ncr.pk %}" enctype="multipart/form-data" class="inline-form" style="margin-top:.8rem">
+    {% csrf_token %}<input type="file" name="files" multiple aria-label="사진·자료 추가"><button type="submit" class="secondary">사진·자료 추가</button></form>{% endif %}
+</section>
+
+<section class="panel">
+  <div class="toolbar" style="margin-top:0"><h3 style="margin:0">불량품 처리: {{ ncr.get_disposition_display }}</h3>
+    {% if ncr.processed_at %}<small class="muted">마지막 기록 {{ ncr.processed_by.get_name }} · {{ ncr.processed_at|date:"m-d H:i" }}</small>{% endif %}</div>
+  {% include "quality/_steps.html" %}
+  {% if not steps %}<p class="muted" style="margin:0">{% if ncr.disposition == "use_as_is" %}불량품을 반품하지 않고 그대로 사용합니다(특채).{% else %}불량품을 반품하지 않고 폐기합니다. 비용은 업체가 부담합니다.{% endif %}</p>{% endif %}
+  {% if ncr.disposition == "replace" and ncr.replace_promise %}<p class="muted" style="margin:.4rem 0 0">업체가 회신한 대체품 납품 가능일: <strong>{{ ncr.replace_promise|date:"Y-m-d" }}</strong></p>{% endif %}
+  {% if ncr.process_note %}<p style="margin:.4rem 0 0"><span class="muted">처리 메모</span> {{ ncr.process_note }}</p>{% endif %}
+
+  {% if process_form %}{% with f=process_form %}
+  <details class="ncr-process" {% if f.errors %}open{% endif %}>
+    <summary>처리 내용 기록하기</summary>
+    {% if f.non_field_errors %}<div class="notice error">{{ f.non_field_errors|join:" " }}</div>{% endif %}
+    <form method="post" action="{% url 'quality:ncr_process' ncr.pk %}">
+      {% csrf_token %}
+      <div class="grid-2">
+        <label>{{ f.disposition.label }} {{ f.disposition }}</label>
+        <label>{{ f.process_note.label }} {{ f.process_note }}</label>
+      </div>
+      <div class="ncr-step-grid">
+        <fieldset class="grp-return"><legend>1. 반품 보냄</legend>
+          <label>{{ f.return_qty.label }} {{ f.return_qty }} {{ f.return_qty.errors }}</label>
+          <label>{{ f.returned_at.label }} {{ f.returned_at }} {{ f.returned_at.errors }}</label>
+          <small class="muted">보낸 날을 처음 넣으면 업체에 반품 알림이 갑니다.</small></fieldset>
+        <fieldset class="grp-return"><legend>2. ERP 반품 연결</legend>
+          <label>{{ f.sap_return.label }} {{ f.sap_return }} {{ f.sap_return.errors }}</label>
+          <small class="muted">ERP에서 구매 반품을 만들면 약 5분 뒤 여기에 나옵니다. 같은 업체·같은 품목의 최근 반품만 보입니다.</small></fieldset>
+        <fieldset class="grp-replace"><legend>3. 대체품 입고</legend>
+          <label>{{ f.replace_due.label }} {{ f.replace_due }} {{ f.replace_due.errors }}</label>
+          <div class="grid-2">
+          <label>{{ f.replaced_qty.label }} {{ f.replaced_qty }} {{ f.replaced_qty.errors }}</label>
+          <label>{{ f.replaced_at.label }} {{ f.replaced_at }} {{ f.replaced_at.errors }}</label></div></fieldset>
+        <fieldset class="grp-credit"><legend>3. 대금 차감</legend>
+          <label>{{ f.credit_amount.label }} {{ f.credit_amount }} {{ f.credit_amount.errors }}</label></fieldset>
+      </div>
+      <button type="submit">처리 내용 저장</button>
+    </form>
+  </details>
+  {% endwith %}{% endif %}
+</section>
+
+<section class="panel" id="reply">
+  <div class="toolbar" style="margin-top:0"><h3 style="margin:0">업체 회신</h3>
+    {% if ncr.replied_at %}<small class="muted">{{ ncr.replied_by.get_name }} · {{ ncr.replied_at|date:"Y-m-d H:i" }}</small>{% endif %}</div>
+  {% if ncr.replied_at %}
+  <div class="meta-grid">
+    <div><span class="muted">발생 원인</span><span style="white-space:pre-line">{{ ncr.cause }}</span></div>
+    <div><span class="muted">재발 방지 대책</span><span style="white-space:pre-line">{{ ncr.countermeasure }}</span></div>
+    <div><span class="muted">대책 적용일</span><strong>{{ ncr.apply_date|date:"Y-m-d" }}</strong></div>
+    {% if ncr.replace_promise %}<div><span class="muted">대체품 납품 가능일</span><strong>{{ ncr.replace_promise|date:"Y-m-d" }}</strong></div>{% endif %}
+  </div>
+  {% for f in reply_files %}<p style="margin:.4rem 0 0"><a href="{% url 'quality:ncr_file' f.pk %}">{{ f.original_name }}</a> <small class="muted">{{ f.size|filesizeformat }}</small></p>{% endfor %}
+  {% else %}<p class="muted" style="margin:0">아직 회신이 없습니다.</p>{% endif %}
+
+  {% if reply_form %}
+  <form method="post" action="{% url 'quality:ncr_reply' ncr.pk %}" enctype="multipart/form-data" style="margin-top:1rem">
+    {% csrf_token %}
+    <label>{{ reply_form.cause.label }} {{ reply_form.cause }} {{ reply_form.cause.errors }}</label>
+    <label>{{ reply_form.countermeasure.label }} {{ reply_form.countermeasure }} {{ reply_form.countermeasure.errors }}</label>
+    <div class="grid-3">
+      <label>{{ reply_form.apply_date.label }} {{ reply_form.apply_date }} {{ reply_form.apply_date.errors }}</label>
+      {% if reply_form.replace_promise %}<label>{{ reply_form.replace_promise.label }} {{ reply_form.replace_promise }} {{ reply_form.replace_promise.errors }}</label>{% endif %}
+    </div>
+    <label>{{ reply_form.files.label }} {{ reply_form.files }} {{ reply_form.files.errors }}</label>
+    <button type="submit">{% if ncr.replied_at %}회신 고쳐 보내기{% else %}회신 보내기{% endif %}</button>
+    <small class="muted">구매팀이 종결하기 전까지는 고칠 수 있습니다. 반품·대체품 일정은 구매 담당자가 정합니다.</small>
+  </form>
+  {% endif %}
+
+  {% if user.is_purchaser and ncr.status == "replied" %}
+  <form method="post" action="{% url 'quality:ncr_rework' ncr.pk %}" class="inline-form" style="margin-top:1rem">
+    {% csrf_token %}<input name="note" maxlength="300" required placeholder="보완할 내용 (예: 원인 분석 근거 사진 추가)" aria-label="보완할 내용"><button type="submit" class="secondary">보완 요청</button></form>
+  {% endif %}
+</section>
+
+{% if user.is_purchaser and not ncr.is_locked %}
+<section class="panel complete-box">
+  <h3>종결</h3>
+  <p class="muted">회신과 불량품 처리가 끝나면 종결하세요. 종결하면 <strong>더 이상 고칠 수 없습니다.</strong>
+    {% if not ncr.replied_at %}<br><span class="bad-text">아직 업체 회신이 없습니다.</span>{% endif %}
+    {% if steps and not ncr.return_done %}<br><span class="bad-text">반품 처리가 끝나지 않았습니다 ({{ ncr.return_stage }}).</span>{% endif %}</p>
+  <form method="post" action="{% url 'quality:ncr_close' ncr.pk %}" class="inline-form" onsubmit="return confirm('종결하면 더 이상 고칠 수 없습니다. 종결할까요?')">
+    {% csrf_token %}<input name="note" maxlength="300" placeholder="종결 메모 (선택)" aria-label="종결 메모"><button type="submit">종결</button></form>
+</section>
+<details class="panel"><summary>NCR 취소</summary>
+  <form method="post" action="{% url 'quality:ncr_cancel' ncr.pk %}" class="inline-form" style="margin-top:.8rem">{% csrf_token %}
+    <input name="note" maxlength="300" placeholder="취소 사유" required aria-label="취소 사유"><button type="submit" class="btn-danger">취소하기</button></form>
+</details>
+{% endif %}
+<script>
+(() => {
+  const sel = document.querySelector('.ncr-process select[name=disposition]'); if (!sel) return;
+  const sync = () => {
+    const v = sel.value, ret = v === 'replace' || v === 'credit';
+    document.querySelectorAll('.ncr-process .grp-return').forEach(e => e.hidden = !ret);
+    document.querySelectorAll('.ncr-process .grp-replace').forEach(e => e.hidden = v !== 'replace');
+    document.querySelectorAll('.ncr-process .grp-credit').forEach(e => e.hidden = v !== 'credit');
+  };
+  sel.addEventListener('change', sync); sync();
+})();
+</script>
+{% endblock %}

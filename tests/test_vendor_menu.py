@@ -34,7 +34,7 @@ def test_vendor_blocked_by_address(client, login, users, name):
 
 @pytest.mark.parametrize("name", [
     "dashboard:home", "orders:po_list", "orders:wo_list", "deliveries:list", "deliveries:create",
-    "dashboard:ncr_list", "quotes:rfq_list", "m:home", "accounts:password_change",
+    "quality:ncr_list", "quotes:rfq_list", "m:home", "accounts:password_change",
 ])
 def test_vendor_allowed_pages(client, login, users, name):
     login(users["sup1"])

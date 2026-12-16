@@ -1,0 +1,35 @@
+{% extends "mobile/base.html" %}{% load humanize %}
+{% block back %}<a href="{% url 'm:ncr_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
+{% block heading %}{{ ncr.number }}{% endblock %}
+{% block content %}
+{% if ncr.status == "issued" and ncr.rework_count %}<div class="mnote warning">보완 요청: {{ ncr.rework_note }}</div>{% endif %}
+<section class="mbox">
+  <div class="mrow-top"><strong>{{ ncr.item_name }}</strong>{% include "mobile/_ncr_status.html" %}</div>
+  <dl class="mdl">
+    {% if user.is_purchaser %}<dt>업체</dt><dd>{{ ncr.partner.card_name }}</dd>{% endif %}
+    <dt>품목코드</dt><dd>{{ ncr.item_code|default:"-" }}</dd>
+    {% if ncr.po_doc_num %}<dt>발주</dt><dd>{{ ncr.po_doc_num }}</dd>{% endif %}
+    {% if ncr.lot_no %}<dt>LOT</dt><dd>{{ ncr.lot_no }}</dd>{% endif %}
+    <dt>불량 수량</dt><dd>{{ ncr.defect_qty|floatformat:-2|intcomma }} {{ ncr.unit }} · {{ ncr.get_defect_type_display }}</dd>
+    <dt>발견일</dt><dd>{{ ncr.found_date|date:"Y-m-d" }}</dd>
+    <dt>회신 기한</dt><dd>{{ ncr.reply_due|date:"Y-m-d" }}</dd>
+    <dt>처리 방식</dt><dd>{{ ncr.get_disposition_display }}</dd>
+    {% if ncr.replace_due %}<dt>대체품 납기</dt><dd>{{ ncr.replace_due|date:"Y-m-d" }}</dd>{% endif %}
+  </dl>
+</section>
+<section class="mbox"><h2 class="mh2" style="margin-top:0">불량 내용</h2><p style="white-space:pre-line;margin:0">{{ ncr.description }}</p>
+  {% for f in defect_files %}{% if f.is_image %}<a href="{% url 'quality:ncr_file_view' f.pk %}"><img src="{% url 'quality:ncr_file_view' f.pk %}" alt="{{ f.original_name }}" style="width:100%;border-radius:8px;margin-top:8px"></a>{% else %}<p><a href="{% url 'quality:ncr_file' f.pk %}">{{ f.original_name }}</a></p>{% endif %}{% endfor %}
+</section>
+{% if steps %}<section class="mbox"><h2 class="mh2" style="margin-top:0">반품 진행</h2>
+  <dl class="mdl">{% for name, done, note in steps %}<dt>{% if done %}✓{% else %}○{% endif %} {{ name }}</dt><dd>{{ note|default:"-" }}</dd>{% endfor %}</dl></section>{% endif %}
+{% if ncr.replied_at %}<section class="mbox"><h2 class="mh2" style="margin-top:0">업체 회신</h2>
+  <dl class="mdl"><dt>원인</dt><dd style="white-space:pre-line">{{ ncr.cause }}</dd><dt>대책</dt><dd style="white-space:pre-line">{{ ncr.countermeasure }}</dd>
+    <dt>적용일</dt><dd>{{ ncr.apply_date|date:"Y-m-d" }}</dd>{% if ncr.replace_promise %}<dt>대체품 가능일</dt><dd>{{ ncr.replace_promise|date:"Y-m-d" }}</dd>{% endif %}</dl></section>{% endif %}
+{% if form %}
+<form method="post" enctype="multipart/form-data" class="mreceive">{% csrf_token %}
+  <h2 class="mh2">{% if ncr.replied_at %}회신 고치기{% else %}회신하기{% endif %}</h2>
+  {% for field in form %}<label class="mlabel">{{ field.label }}{{ field }}{% if field.errors %}<span class="bad">{{ field.errors|join:" " }}</span>{% endif %}</label>{% endfor %}
+  <button type="submit" class="mbtn primary">회신 보내기</button>
+</form>
+{% elif user.is_purchaser and not ncr.is_locked %}<p class="muted">반품 처리 기록과 종결은 PC 화면의 품질관리 › 시정조치(NCR)에서 합니다.</p>{% endif %}
+{% endblock %}

@@ -13,4 +13,6 @@ urlpatterns = [
     path("dn/", views.dn_list, name="dn_list"),
     path("dn/<str:number>/", views.dn_detail, name="dn_detail"),
     path("dn/<str:number>/receive/", views.dn_receive, name="dn_receive"),
+    path("ncr/", views.ncr_list, name="ncr_list"),
+    path("ncr/<int:pk>/", views.ncr_detail, name="ncr_detail"),
 ]

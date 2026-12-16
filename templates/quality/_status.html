@@ -1,0 +1,1 @@
+{% if ncr.status == "issued" %}<span class="badge warn">회신 대기</span>{% elif ncr.status == "replied" %}<span class="badge ok">회신 받음</span>{% elif ncr.status == "closed" %}<span class="badge muted">종결</span>{% else %}<span class="badge muted">취소</span>{% endif %}

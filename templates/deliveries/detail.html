@@ -24,12 +24,16 @@
 
 <h3>품목 {{ lines|length }}개</h3>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>#</th><th>발주번호</th><th>품목코드</th><th>품목명</th><th class="num">납품 수량</th><th class="num">입고 수량</th><th>단위</th><th>LOT</th></tr></thead>
+  <thead><tr><th>#</th><th>발주번호</th><th>품목코드</th><th>품목명</th><th class="num">납품 수량</th><th class="num">입고 수량</th><th>단위</th><th>LOT</th>{% if user.is_purchaser %}<th></th>{% endif %}</tr></thead>
   <tbody>{% for l in lines %}<tr><td>{{ l.line_no }}</td>
     <td><a href="{% url 'orders:po_detail' l.po_doc_entry %}">{{ l.po_doc_num }}</a> <small class="muted">#{{ l.po_line_num }}</small></td>
     <td>{{ l.item_code }}</td><td>{{ l.description }}</td><td class="num">{{ l.quantity|floatformat:-2|intcomma }}</td>
-    <td class="num">{% if l.received_qty %}{{ l.received_qty|floatformat:-2|intcomma }}{% if l.fully_received %} <span class="badge ok">완료</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td><td>{{ l.unit }}</td><td>{{ l.lot_no|default:"-" }}</td></tr>{% endfor %}</tbody>
+    <td class="num">{% if l.received_qty %}{{ l.received_qty|floatformat:-2|intcomma }}{% if l.fully_received %} <span class="badge ok">완료</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td><td>{{ l.unit }}</td><td>{{ l.lot_no|default:"-" }}</td>{% if user.is_purchaser %}<td><a href="{% url 'quality:ncr_create' %}?dline={{ l.pk }}" class="small">불량 NCR 발행</a></td>{% endif %}</tr>{% endfor %}</tbody>
 </table></div>
+
+{% with ncrs=d.ncrs.all %}{% if ncrs %}<h3>이 납품서의 시정조치(NCR)</h3>
+<div class="overflow"><table class="striped"><thead><tr><th>NCR 번호</th><th>품목</th><th class="num">불량 수량</th><th>처리 방식</th><th>상태</th></tr></thead>
+  <tbody>{% for ncr in ncrs %}<tr><td><a href="{% url 'quality:ncr_detail' ncr.pk %}">{{ ncr.number }}</a></td><td>{{ ncr.item_name }}</td><td class="num">{{ ncr.defect_qty|floatformat:-2|intcomma }}</td><td>{{ ncr.get_disposition_display }}</td><td>{% include "quality/_status.html" %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}{% endwith %}
 
 {% if receipts %}<h3>입고 내역</h3>
 <div class="overflow"><table class="striped"><thead><tr><th>입고번호</th><th>입고일</th><th class="num">이 납품서에 들어간 수량</th></tr></thead>

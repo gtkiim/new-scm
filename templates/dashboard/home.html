@@ -74,6 +74,17 @@
 </div>
 {% endif %}
 
+{% if ncr_cards %}
+<h2 class="section">품질관리</h2>
+<div class="cards">
+  {% for c in ncr_cards %}
+  <a class="card {{ c.tone|default:'' }} {% if not c.value %}zero{% endif %}" href="{% url 'quality:ncr_list' %}{{ c.url }}">
+    <div class="label">{{ c.label }}</div><div class="value">{{ c.value|intcomma }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if admin_cards %}
 {% if sync.alert %}<div class="notice bad">ERP 연동이 {{ sync.fails }}번 연속 실패했습니다. <a href="{% url 'dashboard:sync_status' %}">연동 상태 보기</a></div>{% endif %}
 <h2 class="section">계정과 접속</h2>

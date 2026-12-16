@@ -1,8 +1,9 @@
 """승인·발주·납기 지연 알림.
 
 바로 보내는 알림 (일이 생긴 순간 대기열에 쌓음)
-- 외주업체: 확인한 발주가 ERP에서 바뀜(재확인 필요), 구매담당이 발주 긴급도(긴급/우선/보통)를 바꿈
-- 구매담당: 외주업체가 발주를 거부함, 견적 회신이 들어옴
+- 외주업체: 확인한 발주가 ERP에서 바뀜(재확인 필요), 구매담당이 발주 긴급도(긴급/우선/보통)를 바꿈,
+  시정조치(NCR) 발행·독촉·보완 요청·반품·처리 방식 변경·종결
+- 구매담당: 외주업체가 발주를 거부함, 견적 회신이 들어옴, NCR 회신이 들어옴
 - 승인권자: 구매 초안 승인 요청 / 요청한 사람: 승인·반려 결과
 
 매일 한 번 보내는 알림 (ALERT_DAILY_HOUR시 이후 첫 동기화 때)
@@ -112,6 +113,93 @@ def rfq_replied(rfq, rv):
     )
     stamp = rv.replied_at.strftime("%Y%m%d%H%M%S") if rv.replied_at else ""
     return ns.queue_to_users("rfq_replied", f"{rv.pk}-{stamp}", [rfq.created_by], subject, body)
+
+
+# ── 시정조치(NCR) ──
+
+def _ncr_url(ncr):
+    return _url(f"/quality/{ncr.pk}/")
+
+
+def _ncr_head(ncr):
+    po = f"발주 {ncr.po_doc_num} · " if ncr.po_doc_num else ""
+    return (f"NCR 번호: {ncr.number}\n품목: {po}{ncr.item_code} {ncr.item_name}\n"
+            f"불량 수량: {ncr.defect_qty.normalize():f} {ncr.unit}\n처리 방식: {ncr.get_disposition_display()}\n")
+
+
+def _stamp():
+    return timezone.now().strftime("%Y%m%d%H%M%S")
+
+
+def ncr_issued(ncr):
+    """구매담당이 NCR 발행 → 외주업체."""
+    extra = ""
+    if ncr.disposition == "replace":
+        extra = "불량품은 반품하고 대체품을 요청합니다." + (f" 대체품 납기: {ncr.replace_due:%Y-%m-%d}" if ncr.replace_due else "") + "\n"
+    elif ncr.disposition == "credit":
+        extra = "불량품은 반품하고 해당 금액은 대금에서 차감합니다.\n"
+    subject = f"[{_co()}] 시정조치 요청 {ncr.number} ({ncr.item_name})"
+    body = (
+        f"{ncr.partner.card_name} 담당자님, 안녕하세요.\n\n납품하신 품목에서 불량이 나와 시정조치를 요청합니다.\n\n"
+        f"{_ncr_head(ncr)}\n불량 내용:\n{ncr.description}\n\n{extra}"
+        f"{ncr.reply_due:%Y-%m-%d}까지 발생 원인과 재발 방지 대책을 회신해 주세요.\n{_ncr_url(ncr)}\n{FOOTER}"
+    )
+    return ns.queue_to_users("ncr_issued", str(ncr.pk), ns.vendor_users(ncr.partner_id), subject, body,
+                             kakao_text=f"시정조치 요청 {ncr.number} ({ncr.item_name}). {ncr.reply_due:%m/%d}까지 SCM에서 회신해 주세요.")
+
+
+def ncr_reminded(ncr):
+    subject = f"[{_co()}] 시정조치 {ncr.number} 회신 독촉"
+    body = (f"{ncr.partner.card_name} 담당자님, 안녕하세요.\n\n시정조치 {ncr.number}({ncr.item_name}) 회신이 아직 없습니다. "
+            f"회신 기한은 {ncr.reply_due:%Y-%m-%d}입니다.\n{_ncr_url(ncr)}\n{FOOTER}")
+    return ns.queue_to_users("ncr_remind", f"{ncr.pk}-{_stamp()}", ns.vendor_users(ncr.partner_id), subject, body,
+                             kakao_text=f"시정조치 {ncr.number} 회신을 기다립니다. SCM에서 회신해 주세요.")
+
+
+def ncr_rework(ncr):
+    subject = f"[{_co()}] 시정조치 {ncr.number} 회신 보완 요청"
+    body = (f"{ncr.partner.card_name} 담당자님, 안녕하세요.\n\n시정조치 {ncr.number} 회신에 보완을 요청합니다.\n\n"
+            f"보완할 내용: {ncr.rework_note}\n\n회신을 고쳐 다시 보내 주세요.\n{_ncr_url(ncr)}\n{FOOTER}")
+    return ns.queue_to_users("ncr_rework", f"{ncr.pk}-{_stamp()}", ns.vendor_users(ncr.partner_id), subject, body,
+                             kakao_text=f"시정조치 {ncr.number} 회신 보완 요청: {ncr.rework_note[:60]}")
+
+
+def ncr_returned(ncr):
+    """구매담당이 불량품을 반품 보냄 → 외주업체."""
+    if ncr.disposition == "replace":
+        what = "대체품을 보내 주세요." + (f" 대체품 납기: {ncr.replace_due:%Y-%m-%d}" if ncr.replace_due else "")
+    else:
+        what = "반품 금액은 대금에서 차감합니다."
+    subject = f"[{_co()}] 불량품 반품 {ncr.number} ({ncr.item_name})"
+    body = (f"{ncr.partner.card_name} 담당자님, 안녕하세요.\n\n시정조치 {ncr.number}의 불량품을 "
+            f"{ncr.returned_at:%Y-%m-%d}에 반품했습니다.\n\n{_ncr_head(ncr)}반품 수량: {ncr.return_qty_value.normalize():f} {ncr.unit}\n\n"
+            f"{what}\n{_ncr_url(ncr)}\n{FOOTER}")
+    return ns.queue_to_users("ncr_returned", f"{ncr.pk}", ns.vendor_users(ncr.partner_id), subject, body,
+                             kakao_text=f"불량품 반품 {ncr.number} ({ncr.item_name}). {what}")
+
+
+def ncr_disposition_changed(ncr):
+    subject = f"[{_co()}] 시정조치 {ncr.number} 처리 방식 변경: {ncr.get_disposition_display()}"
+    body = (f"{ncr.partner.card_name} 담당자님, 안녕하세요.\n\n시정조치 {ncr.number}의 불량품 처리 방식이 "
+            f"'{ncr.get_disposition_display()}'(으)로 바뀌었습니다.\n{_ncr_url(ncr)}\n{FOOTER}")
+    return ns.queue_to_users("ncr_disposition", f"{ncr.pk}-{_stamp()}", ns.vendor_users(ncr.partner_id), subject, body)
+
+
+def ncr_closed(ncr):
+    subject = f"[{_co()}] 시정조치 {ncr.number} 종결"
+    body = (f"{ncr.partner.card_name} 담당자님, 안녕하세요.\n\n시정조치 {ncr.number}({ncr.item_name})을(를) 종결했습니다."
+            f"{' ' + ncr.close_note if ncr.close_note else ''}\n{_ncr_url(ncr)}\n{FOOTER}")
+    return ns.queue_to_users("ncr_closed", str(ncr.pk), ns.vendor_users(ncr.partner_id), subject, body)
+
+
+def ncr_replied(ncr):
+    """외주업체 회신 → NCR을 발행한 구매담당."""
+    subject = f"[{_co()}] 시정조치 {ncr.number}: {ncr.partner.card_name} 회신"
+    body = (f"{ncr.partner.card_name}이(가) 시정조치 {ncr.number}({ncr.item_name})에 회신했습니다.\n\n"
+            f"발생 원인: {ncr.cause}\n재발 방지 대책: {ncr.countermeasure}\n적용일: {ncr.apply_date:%Y-%m-%d}\n"
+            + (f"대체품 납품 가능일: {ncr.replace_promise:%Y-%m-%d}\n" if ncr.replace_promise else "")
+            + f"\n{_ncr_url(ncr)}\n")
+    return ns.queue_to_users("ncr_replied", f"{ncr.pk}-{_stamp()}", [ncr.created_by], subject, body)
 
 
 def approval_requested(plan):

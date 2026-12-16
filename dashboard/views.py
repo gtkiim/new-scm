@@ -133,6 +133,25 @@ def home(request):
                      "url": "?status=open&f=overdue", "tone": "bad"},
                 ]
 
+    if user.role in (Role.VENDOR, Role.PURCHASER):
+        from quality import services as qsvc
+
+        ncrs = qsvc.scoped_ncrs(user)
+        if user.is_purchaser or ncrs.exists():
+            n = qsvc.counts(user)
+            if user.is_purchaser:
+                ctx["ncr_cards"] = [
+                    {"label": "회신 받은 NCR (확인 필요)", "value": n["replied"], "url": "?tab=replied", "tone": "warn"},
+                    {"label": "반품 처리 중 NCR", "value": n["returning"], "url": "?tab=returning", "tone": "warn"},
+                    {"label": "회신 기한 지난 NCR", "value": n["overdue"], "url": "?tab=overdue", "tone": "bad"},
+                ]
+            else:
+                ctx["ncr_cards"] = [
+                    {"label": "회신할 NCR", "value": n["waiting"], "url": "?tab=waiting", "tone": "warn"},
+                    {"label": "회신 기한 지난 NCR", "value": n["overdue"], "url": "?tab=overdue", "tone": "bad"},
+                    {"label": "반품 처리 중 NCR", "value": n["returning"], "url": "?tab=returning"},
+                ]
+
     if user.is_scm_admin:
         start_of_day = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
         last = last_success()
@@ -178,18 +197,3 @@ def healthz(request):
         return JsonResponse({"ok": True})
     except Exception:
         return JsonResponse({"ok": False}, status=503)
-
-
-COMING = {
-    "ncr_list": ("시정조치(NCR)", "품질관리", [
-        "구매관리자가 불량 내용, 수량, 사진을 넣어 외주업체에 시정조치를 요청합니다.",
-        "외주업체가 원인, 대책, 적용일을 회신하고, 구매관리자가 확인 후 종결합니다.",
-        "회신이 늦으면 견적문의처럼 독촉할 수 있습니다.",
-    ]),
-}
-
-
-@role_required(Role.PURCHASER, Role.VENDOR)
-def coming_soon(request, key):
-    title, group, points = COMING[key]
-    return render(request, "dashboard/coming_soon.html", {"title": title, "group": group, "points": points})
