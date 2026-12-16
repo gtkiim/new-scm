@@ -393,3 +393,4 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .asm-pick-list small { color: var(--scm-muted); }
 .asm-pick-none { margin: 8px 14px; font-size: 13px; }
 .asm-kind-on { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--scm-blue); color: #fff !important; text-decoration: none; font-size: 14px; white-space: nowrap; }
+.asm-ktag { display: inline-block; margin: 2px 4px 0 0; padding: 0 7px; border-radius: 10px; background: #EEF0F3; color: #4A5160; font-size: 11px; font-weight: 400; }
