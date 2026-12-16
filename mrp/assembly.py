@@ -81,6 +81,7 @@ class OrderRow:
     remaining: Decimal
     vendor_code: str = ""
     vendor_from: str = ""
+    is_assembly: bool = False  # 완제품 품목 마스터의 조립 표시 칸(등록정보 64)이 체크됨
     kinds: list = field(default_factory=list)  # 품종: 완제품에 켜진 품목 등록정보 이름들 (기본 이름 '품목 등록정보 N'은 뺌)
     vendor_name: str = IN_HOUSE
     priority: int | None = None  # 1 긴급, 2 우선, 없으면 보통
@@ -124,9 +125,25 @@ def _floor(v: Decimal) -> Decimal:
 DEFAULT_PROPERTY = re.compile(r"^\s*(품목\s*등록\s*정보|items?\s*property|property)\s*\d*\s*$", re.IGNORECASE)
 
 
+def assembly_property():
+    """'조립' 표시로 쓰는 품목 등록정보 번호 (기본 64, 마지막 칸). 0이면 쓰지 않음."""
+    from django.conf import settings
+
+    return int(getattr(settings, "SAP_ASSEMBLY_PROPERTY", 64) or 0)
+
+
 def property_names(properties):
-    """이름을 붙인 등록정보만: {번호: 이름}. ' 품목 등록정보 12'처럼 기본 이름 그대로인 것과 빈 이름은 뺌."""
-    return {int(n): name.strip() for n, name in properties.items() if name and name.strip() and not DEFAULT_PROPERTY.match(name)}
+    """이름을 붙인 등록정보만: {번호: 이름}. ' 품목 등록정보 12'처럼 기본 이름 그대로인 것, 빈 이름,
+    조립 표시 칸(assembly_property)은 품종이 아니므로 뺌."""
+    skip = assembly_property()
+    return {int(n): name.strip() for n, name in properties.items()
+            if int(n) != skip and name and name.strip() and not DEFAULT_PROPERTY.match(name)}
+
+
+def assembly_items(flags):
+    """조립 표시 칸이 체크된 품목코드들."""
+    skip = assembly_property()
+    return {code for code, nums in flags.items() if skip and skip in nums}
 
 
 def item_kinds(flags, properties):
@@ -135,7 +152,7 @@ def item_kinds(flags, properties):
     return {code: [names[n] for n in sorted(nums) if n in names] for code, nums in flags.items()}
 
 
-def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds=None):
+def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds=None, assembly_codes=()):
     """orders: OWOR 행, lines: WOR1 행, planning: item_planning 행, priorities: {오더번호: 순위}. 배정 순서대로 OrderRow 목록."""
     priorities = priorities or {}
     vendor_names = vendor_names or {}
@@ -161,6 +178,7 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds
             remaining=remaining, vendor_code=code, vendor_name=vendor_names.get(code, code) if code else IN_HOUSE,
             vendor_from=src if code else "",
             kinds=list(kinds.get(o.get("ItemCode") or "", [])),
+            is_assembly=(o.get("ItemCode") or "") in assembly_codes,
             priority=priorities.get(num),
         )))
 
@@ -222,7 +240,9 @@ def load(source=None):
         names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
         fg_codes = sorted({o["ItemCode"] for o in orders if o.get("ItemCode")})
         properties = source.item_properties()
-        kinds = item_kinds(source.item_property_flags(fg_codes), properties) if fg_codes else {}
+        flags = source.item_property_flags(fg_codes) if fg_codes else {}
+        kinds = item_kinds(flags, properties)
+        asm_codes = assembly_items(flags)
         missing = sorted(vendor_codes - set(names))
         if missing:  # SCM에 아직 없는 거래처는 ERP에서 이름만 읽음
             names.update({r["CardCode"]: r.get("CardName") or r["CardCode"] for r in source.partners_by_codes(missing)})
@@ -230,7 +250,7 @@ def load(source=None):
         if own:
             source.close()
     priorities = dict(AssemblyPriority.objects.values_list("doc_num", "priority"))
-    rows = Rows(calculate(orders, lines, planning, priorities, names, kinds))
+    rows = Rows(calculate(orders, lines, planning, priorities, names, kinds, asm_codes))
     rows.kind_names = [name for _, name in sorted(property_names(properties).items())]
     return rows
 

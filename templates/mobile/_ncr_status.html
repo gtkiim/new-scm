@@ -1,0 +1,1 @@
+{% if ncr.status == "issued" %}<span class="pill warn">회신 대기</span>{% elif ncr.status == "replied" %}<span class="pill ok">회신 받음</span>{% elif ncr.status == "closed" %}<span class="pill">종결</span>{% else %}<span class="pill">취소</span>{% endif %}

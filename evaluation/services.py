@@ -10,6 +10,7 @@
 - 점수(100점) = 납기 50 + 품질 30 + 단가 20. 자료가 없는 항목은 빼고 나머지로 100점 환산.
   품질: 불량률 0%면 30점, DEFECT_ZERO_AT% 이상이면 0점. 단가: 인상률 0% 이하면 20점, PRICE_ZERO_AT% 이상이면 0점.
 - 등급: A 90점 이상, B 80, C 70, D 그 아래.
+- 시정조치(NCR) 건수는 참고로 함께 보여 주고 점수에는 넣지 않습니다.
 """
 
 from collections import defaultdict
@@ -64,6 +65,7 @@ class VendorScore:
     price_changes: list = field(default_factory=list, repr=False)
     confirm_days: float | None = None
     orders: int = 0
+    ncr_count: int = 0  # 기간 안에 발행한 시정조치(NCR) 수 (취소 제외). 점수에는 넣지 않고 참고로 보여 줌
 
     @property
     def on_time_rate(self):
@@ -188,6 +190,15 @@ def evaluate(date_from, date_to, today=None, partner=""):
     for f in first:
         waits[f["po__partner_id"]].append((f["first"].date() - f["po__doc_date"]).days)
 
+    from quality.models import Ncr
+
+    ncr_qs = Ncr.objects.exclude(status=Ncr.Status.CANCELED).filter(found_date__range=(date_from, date_to))
+    if partner:
+        ncr_qs = ncr_qs.filter(partner_id=partner)
+    ncrs = defaultdict(int)
+    for code in ncr_qs.values_list("partner_id", flat=True):
+        ncrs[code] += 1
+
     codes = set(lines) | set(received) | set(changes) | set(orders)
     names = dict(BusinessPartner.objects.filter(card_code__in=codes).values_list("card_code", "card_name"))
     out = []
@@ -199,6 +210,7 @@ def evaluate(date_from, date_to, today=None, partner=""):
         v.returned_qty = returned.get(code) or ZERO
         v.price_changes = changes.get(code, [])
         v.orders = orders.get(code, 0)
+        v.ncr_count = ncrs.get(code, 0)
         w = waits.get(code)
         v.confirm_days = sum(w) / len(w) if w else None
         if v.due_lines or v.received_qty or v.orders:

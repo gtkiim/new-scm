@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}생산순서{% endblock %}
+{% block content %}
+<h1 class="page-title">생산순서</h1>
+<p class="muted">ERP의 미결 생산오더(계획·릴리즈) 중 조립이 아닌 오더를 만들 순서대로 보여 줍니다. 순서는 조립가능의 <b>납기 우선순위</b>가 긴급인 오더, 우선인 오더, 보통인 오더 순이고, 같은 단계 안에서는 납기가 빠른 오더가 먼저입니다. 우선순위는 <a href="{% url 'mrp:asm_list' %}">조립가능</a> 화면에서 바꿉니다.</p>
+{% if error %}<div class="notice error">{{ error }}</div>{% endif %}
+<form method="get" class="search-panel">
+  <label class="sp-field"><span>찾기</span><input name="q" value="{{ q }}" placeholder="오더번호·품목·품종·업체"></label>
+  <div class="sp-actions">
+    <button type="submit" class="btn-search">Search</button>
+    <a href="{% url 'production:sequence' %}" role="button" class="btn-reset">Reset</a>
+  </div>
+</form>
+<div class="result-bar">
+  <span class="muted">생산오더 <strong>{{ rows|length }}</strong>건{% if q %} (전체 {{ total }}건){% endif %} ·
+    {% for s, label, n in states %}<span class="seq-st {{ s }}">{{ label }} {{ n }}</span> {% endfor %}</span>
+</div>
+<div class="overflow"><table class="grid-table seq-table">
+  <thead><tr>
+    <th class="c">순서</th><th class="c">우선순위</th><th>생산오더</th><th>품목</th><th>품종</th><th>업체</th><th>납기</th>
+    <th class="num">남은 수량</th><th class="num">지금 재고로<br>생산 가능</th><th class="c">자재</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="{% if r.priority %}urg-row-{{ r.priority_class }}{% endif %}">
+      <td class="c"><strong>{{ r.no }}</strong></td>
+      <td class="c"><span class="asm-plv {{ r.priority_class }}">{{ r.priority_label }}</span></td>
+      <td class="code">{{ r.doc_num }}</td>
+      <td class="seq-item">{{ r.item_name }}<small class="code">{{ r.item_code }}</small></td>
+      <td class="seq-kind">{{ r.kinds|join:", "|default:"-" }}</td>
+      <td>{{ r.vendor_name }}</td>
+      <td class="due">{% if r.signal %}<i class="asm-sig {{ r.signal }}"></i>{% endif %}{{ r.due|date:"m/d"|default:"-" }}{% if r.days_left is not None %} <small class="muted">{% if r.days_left < 0 %}{{ r.days_left|stringformat:"d"|slice:"1:" }}일 지남{% elif r.days_left == 0 %}오늘{% else %}{{ r.days_left }}일 남음{% endif %}</small>{% endif %}</td>
+      <td class="num">{{ r.remaining|floatformat:"-2g" }}</td>
+      <td class="num"><strong>{{ r.max_qty|floatformat:"-2g" }}</strong></td>
+      <td class="c"><span class="seq-st {{ r.state }}">{% if r.state == "ready" %}바로 가능{% elif r.state == "partial" %}일부 가능{% else %}불가능{% endif %}</span>{% if r.shortages %} <small class="muted">부족 {{ r.shortages|length }}종</small>{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="10" class="muted c">미결 생산오더가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="asm-legend muted"><span><i class="asm-sig green"></i>{{ due_labels.green }}</span><span><i class="asm-sig yellow"></i>{{ due_labels.yellow }}</span><span><i class="asm-sig red"></i>{{ due_labels.red }}</span><span>생산 가능 수량과 자재 상태는 조립가능과 같은 계산(이 순서대로 재고 배정)입니다. 부족 자재는 조립가능에서 봅니다.</span></p>
+{% endblock %}

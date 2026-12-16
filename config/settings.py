@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "analysis",
     "contracts",
     "evaluation",
+    "quality",
+    "production",
 ]
 
 MIDDLEWARE = [
@@ -198,6 +200,28 @@ SAP_SOURCE = env("SAP_SOURCE", "mock")
 SAP_MOCK_DATA_PATH = Path(env("SAP_MOCK_DATA_PATH", str(BASE_DIR / "var" / "mock_sap.json")))
 SAP_INITIAL_DAYS = int(env("SAP_INITIAL_DAYS", "365"))
 SAP_SYNC_INTERVAL_SECONDS = int(env("SAP_SYNC_INTERVAL_SECONDS", "300"))
+# 품목 마스터 등록정보 중 "조립" 표시로 쓰는 칸 번호 (체크된 품목의 생산오더는 조립, 생산순서에서 뺌. 품종 목록에도 안 나옴)
+SAP_ASSEMBLY_PROPERTY = int(env("SAP_ASSEMBLY_PROPERTY") or "64")
+
+# 생산실적 (읽기 전용): mssql = MES DB, sap = ERP 생산입고, mock = 테스트 데이터, none = 끔.
+# 비워 두면 SAP_SOURCE가 mock이면 mock, MES_HOST가 있으면 mssql, 아니면 sap
+MES = {
+    "HOST": env("MES_HOST", ""),
+    "PORT": int(env("MES_PORT") or "1433"),
+    "DB": env("MES_DB", ""),
+    "USER": env("MES_USER", ""),
+    "PASSWORD": env("MES_PASSWORD", ""),
+    "TDS_VERSION": env("MES_TDS_VERSION", ""),
+    "RESULT_TABLE": env("MES_RESULT_TABLE", ""),
+    "COL_DATE": env("MES_COL_DATE", ""),
+    "COL_ITEM": env("MES_COL_ITEM", ""),
+    "COL_QTY": env("MES_COL_QTY", ""),
+    "COL_NAME": env("MES_COL_NAME", ""),
+    "COL_UNIT": env("MES_COL_UNIT", ""),
+    "DATE_FORMAT": env("MES_DATE_FORMAT", ""),
+}
+MES_SOURCE = (env("MES_SOURCE") or "").strip() or (
+    "mock" if SAP_SOURCE == "mock" else "mssql" if MES["HOST"] and MES["RESULT_TABLE"] else "sap")
 SAP_SYNC_ALERT_FAILURES = 3
 HANA = {
     "HOST": env("HANA_HOST", ""),

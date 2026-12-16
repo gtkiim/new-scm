@@ -136,11 +136,11 @@ def test_admin_pages(client, login, users):
     assert client.post(reverse("dashboard:sync_now")).status_code == 302
 
 
-@pytest.mark.parametrize("name", ["dashboard:ncr_list"])
+@pytest.mark.parametrize("name", ["quality:ncr_list"])
 def test_new_menus_open(client, login, users, name):
     login(users["sup1"])
     resp = client.get(reverse(name))
-    assert resp.status_code == 200 and "준비 중" in resp.content.decode()
+    assert resp.status_code == 200 and "시정조치(NCR)" in resp.content.decode()
     body = client.get(reverse("dashboard:home")).content.decode()
     for label in ["발주관리", "납품관리", "납품서 생성", "납품서 조회/출력", "품질관리", "시정조치(NCR)"]:
         assert label in body

@@ -21,7 +21,8 @@ def build(user):
             _item("returns", "반품확인", "deliveries:returns", [("deliveries", "return")], show=p),
         ]},
         {"label": "품질관리", "show": work, "items": [
-            _item("ncr", "시정조치(NCR)", "dashboard:ncr_list", [("dashboard", "ncr_list")]),
+            _item("ncr", "시정조치(NCR)", "quality:ncr_list", [("quality", "ncr_")]),
+            _item("ncr_new", "NCR 발행", "quality:ncr_create", [("quality", "ncr_create")], show=p),
         ]},
         {"label": "견적문의", "show": work, "items": [
             _item("rfq", "견적문의 조회", "quotes:rfq_list", [("quotes", "")]),
@@ -48,6 +49,10 @@ def build(user):
         {"label": "조립가능", "show": p or a, "items": [
             _item("asm", "조립가능 조회", "mrp:asm_list", [("mrp", "asm_")]),
             _item("asm_kinds", "품종 리스트", "mrp:asm_kinds", [("mrp", "asm_kinds")]),
+        ]},
+        {"label": "생산", "show": p or a, "items": [
+            _item("prod_results", "생산실적", "production:results", [("production", "results")]),
+            _item("prod_sequence", "생산순서", "production:sequence", [("production", "sequence")]),
         ]},
         {"label": "시스템관리", "show": a, "items": [
             _item("users", "사용자", "accounts:user_list", [("accounts", "user_")]),

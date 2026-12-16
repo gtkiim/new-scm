@@ -36,7 +36,7 @@
       <td class="num"><strong>{{ r.score|floatformat:1|default:"-" }}</strong></td>
       <td class="c"><span class="grade grade-{{ r.grade }}">{{ r.grade }}</span></td>
       <td class="num">{% if r.on_time_rate is not None %}{{ r.on_time_rate|floatformat:1 }}% <span class="bar-bg"><i class="bar" style="width:{{ r.on_time_rate|floatformat:0 }}%"></i></span><br><small class="muted">{{ r.on_time_lines }}/{{ r.due_lines }}줄</small>{% else %}<span class="muted">-</span>{% endif %}</td>
-      <td class="num">{% if r.defect_rate is not None %}{{ r.defect_rate|floatformat:2 }}%<br><small class="muted">{{ r.defect_ppm|intcomma }} PPM</small>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="num">{% if r.defect_rate is not None %}{{ r.defect_rate|floatformat:2 }}%<br><small class="muted">{{ r.defect_ppm|intcomma }} PPM</small>{% else %}<span class="muted">-</span>{% endif %}{% if r.ncr_count %}<br><a href="{% url 'quality:ncr_list' %}?tab=all&partner={{ r.code }}"><small>NCR {{ r.ncr_count }}건</small></a>{% endif %}</td>
       <td class="num">{% if r.price_changes %}{{ r.price_rate|pct }}<br><small class="muted">변동 {{ r.price_changes|length }}건 · 인상 {{ r.price_ups }}</small>{% else %}<span class="muted">변동 없음</span>{% endif %}</td>
       <td class="num">{% if r.confirm_days is not None %}{{ r.confirm_days|floatformat:1 }}일{% else %}<span class="muted">-</span>{% endif %}</td>
     </tr>

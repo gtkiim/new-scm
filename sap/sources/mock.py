@@ -22,8 +22,8 @@ def _decode(row):
 # 품목 등록정보 1~64. 이름을 붙이지 않은 번호는 ERP 기본 이름("품목 등록정보 N") 그대로
 MOCK_PROPERTIES = {n: f"품목 등록정보 {n}" for n in range(1, 65)}
 MOCK_PROPERTIES.update({1: "스킨케어", 2: "선케어", 3: "클렌징", 6: "마스크팩", 7: "립케어", 8: "바디케어", 9: "헤어케어",
-                        10: "향수", 11: "네일", 12: "남성용", 13: "유아용", 14: "기획세트", 15: "수출용", 16: "OEM"})
-MOCK_PROPERTY_FLAGS = {"FG-20005": [2, 4], "FG-20006": [3], "FG": [1, 5]}  # 품목코드, 없으면 앞부분
+                        10: "향수", 11: "네일", 12: "남성용", 13: "유아용", 14: "기획세트", 15: "수출용", 16: "OEM", 64: "조립"})
+MOCK_PROPERTY_FLAGS = {"FG-20005": [2, 4], "FG-20006": [3], "FG-20003": [1, 64], "FG": [1, 5]}  # 품목코드, 없으면 앞부분
 
 
 class MockSource(SapSource):
@@ -109,6 +109,12 @@ class MockSource(SapSource):
             if date_from <= r["DocDate"] <= date_to and int(r["TransType"]) in types:
                 out[r["ItemCode"]] = out.get(r["ItemCode"], 0) + r.get("OutQty", 0) - r.get("InQty", 0)
         return [{"ItemCode": k, "Qty": v} for k, v in out.items()]
+
+    def production_receipts(self, date_from, date_to):
+        from production.mes.mock import MockMes
+
+        return [{"DocDate": r["work_date"], "ItemCode": r["item_code"], "Dscription": r["item_name"], "Quantity": r["qty"],
+                 "unitMsr": r["unit"]} for r in MockMes().results(date_from, date_to)]
 
     def purchase_items(self):
         codes = [r["ItemCode"] for r in self._rows("OITM")
