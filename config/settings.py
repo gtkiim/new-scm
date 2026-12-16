@@ -222,6 +222,8 @@ SAP_ITEM_MOQ_FIELD = env("SAP_ITEM_MOQ_FIELD", "MinOrdrQty")  # 최소 주문 �
 SAP_ITEM_MULTIPLE_FIELD = env("SAP_ITEM_MULTIPLE_FIELD", "OrdrMulti")  # 주문 배수 (비워 두면 안 씀)
 SAP_ITEM_LEAD_FIELD = env("SAP_ITEM_LEAD_FIELD", "LeadTime")  # 제작기간(리드타임, 일)
 SAP_ITEM_PRICE_FIELD = env("SAP_ITEM_PRICE_FIELD", "LastPurPrc")  # 최근 구매단가
+# 조립가능의 품종: 기본은 품목 그룹(ItmsGrpCod, 이름은 OITB). 품종을 사용자 필드(U_...)에 넣었다면 .env에서 바꿈
+SAP_ITEM_KIND_FIELD = env("SAP_ITEM_KIND_FIELD", "ItmsGrpCod")
 # 자동 발주 제안: 사용량으로 보는 재고 거래 유형(OINM.TransType). 60 출고(생산 출고 포함), 15 납품, 13 AR 송장
 SAP_USAGE_TRANS_TYPES = [t.strip() for t in env("SAP_USAGE_TRANS_TYPES", "60,15,13").split(",") if t.strip()]
 # 업체 평가: 구매 반품(ORPD)을 처음 몇 일치 가져올지

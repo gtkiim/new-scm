@@ -241,8 +241,12 @@ class HanaSource(SapSource):
             f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder","IsCommited","PrcrmntMtd",'
             f'{col(settings.SAP_ITEM_VENDOR_FIELD)} AS "U_MrpVendor",{col(settings.SAP_ITEM_MOQ_FIELD)} AS "U_MrpMoq",'
             f'{col(settings.SAP_ITEM_MULTIPLE_FIELD)} AS "U_MrpMultiple",{col(settings.SAP_ITEM_LEAD_FIELD)} AS "U_MrpLead",'
-            f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice"'
+            f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice",{col(settings.SAP_ITEM_KIND_FIELD)} AS "U_Kind"'
         )
+
+    def item_groups(self):
+        return {str(r["ItmsGrpCod"]): r["ItmsGrpNam"] for r in
+                self._query(f'SELECT "ItmsGrpCod","ItmsGrpNam" FROM {self.t("OITB")}')}
 
     def goods_returns(self, updated_since, doc_date_from):
         # 반품담당자: 문서의 구매 담당자(OSLP.SlpName), 없으면 문서를 만든 사용자(OUSR.U_NAME)

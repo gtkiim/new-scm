@@ -65,7 +65,11 @@ class SapSource(ABC):
     @abstractmethod
     def item_planning(self, item_codes: list[str]) -> Iterable[dict]:
         """OITM 재고·계획 값. 열: ItemCode, ItemName, InvntryUom, BuyUnitMsr, OnHand, OnOrder(미입고 발주), IsCommited(약정: 미결 생산오더·판매오더가 잡은 양), PrcrmntMtd(조달방법 B=구매, M=제조),
-        U_MrpVendor, U_MrpMoq, U_MrpMultiple, U_MrpLead, U_MrpPrice (설정의 SAP_ITEM_*_FIELD 열을 이 이름으로)"""
+        U_MrpVendor, U_MrpMoq, U_MrpMultiple, U_MrpLead, U_MrpPrice, U_Kind(품종) (설정의 SAP_ITEM_*_FIELD 열을 이 이름으로)"""
+
+    def item_groups(self) -> dict:
+        """품목 그룹 OITB: {ItmsGrpCod(문자열): ItmsGrpNam}. 조립가능의 품종 이름."""
+        return {}
 
     # ── 생산오더번호 MRP용 ──
 

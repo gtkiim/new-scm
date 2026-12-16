@@ -13,7 +13,7 @@ from accounts.utils import log_activity
 from . import assembly
 from .models import AssemblyPriority
 
-SORTS = [("vendor", "업체별"), ("due", "납기순"), ("seq", "재고 배정 순서"), ("doc", "생산오더 번호순")]
+SORTS = [("kind", "품종별"), ("due", "납기순"), ("seq", "재고 배정 순서"), ("doc", "생산오더 번호순")]
 SORT_KEYS = {
     "due": lambda r: (r.due is None, r.due, r.doc_num),
     "seq": lambda r: r.seq,
@@ -21,12 +21,12 @@ SORT_KEYS = {
 }
 
 
-def _vendor_key(r):
-    return (r.vendor_name == assembly.IN_HOUSE, r.vendor_name, r.due is None, r.due, r.doc_num)
+def _kind_key(r):
+    return (r.kind == assembly.NO_KIND, r.kind, r.due is None, r.due, r.doc_num)
 
 
 def _bands(rows, sort, today):
-    key = _vendor_key if sort == "vendor" else SORT_KEYS[sort]
+    key = _kind_key if sort == "kind" else SORT_KEYS[sort]
     for r in rows:
         r.signal = r.due_signal(today)
         r.days_left = (r.due - today).days if r.due else None
@@ -35,11 +35,11 @@ def _bands(rows, sort, today):
         items = sorted((r for r in rows if r.state == state), key=key)
         entries, prev = [], None
         for r in items:
-            if sort == "vendor" and r.vendor_name != prev:
-                prev = r.vendor_name
-                mine = [x for x in items if x.vendor_name == prev]
+            if sort == "kind" and r.kind != prev:
+                prev = r.kind
+                mine = [x for x in items if x.kind == prev]
                 signals = [(s, sum(1 for x in mine if x.signal == s)) for s in ("red", "yellow", "green")]
-                entries.append({"vendor": prev, "count": len(mine), "signals": [(s, n) for s, n in signals if n]})
+                entries.append({"group": prev, "count": len(mine), "signals": [(s, n) for s, n in signals if n]})
             r.span = 1 if state == assembly.READY else max(1, len(r.shortages))
             entries.append({"order": r})
         n_rows = sum(e["order"].span if "order" in e else 1 for e in entries) or 1
@@ -49,25 +49,34 @@ def _bands(rows, sort, today):
 
 @role_required(Role.PURCHASER, Role.ADMIN)
 def assembly_list(request):
-    sort = request.GET.get("sort", "vendor")
+    sort = request.GET.get("sort", "kind")
     if sort not in dict(SORTS):
-        sort = "vendor"
-    vendor = request.GET.get("vendor", "")
+        sort = "kind"
+    kind = request.GET.get("kind", "")
     q = request.GET.get("q", "").strip()
     error, rows = None, []
     try:
         rows = assembly.load()
     except Exception as exc:  # ERP 접속 오류 등
         error = f"ERP에서 생산오더를 읽지 못했습니다: {type(exc).__name__}"
-    vendors = sorted({r.vendor_name for r in rows}, key=lambda v: (v == assembly.IN_HOUSE, v))
-    shown = [r for r in rows if not vendor or r.vendor_name == vendor]
+    counts = {}
+    for r in rows:
+        counts[r.kind] = counts.get(r.kind, 0) + 1
+    base = request.GET.copy()
+    base.pop("kind", None)
+    kinds = []
+    for k in sorted(counts, key=lambda v: (v == assembly.NO_KIND, v)):
+        qs = base.copy()
+        qs["kind"] = k
+        kinds.append({"name": k, "count": counts[k], "url": "?" + qs.urlencode()})
+    shown = [r for r in rows if not kind or r.kind == kind]
     if q:
         ql = q.lower()
         shown = [r for r in shown if ql in " ".join(
-            [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code]
+            [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code, r.kind]
             + [f"{s.item_code} {s.item_name}" for s in r.shortages]).lower()]
     return render(request, "mrp/assembly.html", {
-        "bands": _bands(shown, sort, timezone.localdate()), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "vendors": vendors, "vendor": vendor, "q": q,
+        "bands": _bands(shown, sort, timezone.localdate()), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "kinds": kinds, "kind": kind, "all_kinds_url": "?" + base.urlencode(), "total_all": len(rows), "q": q,
         "error": error, "total": len(shown), "has_priority": any(r.priority for r in rows),
         "next": request.get_full_path(),
     })

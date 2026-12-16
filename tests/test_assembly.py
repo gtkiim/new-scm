@@ -164,3 +164,29 @@ def test_vendor_falls_back_to_item_master_default_vendor():
     assert (r[1].vendor_name, r[1].vendor_from) == ("일번", "생산오더")
     assert (r[2].vendor_name, r[2].vendor_from) == ("이번", "품목 마스터")
     assert (r[3].vendor_name, r[3].vendor_from) == (assembly.IN_HOUSE, "")
+
+
+def test_kind_from_item_master_group_name():
+    rows = assembly.calculate(
+        [order(1, date(2027, 1, 10), 1, item="FG1"), order(2, date(2027, 1, 11), 1, item="FG2")],
+        [], [dict(stock("FG1", 0), U_Kind=105), stock("FG2", 0)], kind_names={"105": "완제품"},
+    )
+    r = by_num(rows)
+    assert r[1].kind == "완제품" and r[2].kind == assembly.NO_KIND
+
+
+def test_kind_grouping_and_filter(users, login):
+    c = login(users["buyer"])
+    res = c.get(reverse("mrp:asm_list"))
+    assert res.context["sort"] == "kind"
+    kinds = res.context["kinds"]
+    assert {k["name"] for k in kinds} <= {"스킨케어", "선케어", "클렌징"} and kinds
+    groups = [e["group"] for b in res.context["bands"] for e in b["entries"] if "group" in e]
+    assert set(groups) == {k["name"] for k in kinds}
+    one = kinds[0]
+    res1 = c.get(reverse("mrp:asm_list"), {"kind": one["name"]})
+    rows = [e["order"] for b in res1.context["bands"] for e in b["entries"] if "order" in e]
+    assert len(rows) == one["count"] and {r.kind for r in rows} == {one["name"]}
+    res = c.get(reverse("mrp:asm_list"), {"kind": "없는 품종"})
+    assert not [e for b in res.context["bands"] for e in b["entries"]]
+    assert "asm-pick-list" in res.content.decode()
