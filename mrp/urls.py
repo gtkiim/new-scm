@@ -29,6 +29,7 @@ urlpatterns = [
     path("production-orders/lookup/", views.order_lookup, name="word_lookup"),
     path("assembly/", views_assembly.assembly_list, name="asm_list"),
     path("assembly/priority/", views_assembly.assembly_priority, name="asm_priority"),
+    path("assembly/kinds/", views_assembly.kind_list, name="asm_kinds"),
     path("assembly/priority/clear/", views_assembly.assembly_priority_clear, name="asm_priority_clear"),
     path("production-orders/upload-form/", views.upload_template, {"kind": MrpPlan.Kind.ORDER}, name="word_upload_template"),
 ]

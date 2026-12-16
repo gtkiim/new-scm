@@ -417,3 +417,25 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .asm-pick-none { margin: 8px 14px; font-size: 13px; }
 .asm-kind-on { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--scm-blue); color: #fff !important; text-decoration: none; font-size: 14px; white-space: nowrap; }
 .asm-ktag { display: inline-block; margin: 2px 4px 0 0; padding: 0 7px; border-radius: 10px; background: #EEF0F3; color: #4A5160; font-size: 11px; font-weight: 400; }
+
+/* 품종 리스트 (/mrp/assembly/kinds/) */
+.kind-layout { display: flex; gap: 16px; align-items: flex-start; }
+.kind-nav { display: block; flex: 0 0 200px; border: 1px solid var(--scm-border); border-radius: 8px; background: #fff; max-height: calc(100vh - 220px); overflow-y: auto; position: sticky; top: 12px; }
+.kind-nav-head { padding: 10px 12px; font-weight: 700; border-bottom: 1px solid var(--scm-border); background: #F4F6F9; }
+.kind-nav-head small { font-weight: 400; color: #6B7280; }
+.kind-nav a { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: 14px; color: var(--scm-text); text-decoration: none; border-bottom: 1px solid #EEF1F5; }
+.kind-nav a:hover { background: #F6F9FE; }
+.kind-nav a[aria-current="true"] { background: var(--scm-blue); color: #fff; font-weight: 700; }
+.kind-nav a small { color: inherit; opacity: .75; }
+.kind-nav a.zero { color: #9AA3AF; }
+.kind-main { flex: 1; min-width: 0; }
+.kind-search { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.kind-search h2 { margin: 0 auto 0 0; font-size: 18px; }
+.kind-search h2 small { font-size: 13px; font-weight: 400; }
+.kind-search input[type=search] { width: 240px; margin: 0; }
+.kind-search button { margin: 0; width: auto; }
+.kind-reset { font-size: 13px; }
+.kind-tag { display: inline-block; font-size: 12px; color: #4B5563; background: #EEF1F5; border-radius: 10px; padding: 1px 8px; margin: 1px 4px 1px 0; white-space: nowrap; }
+.grid-table tr.kind-off td { color: #9AA3AF; }
+.kind-off-tag { color: #B42318; }
+@media (max-width: 760px) { .kind-layout { flex-direction: column; } .kind-nav { position: static; width: 100%; max-height: 240px; flex-basis: auto; } }

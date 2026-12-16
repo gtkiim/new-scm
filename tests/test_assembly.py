@@ -238,3 +238,63 @@ def test_priority_select_on_page(users, login):
     c.post(reverse("mrp:asm_priority"), {"doc_num": rows[0].doc_num, "priority": "2"})
     html = c.get(reverse("mrp:asm_list")).content.decode()
     assert 'class="asm-pri high"' in html and ">긴급</option>" in html and 'type="number"' not in html
+
+
+class KindSource:
+    def item_properties(self):
+        return {1: "스킨케어", 2: "품목 등록정보 2", 3: "선케어", 4: "OEM"}
+
+    def property_items(self, numbers):
+        assert sorted(numbers) == [1, 3, 4]  # 기본 이름은 묻지 않음
+        return [
+            {"ItemCode": "B2", "ItemName": "비", "InvntryUom": "EA", "PrcrmntMtd": "M", "OnHand": 5, "validFor": "Y", "frozenFor": "N", "Props": [1, 3]},
+            {"ItemCode": "A1", "ItemName": "에이", "InvntryUom": "EA", "PrcrmntMtd": "B", "OnHand": 0, "validFor": "N", "frozenFor": "N", "Props": [1]},
+        ]
+
+    def open_production_orders(self):
+        return [order(1, date(2027, 1, 1), 10, item="B2"), order(2, date(2027, 1, 2), 10, done=10, item="B2"),
+                order(3, date(2027, 1, 3), 5, item="B2")]
+
+    def close(self):
+        pass
+
+
+def test_load_kinds_groups_items_by_property():
+    kinds = assembly.load_kinds(KindSource())
+    assert [(k["num"], k["name"]) for k in kinds] == [(1, "스킨케어"), (3, "선케어"), (4, "OEM")]
+    skin, sun, oem = kinds
+    assert [i.item_code for i in skin["items"]] == ["A1", "B2"]
+    a1, b2 = skin["items"]
+    assert not a1.active and b2.make and b2.kinds == ["스킨케어", "선케어"] and b2.open_orders == 2  # 다 만든 오더는 뺌
+    assert [i.item_code for i in sun["items"]] == ["B2"] and oem["items"] == []
+
+
+def test_kind_list_page_and_menu(users, login):
+    c = login(users["buyer"])
+    res = c.get(reverse("mrp:asm_kinds"))
+    assert res.status_code == 200
+    asm = next(g for g in res.context["MENU"] if g["label"] == "조립가능")
+    assert [i["label"] for i in asm["items"]] == ["조립가능 조회", "품종 리스트"]
+    kinds = res.context["kinds"]
+    assert [k["name"] for k in kinds][:4] == ["스킨케어", "선케어", "클렌징", "마스크팩"]
+    assert not any("등록정보" in k["name"] for k in kinds)
+    cur = res.context["current"]
+    assert cur["count"] and res.context["items"]
+    for k in kinds:
+        r = c.get(reverse("mrp:asm_kinds"), {"kind": k["num"]})
+        assert r.context["current"]["num"] == k["num"]
+        assert all(k["name"] in i.kinds for i in r.context["items"])
+    first = res.context["items"][0]
+    r = c.get(reverse("mrp:asm_kinds"), {"kind": cur["num"], "q": first.item_code})
+    assert [i.item_code for i in r.context["items"]] == [first.item_code]
+    assert c.get(reverse("mrp:asm_kinds"), {"kind": cur["num"], "q": "없는품목zz"}).context["items"] == []
+    assert login(users["sup1"]).get(reverse("mrp:asm_kinds")).status_code == 403
+
+
+def test_kind_list_erp_error(users, login, monkeypatch):
+    def boom(source=None):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(assembly, "load_kinds", boom)
+    res = login(users["buyer"]).get(reverse("mrp:asm_kinds"))
+    assert res.status_code == 200 and "ERP에서 품목 마스터를 읽지 못했습니다" in res.content.decode()

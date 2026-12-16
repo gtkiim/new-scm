@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}품종 리스트{% endblock %}
+{% block content %}
+<h1 class="page-title">품종 리스트</h1>
+<p class="muted">ERP 품목 마스터의 <b>등록정보</b>(속성 1~64) 중 이름을 붙인 것이 품종입니다. 왼쪽에서 품종을 고르면 그 등록정보가 체크된 품목이 모두 나옵니다. 열 때마다 ERP에서 새로 읽습니다.</p>
+{% if error %}<div class="notice error">{{ error }}</div>{% endif %}
+
+<div class="kind-layout">
+  <div class="kind-nav" role="navigation" aria-label="품종">
+    <div class="kind-nav-head">품종 <small>{{ kinds|length }}개</small></div>
+    {% for k in kinds %}
+    <a href="?kind={{ k.num }}" {% if k == current %}aria-current="true"{% endif %} {% if not k.count %}class="zero"{% endif %}>
+      <span>{{ k.name }}</span><small>{{ k.count|intcomma }}</small>
+    </a>
+    {% empty %}<p class="muted">이름을 붙인 등록정보가 없습니다.</p>{% endfor %}
+  </div>
+
+  <section class="kind-main">
+    {% if current %}
+    <form method="get" class="kind-search">
+      <input type="hidden" name="kind" value="{{ current.num }}">
+      <h2>{{ current.name }} <small class="muted">등록정보 {{ current.num }} · 품목 {{ current.count|intcomma }}개</small></h2>
+      <input type="search" name="q" value="{{ q }}" placeholder="품목코드 또는 품목명" aria-label="품목 검색">
+      <button type="submit" class="secondary">찾기</button>
+      {% if q %}<a href="?kind={{ current.num }}" class="kind-reset">✕ 검색 풀기</a>{% endif %}
+    </form>
+    <div class="overflow"><table class="grid-table">
+      <thead><tr>
+        <th class="c">No</th><th>품목코드</th><th>품목명</th><th class="c">구분</th><th class="c">단위</th>
+        <th class="num">현재고</th><th class="c">미결 생산오더</th><th>다른 품종</th>
+      </tr></thead>
+      <tbody>
+      {% for i in items %}
+        <tr{% if not i.active %} class="kind-off"{% endif %}>
+          <td class="c muted">{{ forloop.counter }}</td>
+          <td class="code">{{ i.item_code }}</td>
+          <td>{{ i.item_name }}{% if not i.active %} <small class="kind-off-tag">사용 안 함</small>{% endif %}</td>
+          <td class="c"><span class="asm-kind {% if i.make %}make{% else %}buy{% endif %}">{% if i.make %}생산{% else %}구매{% endif %}</span></td>
+          <td class="c">{{ i.unit|default:"-" }}</td>
+          <td class="num">{{ i.on_hand|floatformat:"-3"|intcomma }}</td>
+          <td class="c">{% if i.open_orders %}<a href="{% url 'mrp:asm_list' %}?sort=due&amp;q={{ i.item_code|urlencode }}" title="조립가능 조회에서 보기">{{ i.open_orders }}건</a>{% else %}<span class="muted">-</span>{% endif %}</td>
+          <td>{% for n in i.other_kinds %}<span class="kind-tag">{{ n }}</span>{% endfor %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="8" class="muted c">{% if q %}맞는 품목이 없습니다.{% else %}이 품종이 체크된 품목이 없습니다.{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

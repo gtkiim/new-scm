@@ -75,6 +75,11 @@ class SapSource(ABC):
         """품목마다 켜진 등록정보 번호 (OITM.QryGroup1~64 = 'Y'): {ItemCode: [번호, ...]}"""
         return {}
 
+    def property_items(self, numbers: list[int]) -> Iterable[dict]:
+        """등록정보(번호들) 중 하나라도 켜진 품목. 품종 리스트 화면용.
+        열: ItemCode, ItemName, InvntryUom, PrcrmntMtd(B=구매, M=제조), OnHand, validFor, frozenFor, Props(켜진 번호 목록)"""
+        return []
+
     # ── 생산오더번호 MRP용 ──
 
     def production_orders(self, doc_nums: list[int]) -> Iterable[dict]:
