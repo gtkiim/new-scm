@@ -248,12 +248,12 @@ MAIL_NOTIFY_NEW_PO = env_bool("MAIL_NOTIFY_NEW_PO", True)
 MAIL_MAX_ATTEMPTS = int(env("MAIL_MAX_ATTEMPTS", "5"))
 # 카카오 알림톡: 발송 대행사 계약 전에는 비워 둠 (log = 보내지 않고 로그만). notify/kakao.py 참고
 KAKAO_PROVIDER = env("KAKAO_PROVIDER", "")
-# 매일 알림(납기 임박·지연, 미확인 발주, 단가 계약 만료)을 보내는 시각(시)
+# 매일 알림(납기 임박·지연, 미확인 발주)을 보내는 시각(시)
 ALERT_DAILY_HOUR = int(env("ALERT_DAILY_HOUR", "8"))
 ALERT_VENDOR_DAILY = env_bool("ALERT_VENDOR_DAILY", False)  # 외주업체에 납기 임박·지연 메일을 매일 보낼지
 ALERT_DUE_SOON_DAYS = int(env("ALERT_DUE_SOON_DAYS", "3"))  # 납기 며칠 전에 업체에 알릴지
 ALERT_UNCONFIRMED_DAYS = int(env("ALERT_UNCONFIRMED_DAYS", "2"))  # 발주 후 며칠 동안 업체가 확인하지 않으면 구매담당에게
-ALERT_CONTRACT_DAYS = int(env("ALERT_CONTRACT_DAYS", "30"))  # 단가 계약 만료 며칠 전부터
+ALERT_CONTRACT_DAYS = int(env("ALERT_CONTRACT_DAYS", "30"))  # 계약 화면의 "곧 만료" 표시 기준(일). 만료 메일은 보내지 않음
 AUTO_SUGGEST_DAILY = env_bool("AUTO_SUGGEST_DAILY", True)  # 매일 알림 때 자동 발주 제안도 하나 만듦
 
 # 화면 상단 '시범 운영' 안내

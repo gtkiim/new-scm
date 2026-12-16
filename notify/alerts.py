@@ -7,7 +7,7 @@
 
 매일 한 번 보내는 알림 (ALERT_DAILY_HOUR시 이후 첫 동기화 때)
 - 외주업체: 납기 ALERT_DUE_SOON_DAYS일 전 품목, 납기가 지난 미납 품목
-- 구매담당: 납기 지연 요약, ALERT_UNCONFIRMED_DAYS일 넘게 확인하지 않은 발주, 만료가 다가오는 단가 계약
+- 구매담당: 납기 지연 요약, ALERT_UNCONFIRMED_DAYS일 넘게 확인하지 않은 발주
 
 메일은 이메일이 있는 사용자에게 항상, 카카오 알림톡은 '알림톡 받기'를 켠 사용자에게 (notify.kakao).
 같은 알림(종류, 대상, 받는 곳)은 한 번만 쌓이므로 여러 번 불러도 겹쳐 보내지 않습니다.
@@ -184,7 +184,7 @@ def daily(today=None):
     """매일 알림을 쌓음. {종류: 쌓은 수}"""
     today = today or timezone.localdate()
     key = f"{today:%Y%m%d}"
-    out = {"납기 임박": 0, "납기 지남": 0, "구매 요약": 0, "단가 계약 만료": 0}
+    out = {"납기 임박": 0, "납기 지남": 0, "구매 요약": 0}
 
     # 외주업체: 납기 임박 / 납기 지남 (업체별로 묶어 한 통)
     soon = lines_due_between(today, today + timedelta(days=settings.ALERT_DUE_SOON_DAYS))
@@ -244,19 +244,6 @@ def daily(today=None):
         out["구매 요약"] += ns.queue_to_users("buyer_daily", key, buyers, subject, body,
                                             kakao_text=f"납기 지연 {len(late)}건, 미확인 발주 {len(unconf)}건이 있습니다.")
 
-    # 구매담당: 만료가 다가오는 단가 계약
-    from contracts.services import expiring
-
-    exp = expiring(today, settings.ALERT_CONTRACT_DAYS)
-    if buyers and exp:
-        subject = f"[{_co()}] {settings.ALERT_CONTRACT_DAYS}일 안에 끝나는 단가 계약 {len(exp)}건"
-        body = "\n".join(
-            f"- {c.partner.card_name} · {c.item_code} {c.item_name[:30]} · {c.price.normalize():,f}원 · {c.valid_to:%Y-%m-%d}까지"
-            for c in exp[:40]
-        ) + f"\n\n{_url('/contracts/?f=expiring')}\n"
-        # 같은 계약 묶음이면 일주일에 한 번만: 주 단위 키
-        week = f"{today:%G%V}"
-        out["단가 계약 만료"] += ns.queue_to_users("contract_exp", week, buyers, subject, body)
     return out
 
 
