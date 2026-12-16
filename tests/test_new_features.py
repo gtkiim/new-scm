@@ -117,9 +117,11 @@ def test_contract_mismatch_and_vendor_scope(client, login, users):
     assert any(r[0].pk == ln.pk and r[1] == c and r[2] == -10 for r in rows)
     PriceContract.objects.create(partner_id="V1009", item_code="X", price=1, valid_from=TODAY, valid_to=TODAY,
                                  created_by=users["buyer"])
-    login(users["sup2"])  # V1001
+    login(users["buyer"])
     html = client.get(reverse("contracts:list") + "?f=all").content.decode()
-    assert ln.item_code in html and ">X <" not in html
+    assert ln.item_code in html and ">X <" in html
+    login(users["sup2"])  # V1001: 외주업체는 단가 계약을 볼 수 없음
+    assert client.get(reverse("contracts:list") + "?f=all").status_code == 403
     assert client.get(reverse("contracts:check")).status_code == 403
     assert client.get(reverse("contracts:create")).status_code == 403
 

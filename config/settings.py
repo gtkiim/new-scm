@@ -66,6 +66,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "accounts.middleware.PasswordChangeRequiredMiddleware",
     "accounts.middleware.PostOnlyRedirectMiddleware",
+    "accounts.middleware.VendorMenuLimitMiddleware",
     # axes는 반드시 마지막
     "axes.middleware.AxesMiddleware",
 ]

@@ -52,3 +52,25 @@ class PostOnlyRedirectMiddleware:
             messages.warning(request, "로그인이 끊겨 앞의 버튼 작업은 처리되지 않았습니다. 필요하면 다시 눌러 주세요.")
             return HttpResponseRedirect(target)
         return response
+
+
+class VendorMenuLimitMiddleware:
+    """외주업체는 발주관리·납품관리·품질관리 화면만 연다. 다른 주소는 메뉴에 없어도 직접 열 수 없게 403."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated or not user.is_vendor:
+            return None
+        from django.core.exceptions import PermissionDenied
+
+        from .permissions import vendor_may_open
+
+        if not vendor_may_open(request.resolver_match):
+            raise PermissionDenied
+        return None
