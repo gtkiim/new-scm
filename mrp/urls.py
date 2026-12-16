@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_assembly
 from .models import MrpPlan
 
 app_name = "mrp"
@@ -27,6 +27,9 @@ urlpatterns = [
     path("items/", views.item_lookup, name="item_lookup"),
     path("upload-form/", views.upload_template, name="upload_template"),
     path("production-orders/lookup/", views.order_lookup, name="word_lookup"),
+    path("assembly/", views_assembly.assembly_list, name="asm_list"),
+    path("assembly/priority/", views_assembly.assembly_priority, name="asm_priority"),
+    path("assembly/priority/clear/", views_assembly.assembly_priority_clear, name="asm_priority_clear"),
     path("production-orders/upload-form/", views.upload_template, {"kind": MrpPlan.Kind.ORDER}, name="word_upload_template"),
 ]
 for base, name_prefix, kind in [("", "plan_", MrpPlan.Kind.PURCHASE), ("production/", "prod_", MrpPlan.Kind.PRODUCTION),

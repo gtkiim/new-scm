@@ -205,6 +205,15 @@ class HanaSource(SapSource):
         )
         return self._ints(sql, doc_nums)
 
+    def open_production_orders(self):
+        # 조립가능: 계획·릴리즈 상태인 생산오더 전체. 외주업체 코드는 작업지시와 같은 UDF (비어 있으면 사내)
+        vendor = q(settings.SAP_WORK_ORDER_VENDOR_FIELD)
+        sql = (
+            f'SELECT "DocEntry","DocNum","ItemCode","ProdName","PlannedQty","CmpltQty","DueDate","Status",'
+            f'{vendor} AS "U_Vendor" FROM {self.t("OWOR")} WHERE "Status" IN (\'P\',\'R\')'
+        )
+        return list(self._query(sql, ()))
+
     def production_order_lines(self, doc_entries):
         # OITM과 이어지는 줄만 = 품목 줄 (자원 줄은 OITM에 없어서 빠짐)
         sql = (

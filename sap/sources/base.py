@@ -74,6 +74,11 @@ class SapSource(ABC):
         CmpltQty, DueDate, Status(P=계획, R=릴리즈, L=마감, C=취소)"""
         raise NotImplementedError
 
+    def open_production_orders(self) -> Iterable[dict]:
+        """미결 생산오더 전체 (Status P 계획, R 릴리즈. 외주·사내 모두). 조립가능 화면용.
+        열: production_orders와 같고 U_Vendor(외주업체 거래처코드, 설정의 SAP_WORK_ORDER_VENDOR_FIELD. 사내 오더는 비어 있음)"""
+        raise NotImplementedError
+
     def production_order_lines(self, doc_entries: list[int]) -> Iterable[dict]:
         """WOR1 자재 목록 중 품목 줄 (자원 줄은 뺌). 열: DocEntry, LineNum, ItemCode, PlannedQty, IssuedQty"""
         raise NotImplementedError

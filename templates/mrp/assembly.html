@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}조립가능{% endblock %}
+{% block content %}
+<div class="toolbar"><h1>조립가능</h1></div>
+<p class="muted">ERP의 미결 생산오더(계획·릴리즈)마다 자재 목록에서 아직 출고되지 않은 양을 현재고와 비교해 지금 몇 개까지 만들 수 있는지 보여 줍니다.
+같은 자재를 여러 오더가 쓰면 <b>납기 우선순위</b>를 넣은 오더부터(1이 가장 먼저), 나머지는 완료예정일이 빠른 오더부터 재고를 배정합니다.</p>
+{% if error %}<div class="notice error">{{ error }}</div>{% endif %}
+
+<div class="asm-bar">
+  <div class="asm-jump">
+    {% for b in bands %}<a href="#asm-{{ b.state }}" class="asm-chip {{ b.state }}">{% include "mrp/_asm_icon.html" with state=b.state %}{{ b.label }} <b>{{ b.count }}</b></a>{% endfor %}
+  </div>
+  <form method="get" class="asm-ctl">
+    <select name="vendor" aria-label="업체" onchange="this.form.submit()">
+      <option value="">업체 전체</option>
+      {% for v in vendors %}<option {% if v == vendor %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    <select name="sort" aria-label="정렬" onchange="this.form.submit()">
+      {% for k, label in sorts %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <input type="search" name="q" value="{{ q }}" placeholder="오더·품목·자재 검색" aria-label="검색">
+    <button type="submit" class="secondary">찾기</button>
+  </form>
+  {% if has_priority %}
+  <form method="post" action="{% url 'mrp:asm_priority_clear' %}" onsubmit="return confirm('모든 생산오더의 납기 우선순위를 지울까요? 구매담당 모두의 화면에 반영됩니다.')">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="secondary outline asm-clear">우선순위 모두 지우기</button>
+  </form>
+  {% endif %}
+</div>
+
+<form method="post" action="{% url 'mrp:asm_priority' %}" id="asm-prio">{% csrf_token %}
+  <input type="hidden" name="doc_num"><input type="hidden" name="priority"><input type="hidden" name="next" value="{{ next }}">
+</form>
+
+<div class="overflow asm-wrap">
+<table class="asm{% if sort == 'vendor' %} by-vendor{% endif %}">
+  {% for b in bands %}
+  {% if not forloop.first %}<tbody><tr class="asm-gap"><td colspan="14"></td></tr></tbody>{% endif %}
+  <tbody class="{{ b.state }}" id="asm-{{ b.state }}">
+    <tr class="hd">
+      <td class="band" rowspan="{{ b.rowspan }}"><div>{% include "mrp/_asm_icon.html" with state=b.state %}<strong>{{ b.label }}</strong><span>{{ b.count }}</span><small>생산오더</small></div></td>
+      <th>생산오더</th><th class="vc">업체</th><th>품목코드</th><th>품목명</th><th>납기</th><th class="c">납기 우선순위</th><th class="num">배정</th><th class="num">생산 가능 / 남은 수량</th>
+      {% if b.state == "ready" %}<th class="mat" colspan="5">자재 상태</th>
+      {% else %}<th class="mat">구분</th><th>부족자재 품목코드</th><th>품목명</th><th class="num">부족 수량</th><th class="num">가용 재고 / 필요량</th>{% endif %}
+    </tr>
+    {% for e in b.entries %}
+    {% if e.vendor %}<tr class="vg"><td colspan="13">{{ e.vendor }} <small>{{ e.count }}건</small></td></tr>
+    {% else %}{% with o=e.order %}
+    <tr class="first" id="o-{{ o.doc_num }}">
+      <td rowspan="{{ o.span }}" class="code">{{ o.doc_num }}</td>
+      <td rowspan="{{ o.span }}" class="vc"><span class="asm-ven" title="{{ o.vendor_code }}">{{ o.vendor_name }}</span></td>
+      <td rowspan="{{ o.span }}" class="code">{{ o.item_code }}</td>
+      <td rowspan="{{ o.span }}" class="item">{{ o.item_name }}</td>
+      <td rowspan="{{ o.span }}" class="due">{{ o.due|date:"m/d"|default:"-" }}</td>
+      <td rowspan="{{ o.span }}" class="c"><input class="asm-pri{% if o.priority %} set{% endif %}" type="number" min="1" max="9999" inputmode="numeric" value="{{ o.priority|default_if_none:'' }}" data-doc="{{ o.doc_num }}" aria-label="{{ o.doc_num }} 납기 우선순위" placeholder="-"></td>
+      <td rowspan="{{ o.span }}" class="num muted">{{ o.seq }}</td>
+      <td rowspan="{{ o.span }}" class="num q"><b>{{ o.max_qty|floatformat:"-2g" }}</b> <small>/ {{ o.remaining|floatformat:"-2g" }}</small><div class="qb"><div style="width:{{ o.percent }}%"></div></div></td>
+      {% if b.state == "ready" %}<td class="mat ok" colspan="5">✓ 자재 {{ o.component_count }}종 모두 충분</td></tr>
+      {% elif o.no_lines %}<td class="mat muted" colspan="5">생산오더에 남은 자재 목록이 없습니다</td></tr>
+      {% else %}{% for s in o.shortages %}{% if not forloop.first %}<tr>{% endif %}
+      <td class="mat"><span class="asm-kind {% if s.make %}make{% else %}buy{% endif %}">{% if s.make %}생산{% else %}구매{% endif %}</span></td>
+      <td class="code">{{ s.item_code }}</td>
+      <td>{{ s.item_name }}{% if s.available <= 0 %} <span class="asm-zero">가용 0</span>{% endif %}{% if s.limiting %} <span class="asm-limit">최대 수량 결정</span>{% endif %}</td>
+      <td class="num short">{{ s.short|floatformat:"-2g" }} {{ s.unit }}</td>
+      <td class="num">{{ s.available|floatformat:"-2g" }} / {{ s.need|floatformat:"-2g" }} {{ s.unit }}</td></tr>
+      {% endfor %}{% endif %}
+    {% endwith %}{% endif %}
+    {% empty %}<tr><td colspan="13" class="muted">해당 생산오더가 없습니다.</td></tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+</div>
+<p class="asm-legend muted">
+  <span><span class="asm-kind buy">구매</span> 조달방법이 구매인 자재</span>
+  <span><span class="asm-kind make">생산</span> 조달방법이 생산인 반제품</span>
+  <span><span class="asm-limit">최대 수량 결정</span> 이 자재 때문에 생산 수량이 정해짐</span>
+  <span><span class="asm-zero">가용 0</span> 이 오더에 쓸 재고가 남지 않음</span>
+  <span>가용 재고 = 앞 순서 오더에 배정하고 남은 재고(전체 창고)</span>
+</p>
+<script>
+document.querySelectorAll('.asm-pri').forEach(function (el) {
+  el.addEventListener('change', function () {
+    var f = document.getElementById('asm-prio');
+    f.doc_num.value = el.dataset.doc; f.priority.value = el.value.trim();
+    f.next.value = f.next.value.split('#')[0] + '#o-' + el.dataset.doc;
+    f.submit();
+  });
+});
+</script>
+{% endblock %}
