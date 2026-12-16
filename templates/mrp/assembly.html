@@ -40,9 +40,9 @@
   <tbody class="{{ b.state }}" id="asm-{{ b.state }}">
     <tr class="hd">
       <td class="band" rowspan="{{ b.rowspan }}"><div>{% include "mrp/_asm_icon.html" with state=b.state %}<strong>{{ b.label }}</strong><span>{{ b.count }}</span><small>생산오더</small></div></td>
-      <th>생산오더</th><th class="vc">업체</th><th>품목코드</th><th>품목명</th><th>납기</th><th class="c">납기 우선순위</th><th class="num">배정</th><th class="num">생산 가능 / 남은 수량</th>
+      <th>생산오더</th><th class="vc">업체</th><th>품목코드</th><th>품목명</th><th>납기</th><th class="c">납기<br>우선순위</th><th class="num">배정</th><th class="num">생산 가능<br>/ 남은 수량</th>
       {% if b.state == "ready" %}<th class="mat" colspan="5">자재 상태</th>
-      {% else %}<th class="mat">구분</th><th>부족자재 품목코드</th><th>품목명</th><th class="num">부족 수량</th><th class="num">가용 재고 / 필요량</th>{% endif %}
+      {% else %}<th class="mat">구분</th><th>부족자재<br>품목코드</th><th>품목명</th><th class="num">부족 수량</th><th class="num">가용 재고<br>/ 필요량</th>{% endif %}
     </tr>
     {% for e in b.entries %}
     {% if e.vendor %}<tr class="vg"><td colspan="13">{{ e.vendor }} <small>{{ e.count }}건</small></td></tr>
@@ -61,7 +61,7 @@
       {% else %}{% for s in o.shortages %}{% if not forloop.first %}<tr>{% endif %}
       <td class="mat"><span class="asm-kind {% if s.make %}make{% else %}buy{% endif %}">{% if s.make %}생산{% else %}구매{% endif %}</span></td>
       <td class="code">{{ s.item_code }}</td>
-      <td>{{ s.item_name }}{% if s.available <= 0 %} <span class="asm-zero">가용 0</span>{% endif %}{% if s.limiting %} <span class="asm-limit">최대 수량 결정</span>{% endif %}</td>
+      <td class="mname">{{ s.item_name }}{% if s.available <= 0 %} <span class="asm-zero">가용 0</span>{% endif %}{% if s.limiting %} <span class="asm-limit">최대 수량 결정</span>{% endif %}</td>
       <td class="num short">{{ s.short|floatformat:"-2g" }} {{ s.unit }}</td>
       <td class="num">{{ s.available|floatformat:"-2g" }} / {{ s.need|floatformat:"-2g" }} {{ s.unit }}</td></tr>
       {% endfor %}{% endif %}
