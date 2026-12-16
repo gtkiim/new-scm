@@ -107,8 +107,8 @@ def results(request):
 
 
 def is_assembly(order) -> bool:
-    """조립 오더인지. 구분 기준(예: 품종, 품목 그룹, 생산오더 UDF)이 정해지면 여기만 바꾼다. 지금은 모두 생산."""
-    return False
+    """조립 오더인지: 완제품 품목 마스터 등록정보의 조립 칸(설정 SAP_ASSEMBLY_PROPERTY, 기본 64)이 체크된 품목."""
+    return order.is_assembly
 
 
 @role_required(Role.PURCHASER, Role.ADMIN)

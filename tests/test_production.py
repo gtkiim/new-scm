@@ -132,3 +132,26 @@ def test_sequence_puts_urgent_first_and_skips_assembly(users, login, monkeypatch
     monkeypatch.setattr(views, "is_assembly", lambda r: r.doc_num == last)
     rows = c.get(reverse("production:sequence")).context["rows"]
     assert last not in [r.doc_num for r in rows]
+
+
+def test_assembly_property_is_not_a_kind_and_marks_orders(settings):
+    from mrp import assembly
+
+    settings.SAP_ASSEMBLY_PROPERTY = 64
+    props = {1: "스킨케어", 64: "조립"}
+    assert assembly.property_names(props) == {1: "스킨케어"}
+    flags = {"X": [1, 64], "Y": [1]}
+    assert assembly.assembly_items(flags) == {"X"}
+    o = lambda n, item: {"DocEntry": n, "DocNum": n, "ItemCode": item, "ProdName": item, "PlannedQty": 1, "CmpltQty": 0,
+                         "DueDate": date(2027, 1, 1), "Status": "R"}
+    rows = assembly.calculate([o(1, "X"), o(2, "Y")], [], [], kinds=assembly.item_kinds(flags, props), assembly_codes={"X"})
+    by = {r.doc_num: r for r in rows}
+    assert by[1].is_assembly and not by[2].is_assembly and by[1].kinds == ["스킨케어"]
+
+
+def test_sequence_skips_assembly_items(users, login):
+    c = login(users["buyer"])
+    rows = c.get(reverse("production:sequence")).context["rows"]
+    assert rows and all(r.item_code != "FG-20003" for r in rows)  # 테스트 데이터에서 FG-20003이 조립
+    asm = c.get(reverse("mrp:asm_list")).content.decode()
+    assert "asm-ktag-asm" in asm

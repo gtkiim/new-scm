@@ -399,11 +399,12 @@ table.asm td.due small.asm-dl.red { color: #E0352B; font-weight: 700; } table.as
 table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px; }
 /* 조립가능 품종 고르기: 검색칸을 누르면 품목 마스터 등록정보 이름이 세로 스크롤 목록으로 */
 .asm-search { position: relative; }
-.asm-search input { width: 260px !important; }
+.asm-search input { width: 300px !important; font-size: 12px !important; }
+.asm-search input::placeholder { font-size: 12px; }
 .asm-pick-list { position: absolute; z-index: 25; top: 46px; left: 0; width: 100%; min-width: 260px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; background: #fff; border: 1px solid var(--scm-blue); border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 0 0 4px; }
 .asm-pick-head { position: sticky; top: 0; background: #F4F7FB; padding: 7px 14px; font-size: 12.5px; font-weight: 700; border-bottom: 1px solid var(--scm-border); }
 .asm-pick-head small { font-weight: 400; color: var(--scm-muted); }
-.asm-pick-list a { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; color: var(--scm-text); text-decoration: none; font-size: 14px; }
+.asm-pick-list a { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; color: var(--scm-text); text-decoration: none; font-size: 13px; }
 .asm-pick-list a:hover, .asm-pick-list a.hl, .asm-pick-list a[aria-current] { background: var(--scm-blue-soft); color: var(--scm-blue); }
 .asm-pick-list a[hidden] { display: none; }
 .asm-pick-list small { color: var(--scm-muted); }
@@ -453,3 +454,4 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .seq-table .seq-item { white-space: normal; min-width: 200px; max-width: 360px; }
 .seq-table .seq-item small { display: block; color: var(--scm-muted); }
 .seq-table .seq-kind { white-space: normal; max-width: 180px; }
+.asm-ktag.asm-ktag-asm { background: #EDE7F6; color: #5B3FA0; }
