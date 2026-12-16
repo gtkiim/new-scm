@@ -238,7 +238,7 @@ class HanaSource(SapSource):
             return q(name) if name else "NULL"
 
         return (
-            f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder","PrcrmntMtd",'
+            f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder","IsCommited","PrcrmntMtd",'
             f'{col(settings.SAP_ITEM_VENDOR_FIELD)} AS "U_MrpVendor",{col(settings.SAP_ITEM_MOQ_FIELD)} AS "U_MrpMoq",'
             f'{col(settings.SAP_ITEM_MULTIPLE_FIELD)} AS "U_MrpMultiple",{col(settings.SAP_ITEM_LEAD_FIELD)} AS "U_MrpLead",'
             f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice"'

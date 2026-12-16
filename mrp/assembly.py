@@ -7,7 +7,8 @@
    만들 수 있는 만큼 쓴 자재는 가용 재고에서 빼고 다음 오더로 넘어감
 5. 상태: 남은 수량만큼 모두 가능 = 바로 가능, 0보다 많으면 일부 가능, 0이면 불가능
 
-재고는 품목 마스터 OnHand(전체 창고). 업체는 생산오더의 외주업체 코드(작업지시와 같은 UDF), 없으면 사내.
+재고는 품목 마스터 OnHand(전체 창고). 부족 자재에는 SAP 품목 마스터의 재고·구매(미입고 발주)·약정·가용
+(= 재고 - 약정 + 구매)도 함께 보여 줌 (계산에는 재고만 씀). 업체는 생산오더의 외주업체 코드(작업지시와 같은 UDF), 없으면 사내.
 SAP는 읽기만 합니다.
 """
 
@@ -24,6 +25,18 @@ from .services import ZERO, dec, order_due, order_remaining
 READY, PARTIAL, BLOCKED = "ready", "partial", "blocked"
 STATES = [(READY, "바로 가능"), (PARTIAL, "일부 가능"), (BLOCKED, "불가능")]
 IN_HOUSE = "사내"
+# 납기 신호등: 남은 날이 14일 넘으면 초록, 14일 이하 노랑, 7일 이하(지난 것 포함) 빨강
+DUE_YELLOW_DAYS, DUE_RED_DAYS = 14, 7
+DUE_LABELS = {"green": "납기 2주 넘게 남음", "yellow": "납기 2주 이내", "red": "납기 1주 이내"}
+
+
+def due_signal(due, today):
+    if due is None:
+        return ""
+    left = (due - today).days
+    if left <= DUE_RED_DAYS:
+        return "red"
+    return "yellow" if left <= DUE_YELLOW_DAYS else "green"
 
 
 @dataclass
@@ -36,6 +49,14 @@ class Shortage:
     available: Decimal  # 앞 순서 오더에 배정하고 남은 재고
     need: Decimal  # 남은 수량을 모두 만들 때 필요한 양
     limiting: bool = False  # 이 자재가 최대 생산 수량을 정함
+    on_hand: Decimal = ZERO  # 품목 마스터 재고 (전체 창고)
+    on_order: Decimal = ZERO  # 구매: 미입고 발주
+    committed: Decimal = ZERO  # 약정: 미결 생산오더·판매오더가 잡은 양
+
+    @property
+    def sap_available(self):
+        """SAP 가용 = 재고 - 약정 + 구매 (품목 마스터 재고 탭과 같은 계산)."""
+        return self.on_hand - self.committed + self.on_order
 
     @property
     def short(self):
@@ -63,6 +84,9 @@ class OrderRow:
         if self.no_lines or self.max_qty <= 0:
             return BLOCKED
         return READY if self.max_qty >= self.remaining else PARTIAL
+
+    def due_signal(self, today):
+        return due_signal(self.due, today)
 
     @property
     def percent(self):
@@ -123,7 +147,8 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None):
                 row.shortages.append(Shortage(
                     item_code=c, item_name=p.get("ItemName") or "", unit=p.get("InvntryUom") or "",
                     make=(p.get("PrcrmntMtd") or "").upper() == "M", per_unit=u, available=avail, need=need[c],
-                    limiting=can[c] == row.max_qty,
+                    limiting=can[c] == row.max_qty, on_hand=dec(p.get("OnHand")), on_order=dec(p.get("OnOrder")),
+                    committed=dec(p.get("IsCommited")),
                 ))
         row.shortages.sort(key=lambda s: (can[s.item_code], s.item_code))
         for c, u in per_unit.items():

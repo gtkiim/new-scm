@@ -19,8 +19,9 @@ def line(entry, code, planned, issued=0):
     return {"DocEntry": entry, "LineNum": 0, "ItemCode": code, "PlannedQty": planned, "IssuedQty": issued}
 
 
-def stock(code, on_hand, mtd="B"):
-    return {"ItemCode": code, "ItemName": code + " 이름", "InvntryUom": "EA", "OnHand": on_hand, "PrcrmntMtd": mtd}
+def stock(code, on_hand, mtd="B", on_order=0, committed=0):
+    return {"ItemCode": code, "ItemName": code + " 이름", "InvntryUom": "EA", "OnHand": on_hand, "PrcrmntMtd": mtd,
+            "OnOrder": on_order, "IsCommited": committed}
 
 
 def by_num(rows):
@@ -121,3 +122,32 @@ def test_erp_error_shows_message(users, login, monkeypatch):
     monkeypatch.setattr(assembly, "load", boom)
     res = login(users["buyer"]).get(reverse("mrp:asm_list"))
     assert res.status_code == 200 and "ERP에서 생산오더를 읽지 못했습니다" in res.content.decode()
+
+
+def test_shortage_shows_sap_stock_on_order_committed_available():
+    (r,) = assembly.calculate([order(1, date(2027, 1, 10), 10)], [line(1, "A", 20)],
+                              [stock("A", 5, on_order=30, committed=12)])
+    (s,) = r.shortages
+    assert (s.on_hand, s.on_order, s.committed) == (5, 30, 12)
+    assert s.sap_available == 23  # 5 - 12 + 30
+
+
+def test_page_shows_sap_columns(users, login):
+    html = login(users["buyer"]).get(reverse("mrp:asm_list")).content.decode()
+    for label in ["재고</th>", "구매</th>", "약정</th>", "가용</th>"]:
+        assert label in html
+
+
+def test_due_signal():
+    today = date(2027, 1, 1)
+    assert assembly.due_signal(date(2027, 1, 16), today) == "green"  # 15일
+    assert assembly.due_signal(date(2027, 1, 15), today) == "yellow"  # 14일
+    assert assembly.due_signal(date(2027, 1, 9), today) == "yellow"  # 8일
+    assert assembly.due_signal(date(2027, 1, 8), today) == "red"  # 7일
+    assert assembly.due_signal(date(2026, 12, 20), today) == "red"  # 지남
+    assert assembly.due_signal(None, today) == ""
+
+
+def test_page_shows_due_signals(users, login):
+    html = login(users["buyer"]).get(reverse("mrp:asm_list")).content.decode()
+    assert 'class="asm-sig ' in html
