@@ -1,0 +1,14 @@
+{% extends "mobile/base.html" %}{% load humanize %}
+{% block heading %}시정조치(NCR){% endblock %}
+{% block content %}
+{% include "mobile/_filters.html" with placeholder="NCR 번호, 품목명" %}
+{% for ncr in rows %}
+<a class="mrow" href="{% url 'm:ncr_detail' ncr.pk %}">
+  <div class="mrow-top"><strong>{{ ncr.number }}</strong>{% include "mobile/_ncr_status.html" %}</div>
+  {% if user.is_purchaser %}<div class="mrow-name">{{ ncr.partner.card_name }}</div>{% endif %}
+  <div class="mrow-name">{{ ncr.item_name }}</div>
+  <div class="mrow-meta"><span>불량 {{ ncr.defect_qty|floatformat:-2|intcomma }} {{ ncr.unit }}</span><span>{{ ncr.get_disposition_display }}</span>
+    {% if ncr.status == "issued" %}<span{% if ncr.reply_due < today %} class="bad"{% endif %}>회신 {{ ncr.reply_due|date:"m-d" }}까지</span>{% elif ncr.return_stage %}<span>{{ ncr.return_stage }}</span>{% endif %}</div>
+</a>
+{% empty %}<p class="mempty">해당하는 NCR이 없습니다.</p>{% endfor %}
+{% endblock %}

@@ -1,8 +1,8 @@
 """휴대폰·휴대용 단말기 화면 (/m/).
 
 PC 화면과 같은 서비스 함수를 쓰고, 화면만 작게 나눈다. SAP에는 아무것도 쓰지 않는다.
-- 외주업체: 발주 확인·수락·거부, 납품서 조회
-- 구매담당: 발주·납품서 조회, 납품서 번호로 찾아 내용 확인 → 입고 확인
+- 외주업체: 발주 확인·수락·거부, 납품서 조회, 시정조치(NCR) 확인·회신
+- 구매담당: 발주·납품서 조회, 납품서 번호로 찾아 내용 확인 → 입고 확인, NCR 진행 확인 (반품 처리 기록은 PC 화면)
 """
 
 from django.contrib import messages
@@ -71,6 +71,13 @@ def home(request):
         ("오늘 입고 예정 납품서", dns.filter(status=Delivery.Status.SUBMITTED, arrival_date=today).count(), "m:dn_list", "f=today", "warn"),
         ("입고 대기 납품서", dns.filter(status=Delivery.Status.SUBMITTED).count(), "m:dn_list", "f=open", ""),
     ]
+    from quality import services as qsvc
+
+    n = qsvc.counts(user)
+    if user.is_vendor and (n["waiting"] or qsvc.scoped_ncrs(user).exists()):
+        cards.append(("회신할 시정조치(NCR)", n["waiting"], "m:ncr_list", "f=waiting", "bad"))
+    elif user.is_purchaser:
+        cards.append(("회신 받은 NCR", n["replied"], "m:ncr_list", "f=replied", "warn"))
     if hot:  # 긴급·우선 발주가 있을 때만 맨 앞에
         cards.insert(0, ("긴급·우선 미결 발주", hot, "m:po_list", "f=urgent", "bad"))
     return render(request, "mobile/home.html", {"cards": cards, "tab": "home"})
@@ -188,3 +195,68 @@ def dn_receive(request, number):
         dsvc.receive(request, d, (request.POST.get("note") or "").strip())
         messages.success(request, f"{d.number} 입고 확인을 했습니다.")
     return redirect("m:dn_detail", d.number)
+
+
+NCR_FILTERS = [("open", "진행 중"), ("waiting", "회신 대기"), ("replied", "회신 받음"), ("returning", "반품 처리 중"),
+               ("closed", "종결"), ("all", "전체")]
+
+
+def _ncr(request, pk):
+    from quality.services import scoped_ncrs
+
+    ncr = scoped_ncrs(request.user).filter(pk=pk).first()
+    if ncr is None:
+        raise Http404
+    return ncr
+
+
+@role_required(Role.PURCHASER, Role.VENDOR)
+def ncr_list(request):
+    from quality.services import filter_tab, scoped_ncrs
+
+    f = request.GET.get("f") or "open"
+    if f not in dict(NCR_FILTERS):
+        f = "open"
+    q = (request.GET.get("q") or "").strip()
+    qs = filter_tab(scoped_ncrs(request.user), f)
+    if q:
+        qs = qs.filter(number__icontains=q) | qs.filter(item_name__icontains=q) | qs.filter(partner__card_name__icontains=q)
+    rows = list(qs.order_by("-created_at")[:50])
+    return render(request, "mobile/ncr_list.html", {
+        "rows": rows, "f": f, "q": q, "filters": NCR_FILTERS, "tab": "ncr", "today": timezone.localdate()})
+
+
+@role_required(Role.PURCHASER, Role.VENDOR)
+def ncr_detail(request, pk):
+    from quality.forms import ReplyForm
+    from quality.views import _save_files
+    from quality.models import Ncr, NcrFile
+    from notify import alerts
+    from accounts.utils import log_activity
+
+    ncr = _ncr(request, pk)
+    user = request.user
+    form = None
+    if user.is_vendor:
+        if ncr.first_viewed_at is None:
+            ncr.first_viewed_at = timezone.now()
+            ncr.save(update_fields=["first_viewed_at"])
+        if not ncr.is_locked:
+            form = ReplyForm(request.POST or None, request.FILES or None, instance=ncr)
+            if request.method == "POST" and form.is_valid():
+                ncr = form.save(commit=False)
+                ncr.status = Ncr.Status.REPLIED
+                ncr.replied_by, ncr.replied_at = user, timezone.now()
+                ncr.save()
+                _save_files(ncr, form.cleaned_data["files"], user, NcrFile.Kind.REPLY)
+                log_activity(request, "ncr_reply", ncr.number, via="mobile")
+                alerts.ncr_replied(ncr)
+                messages.success(request, "회신을 보냈습니다.")
+                return redirect("m:ncr_detail", ncr.pk)
+    elif request.method == "POST":
+        raise PermissionDenied
+    files = list(ncr.files.all())
+    return render(request, "mobile/ncr_detail.html", {
+        "ncr": ncr, "form": form, "tab": "ncr", "steps": ncr.steps(), "today": timezone.localdate(),
+        "defect_files": [f for f in files if f.kind == "defect"], "reply_files": [f for f in files if f.kind == "reply"],
+    })

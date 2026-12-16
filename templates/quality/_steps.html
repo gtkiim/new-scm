@@ -1,0 +1,4 @@
+{% if steps %}<ol class="ncr-steps">
+  {% for name, done, note in steps %}<li class="{% if done %}done{% endif %}"><span class="dot">{% if done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><strong>{{ name }}</strong>{% if note %}<small>{{ note }}</small>{% endif %}</li>{% endfor %}
+  <li class="{% if ncr.status == 'closed' %}done{% endif %}"><span class="dot">{% if ncr.status == 'closed' %}✓{% else %}{{ steps|length|add:1 }}{% endif %}</span><strong>종결</strong>{% if ncr.closed_at %}<small>{{ ncr.closed_at|date:"m-d" }}</small>{% endif %}</li>
+</ol>{% endif %}

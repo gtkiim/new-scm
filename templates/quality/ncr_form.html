@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p><a href="{% if ncr %}{% url 'quality:ncr_detail' ncr.pk %}{% else %}{% url 'quality:ncr_list' %}{% endif %}">← {% if ncr %}NCR {{ ncr.number }}{% else %}NCR 목록{% endif %}</a></p>
+<h1>{{ title }}</h1>
+{% if delivery %}<div class="notice info">납품서 <a href="{% url 'deliveries:detail' delivery.pk %}">{{ delivery.number }}</a>에서 가져온 내용입니다. 불량 수량을 실제 불량만큼 고쳐 주세요.</div>{% endif %}
+{% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="ncr-form">
+  {% csrf_token %}{% if delivery %}<input type="hidden" name="delivery" value="{{ delivery.pk }}">{% endif %}
+  <section class="panel">
+    <h3>불량 품목</h3>
+    <div class="grid-3">
+      <label>{{ form.partner.label }} {{ form.partner }} {{ form.partner.errors }}</label>
+      <label>{{ form.po_num.label }} {{ form.po_num }} <small class="muted">{{ form.po_num.help_text }}</small> {{ form.po_num.errors }}</label>
+      <label>{{ form.item_code.label }} {{ form.item_code }} <small class="muted">{{ form.item_code.help_text }}</small> {{ form.item_code.errors }}</label>
+      <label>{{ form.item_name.label }} {{ form.item_name }} {{ form.item_name.errors }}</label>
+      <label>{{ form.unit.label }} {{ form.unit }}</label>
+      <label>{{ form.lot_no.label }} {{ form.lot_no }}</label>
+    </div>
+  </section>
+  <section class="panel">
+    <h3>불량 내용</h3>
+    <div class="grid-3">
+      <label>{{ form.defect_qty.label }} {{ form.defect_qty }} {{ form.defect_qty.errors }}</label>
+      <label>{{ form.defect_type.label }} {{ form.defect_type }}</label>
+      <label>{{ form.found_date.label }} {{ form.found_date }} {{ form.found_date.errors }}</label>
+    </div>
+    <label>{{ form.description.label }} {{ form.description }} {{ form.description.errors }}</label>
+    {% if form.files %}<label>{{ form.files.label }} {{ form.files }} {{ form.files.errors }}</label>{% endif %}
+  </section>
+  <section class="panel">
+    <h3>처리 방식과 회신 기한</h3>
+    <fieldset class="disp-choices">{% for radio in form.disposition %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</fieldset>
+    <small class="muted">반품 두 가지는 발행 뒤 NCR 화면의 '불량품 처리'에서 반품 보냄 → ERP 반품 연결 → 대체품 입고(또는 대금 차감)를 구매담당이 기록합니다. 처리 방식은 종결 전까지 바꿀 수 있습니다.</small>
+    <div class="grid-3" style="margin-top:.8rem">
+      <label>{{ form.reply_due.label }} {{ form.reply_due }} {{ form.reply_due.errors }}</label>
+      <label id="replace-due">{{ form.replace_due.label }} {{ form.replace_due }} {{ form.replace_due.errors }}</label>
+    </div>
+  </section>
+  <button type="submit">{% if ncr %}저장{% else %}NCR 발행 (업체에 알림){% endif %}</button>
+</form>
+<script>
+(() => {
+  const box = document.getElementById('replace-due');
+  const sync = () => { const c = document.querySelector('input[name=disposition]:checked'); box.hidden = !c || c.value !== 'replace'; };
+  document.querySelectorAll('input[name=disposition]').forEach(r => r.addEventListener('change', sync)); sync();
+})();
+</script>
+{% endblock %}

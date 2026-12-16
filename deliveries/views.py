@@ -324,6 +324,7 @@ def return_list(request):
 @role_required(Role.PURCHASER)
 def return_detail(request, doc_entry):
     """반품 한 건의 세부 내역 (품목 줄, 원본 입고·발주, 비고)."""
+    from quality.services import ncrs_for_return
     from sap.models import GoodsReturn
 
     ret = GoodsReturn.objects.filter(pk=doc_entry).first()
@@ -339,4 +340,5 @@ def return_detail(request, doc_entry):
             or ret.partner_code),
         "total_qty": sum(r.quantity for r in rows), "total_amt": sum(r.line_total for r in rows),
         "back": back if back.startswith("/") else reverse("deliveries:returns"),
+        "ncrs": ncrs_for_return(ret.doc_entry),
     })

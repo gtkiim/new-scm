@@ -71,3 +71,6 @@ a { color: var(--b); }
 .mtab a.on { color: var(--b); font-weight: 700; }
 .mscan input::placeholder { font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .mtoday { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 2px 12px; } .mtoday h2 { margin: 0; font-size: 20px; } .mtoday span { color: var(--mu); font-size: 14px; }
+.mlabel { display: block; margin-bottom: 10px; font-size: 14px; color: var(--mu); }
+.mlabel textarea, .mlabel input { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 16px; font-family: inherit; box-sizing: border-box; }
+.mrow-meta .bad, .mlabel .bad { color: #B42318; }

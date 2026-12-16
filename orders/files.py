@@ -61,3 +61,7 @@ def download(fileobj, name):
     resp = FileResponse(fileobj.open("rb"), as_attachment=True, filename=name)
     resp["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+def ncr_upload_to(instance, filename):
+    return random_upload_path("ncr", filename)

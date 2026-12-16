@@ -109,19 +109,32 @@
   <li>새 발주, 발주 취소</li>
   <li>이미 수락한 발주의 수량·단가·납기가 바뀌었을 때: 바뀐 내용과 함께 다시 수락해 달라는 메일</li>
   <li>HYPT 구매 담당자가 아직 끝나지 않은 발주의 긴급도를 바꿨을 때: "발주 26242 '긴급' 발주로 지정" 같은 제목으로, 발주로 바로 가는 링크가 들어 있습니다. 보통으로 되돌린 경우도 알려 드립니다.</li>
+  <li>시정조치(NCR): 발행, 독촉, 보완 요청, 불량품 반품, 처리 방식 변경, 종결</li>
   <li>매일 아침: 납기가 3일 안으로 다가온 미납 품목, 납기가 지났는데 아직 입고되지 않은 품목 (해당 품목이 있을 때만. HYPT가 이 메일을 켠 뒤부터 옵니다)</li>
 </ul>
 
-<h2>작업지시와 품질관리</h2>
-<p><b>발주관리 › 작업지시</b>에서 우리 회사 앞으로 나온 작업지시를 볼 수 있습니다. <b>품질관리 › 시정조치(NCR)</b>는 준비 중입니다.</p>
+<h2>작업지시</h2>
+<p><b>발주관리 › 작업지시</b>에서 우리 회사 앞으로 나온 작업지시를 볼 수 있습니다.</p>
+
+<h2>시정조치(NCR) 회신</h2>
+<p>납품한 품목에서 불량이 나오면 HYPT 구매 담당자가 시정조치(NCR)를 보냅니다. 메일이 오고, <b>품질관리 › 시정조치(NCR)</b>와 첫 화면의 "회신할 NCR"에 나옵니다.</p>
+<figure><img src="{% static 'help/img/v-ncr-reply.png' %}" alt="NCR 회신" loading="lazy"><figcaption>NCR 화면. 위에는 불량 품목과 내용, 사진, 불량품 처리 방식과 반품 진행이, 아래에는 회신 칸이 있습니다.</figcaption></figure>
+<ul>
+  <li><b>발생 원인, 재발 방지 대책, 대책 적용일</b>을 적고 <b>회신 보내기</b>를 누릅니다. 개선 사진이나 보고서를 함께 올릴 수 있습니다.</li>
+  <li>처리 방식이 <b>반품 · 대체품 요청</b>이면 <b>대체품 납품 가능일</b>도 적어 주세요.</li>
+  <li>불량품 반품, ERP 반품, 대체품 입고는 HYPT 구매 담당자가 처리하고 기록합니다. 반품을 보내면 메일로 알려 드리고, NCR 화면의 "불량품 처리" 칸에서 진행 단계를 볼 수 있습니다.</li>
+  <li>구매 담당자가 <b>보완 요청</b>을 하면 화면 위에 보완할 내용이 나옵니다. 회신을 고쳐 다시 보내 주세요. 종결 전까지는 회신을 고칠 수 있습니다.</li>
+  <li>회신 기한이 지나거나 독촉을 받으면 빨간 표시가 나옵니다.</li>
+</ul>
 
 <h2>휴대폰으로 쓰기</h2>
-<p>휴대폰으로 <b>https://scm-hypt.co.kr</b> 에 접속해 로그인하면 휴대폰용 화면이 자동으로 열립니다. 아래 탭으로 <b>홈, 발주, 납품</b>을 오갑니다. PC와 같은 화면이 필요하면 맨 아래 <b>PC 화면으로</b>를 누르세요(PC 화면 위쪽의 "모바일 화면"으로 돌아옵니다).</p>
+<p>휴대폰으로 <b>https://scm-hypt.co.kr</b> 에 접속해 로그인하면 휴대폰용 화면이 자동으로 열립니다. 아래 탭으로 <b>홈, 발주, 납품, NCR</b>을 오갑니다. PC와 같은 화면이 필요하면 맨 아래 <b>PC 화면으로</b>를 누르세요(PC 화면 위쪽의 "모바일 화면"으로 돌아옵니다).</p>
 <div class="mshots">
-<figure><img src="{% static 'help/img/m-v-home.png' %}" alt="휴대폰 홈" loading="lazy"><figcaption>홈(오늘 할 일): 수락 대기 발주, 입고 대기 납품서 수. 긴급·우선 발주가 있으면 맨 앞에 "긴급·우선 미결 발주"가 나옵니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/m-v-home.png' %}" alt="휴대폰 홈" loading="lazy"><figcaption>홈(오늘 할 일): 수락 대기 발주, 입고 대기 납품서, 회신할 NCR 수. 긴급·우선 발주가 있으면 맨 앞에 "긴급·우선 미결 발주"가 나옵니다.</figcaption></figure>
 <figure><img src="{% static 'help/img/m-v-po-list.png' %}" alt="휴대폰 발주" loading="lazy"><figcaption>발주: 긴급·우선, 수락 대기, 변경, 확정, 전체. 긴급 → 우선 → 보통 순서로 나오고, 급한 발주는 왼쪽에 빨강·노랑 띠와 표시가 붙습니다.</figcaption></figure>
 <figure><img src="{% static 'help/img/m-v-po-detail.png' %}" alt="휴대폰 발주 상세" loading="lazy"><figcaption>발주 상세: 수락 또는 거부(사유 입력)</figcaption></figure>
 <figure><img src="{% static 'help/img/m-v-dn-list.png' %}" alt="휴대폰 납품서" loading="lazy"><figcaption>납품: 만든 납품서와 입고 여부</figcaption></figure>
+<figure><img src="{% static 'help/img/m-v-ncr.png' %}" alt="휴대폰 NCR" loading="lazy"><figcaption>NCR: 불량 내용과 사진을 보고 휴대폰에서 바로 회신</figcaption></figure>
 </div>
 <p>납품서 만들기와 인쇄는 PC 화면에서 해 주세요.</p>
 
