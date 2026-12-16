@@ -5,7 +5,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, Value
+from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -17,7 +18,7 @@ from accounts.permissions import role_required
 from notify.services import pending_deliveries_for
 from sap.models import PurchaseOrder, PurchaseOrderLine, WorkOrder
 
-from . import services
+from . import services, urgency
 from .forms import SORTS, CancelForm, DrawingForm, PoFilterForm
 from .models import Drawing
 
@@ -38,6 +39,8 @@ def filtered_orders(request):
             qs = qs.filter(cond)
         if d.get("partner"):
             qs = qs.filter(partner=d["partner"])
+        if d.get("urg"):
+            qs = services.urgency_filter(qs, d["urg"])
         if d.get("confirm") == "closed":
             qs = qs.filter(status=PurchaseOrder.Status.CLOSED)
         elif d.get("confirm") == "canceled":
@@ -72,7 +75,11 @@ def filtered_orders(request):
             qs = services.confirm_state_filter(qs, "todo").filter(
                 doc_date__lte=today - timedelta(days=settings.UNCONFIRMED_ALERT_DAYS)
             )
-    qs = services.with_confirm_state(qs)
+        elif quick == "urgent":
+            qs = services.urgency_filter(qs, "hot").filter(status=PurchaseOrder.Status.OPEN)
+    qs = services.with_urgency(services.with_confirm_state(qs))
+    # 긴급도 정렬: 긴급(1) → 우선(2) → 보통
+    qs = qs.annotate(urg_rank=Coalesce("urgency_level", Value(9)))
     sort = (form.cleaned_data.get("o") if form.is_valid() else "") or ""
     field = SORTS.get(sort.lstrip("-"))
     if field:
@@ -80,6 +87,13 @@ def filtered_orders(request):
     else:
         qs = qs.order_by("-doc_date", "-doc_num")
     return form, qs
+
+
+def mark_urgency(po):
+    """화면에 쓸 긴급도 키·이름을 붙임 (urgency_level 주석이 있어야 함)"""
+    level = getattr(po, "urgency_level", None)
+    po.urg_level, po.urg_key, po.urg_label = level, urgency.key(level), urgency.label(level)
+    return po
 
 
 def row_state(po):
@@ -113,8 +127,9 @@ def po_list(request):
         po.state_label, po.state_tone = row_state(po)
         po.changed = po.confirm_status == "needs_reconfirm"
         po.done_at = po.confirmed_at if po.confirm_status in ("confirmed", "needs_reconfirm", "rejected") else None
+        mark_urgency(po)
         po.selectable = request.user.is_vendor and po.status == PurchaseOrder.Status.OPEN and po.confirm_status != "confirmed"
-    cols = [("doc_num", "발주번호"), ("partner", "업체명"), ("cur", "통화"), ("total", "발주금액"), ("buyer", "발주자"),
+    cols = [("urg", "긴급도"), ("doc_num", "발주번호"), ("partner", "업체명"), ("cur", "통화"), ("total", "발주금액"), ("buyer", "발주자"),
             ("date", "발주일"), ("due", "납기일"), ("state", "상태"), (None, "발주변경"), ("done", "처리일시")]
     headers = [
         {"label": label, "key": key,
@@ -126,6 +141,7 @@ def po_list(request):
         "form": form, "page": page, "querystring": params.urlencode(), "total": page.paginator.count,
         "new_count": services.confirm_state_filter(qs, "new").count(), "headers": headers,
         "can_bulk": request.user.is_vendor,
+        "can_set_urgency": services.can_set_urgency(request.user), "urgency_levels": urgency.LEVELS,
     }
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "po-results":
         return render(request, "orders/_po_table.html", ctx)
@@ -145,7 +161,7 @@ def po_export(request):
     ws = wb.active
     ws.title = "발주"
     head = ["발주번호", "거래처코드", "거래처", "발주일", "납기일", "발주 상태", "확인 여부", "줄", "품목코드", "품목명",
-            "수량", "미납 잔량", "단가", "금액", "줄 납기일"]
+            "수량", "미납 잔량", "단가", "금액", "줄 납기일", "긴급도"]
     ws.append(head)
     for c in ws[1]:
         c.font = Font(bold=True)
@@ -160,8 +176,9 @@ def po_export(request):
                 po.doc_num, po.partner_id, po.partner.card_name, po.doc_date, po.doc_due_date, po.get_status_display(), state,
                 ln and ln.line_num + 1, ln and ln.item_code, ln and ln.description, ln and float(ln.quantity),
                 ln and float(ln.open_qty), ln and float(ln.price), ln and float(ln.line_total), ln and ln.ship_date,
+                urgency.label(po.urgency_level),
             ])
-    for col, width in zip("ABCDEFGHIJKLMNO", [10, 10, 22, 12, 12, 9, 12, 5, 12, 22, 10, 10, 10, 14, 12]):
+    for col, width in zip("ABCDEFGHIJKLMNOP", [10, 10, 22, 12, 12, 9, 12, 5, 12, 22, 10, 10, 10, 14, 12, 8]):
         ws.column_dimensions[col].width = width
     buf = BytesIO()
     wb.save(buf)
@@ -182,6 +199,8 @@ def _get_po(request, doc_entry):
 @role_required(Role.PURCHASER, Role.VENDOR)
 def po_detail(request, doc_entry):
     po = _get_po(request, doc_entry)
+    po.urgency_level = services.urgency_of(po)
+    mark_urgency(po)
     current = services.current_confirmation(po)
     diff = []
     if current and current.status == services.PoConfirmation.Status.NEEDS_RECONFIRM:
@@ -208,6 +227,7 @@ def po_detail(request, doc_entry):
         "can_reject": services.can_reject(request.user, po),
         "can_cancel": services.can_cancel(request.user, po),
         "cancel_form": CancelForm(),
+        "can_set_urgency": services.can_set_urgency(request.user), "urgency_levels": urgency.LEVELS,
         "pending_dns": pending_deliveries_for(po) if po.status == PurchaseOrder.Status.CANCELED else [],
     })
 
@@ -283,6 +303,26 @@ def po_print(request, doc_entry):
         "subtotal": sum(l.line_total for l in lines), "printed_at": timezone.localtime(),
         "blank_rows": range(max(0, 12 - len(lines))),
     })
+
+
+@require_POST
+@role_required(Role.PURCHASER)
+def po_urgency(request, doc_entry):
+    """구매담당이 발주의 긴급도(긴급/우선/보통)를 바꿈. 외주업체는 보기만."""
+    po = _get_po(request, doc_entry)
+    key = request.POST.get("level", "")
+    if key not in urgency.BY_KEY:
+        return HttpResponse("긴급도를 다시 골라 주세요.", status=400)
+    level = urgency.BY_KEY[key]
+    services.set_urgency(request, po, level)
+    po.urgency_level = level
+    mark_urgency(po)
+    if request.headers.get("HX-Request"):
+        return render(request, "orders/_urgency_select.html", {
+            "po": po, "urgency_levels": urgency.LEVELS, "saved": True})
+    messages.success(request, f"발주 {po.doc_num}의 긴급도를 '{po.urg_label}'(으)로 바꿨습니다.")
+    back = request.POST.get("next") or ""
+    return redirect(back if back.startswith("/") and not back.startswith("//") else reverse("orders:po_detail", args=[po.doc_entry]))
 
 
 @require_POST

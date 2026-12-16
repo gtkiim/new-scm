@@ -34,6 +34,13 @@ a { color: var(--b); }
 .muted { color: var(--mu); font-size: 13px; }
 .pill { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; background: #EEF0F3; color: #5B5F66; white-space: nowrap; }
 .pill.ok { background: #E4F3E9; color: #11643A; } .pill.warn { background: #FEF0C7; color: #93370D; } .pill.bad { background: #FEE4E2; color: #B42318; }
+/* 발주 긴급도: PC 화면·조립가능과 같은 색 */
+.urg { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; vertical-align: 1px; border: 1px solid transparent; white-space: nowrap; }
+.urg-urgent { background: #E0352B; color: #fff; } .urg-high { background: #F0B000; color: #3A2A00; }
+.urg-normal { background: #fff; color: #5B5F66; border-color: #D6E0EE; font-weight: 400; }
+.mrow.urg-row-urgent { border-left: 5px solid #E0352B; } .mrow.urg-row-high { border-left: 5px solid #F0B000; }
+.mnote.urg-note.urg-urgent { background: #FDECEB; border-color: #F5B5B0; color: #8F1D16; }
+.mnote.urg-note.urg-high { background: #FFF7DB; border-color: #F3D77A; color: #5C4300; }
 .mdl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0 0; font-size: 15px; }
 .mdl dt { color: var(--mu); } .mdl dd { margin: 0; }
 .mh2 { font-size: 15px; margin: 18px 2px 8px; color: var(--mu); font-weight: 500; }

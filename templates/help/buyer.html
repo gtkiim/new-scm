@@ -7,16 +7,18 @@
 
 <h2>로그인과 화면</h2>
 <p>주소는 <b>https://scm-hypt.co.kr</b> 입니다. 사내에서도 같은 주소를 씁니다. 처음 로그인하면 비밀번호를 바꿔야 합니다(10자 이상).</p>
-<figure><img src="{% static 'help/img/b-home.png' %}" alt="구매 첫 화면" loading="lazy"><figcaption>구매 담당 첫 화면. 수락 대기, 납기 지난 미납, 3일 넘게 수락 안 된 발주, 업체가 거부한 발주를 숫자로 보여 줍니다. 아래에는 협력사별 확인이 필요한 발주 건수가 나옵니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/b-home.png' %}" alt="구매 첫 화면" loading="lazy"><figcaption>구매 담당 첫 화면. 긴급·우선 미결 발주, 수락 대기, 납기 지난 미납, 3일 넘게 수락 안 된 발주, 업체가 거부한 발주를 숫자로 보여 줍니다. 아래에는 협력사별 확인이 필요한 발주 건수가 나옵니다.</figcaption></figure>
 <ul>
   <li>숫자 상자를 누르면 그 조건으로 걸러진 발주조회가 열립니다.</li>
   <li>오른쪽 위 "연동 12/08 09:19"는 ERP에서 마지막으로 가져온 시각입니다. 빨간색 "오류"가 붙으면 연동이 멈춘 것이니 시스템관리자에게 알려 주세요.</li>
 </ul>
 
 <h2>발주조회</h2>
-<figure><img src="{% static 'help/img/b-po-list.png' %}" alt="발주조회" loading="lazy"><figcaption>발주조회. 업체, 상태, 발주번호(또는 품목), 발주일 기간으로 찾습니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/b-po-list.png' %}" alt="발주조회" loading="lazy"><figcaption>발주조회. 업체, 상태, 긴급도, 발주번호(또는 품목), 발주일 기간으로 찾습니다. 맨 앞 긴급도 칸에서 바로 긴급/우선/보통을 고릅니다.</figcaption></figure>
 <ul>
   <li><b>Results</b> 옆에 전체 건수와 "신규(수락대기)" 건수가 나옵니다.</li>
+  <li><b>긴급도:</b> 맨 앞 칸에서 <span class="urg urg-urgent">긴급</span> <span class="urg urg-high">우선</span> <span class="urg urg-normal">보통</span> 중 하나를 고르면 바로 저장됩니다(저장 버튼 없음). 업체는 발주조회, 발주 상세, 첫 화면, 휴대폰 화면에서 같은 색으로 보지만 바꿀 수는 없습니다. 처음에는 모두 보통이고, 색과 이름은 조립가능의 납기 우선순위와 같습니다. SCM에만 저장되고 ERP에는 쓰지 않습니다.</li>
+  <li>급한 발주만 보려면 검색 영역 <b>긴급도</b>에서 "긴급+우선"을 고르거나, 첫 화면의 <b>긴급·우선 미결 발주</b>를 누릅니다. <b>긴급도</b> 제목을 누르면 긴급 → 우선 → 보통 순서로 정렬되고, 엑셀에도 맨 뒤에 긴급도 칸이 들어갑니다.</li>
   <li><b>상태:</b> 신규(업체 수락 전), 확정(수락), 변경(수락 뒤 ERP에서 바뀌어 재수락 필요), 거부(업체가 거부), 마감, 취소(ERP에서 취소).</li>
   <li><b>발주 취소:</b> ERP에서 구매오더를 취소하면 약 5분 안에 SCM에서도 "취소"로 바뀝니다. 업체에는 발주 취소 메일이 가고, 그 발주로는 더 이상 납품서를 만들 수 없습니다. 이미 만든 입고 전 납품서에는 "발주취소" 표시와 경고가 붙습니다.</li>
   <li><b>발주변경</b>이 Y면 업체가 수락한 뒤 ERP에서 수량, 단가, 납기가 바뀐 발주입니다. 업체가 다시 수락해야 합니다.</li>
@@ -27,7 +29,7 @@
 <div class="tip">업체가 거부한 발주는 발주 상세의 처리 이력에서 거부 사유를 볼 수 있습니다. ERP에서 발주를 고치면 SCM에서 다시 "신규"가 되고, 업체가 다시 수락할 수 있습니다.</div>
 
 <h2>발주 상세, 도면 올리기</h2>
-<figure><img src="{% static 'help/img/b-po-detail.png' %}" alt="발주 상세" loading="lazy"><figcaption>발주 상세. 오른쪽 위에 발주 상태, 확정 여부, 발주서 출력 버튼이 있습니다.</figcaption></figure>
+<figure><img src="{% static 'help/img/b-po-detail.png' %}" alt="발주 상세" loading="lazy"><figcaption>발주 상세. 오른쪽 위에 긴급도 선택칸, 발주 상태, 확정 여부, 발주서 출력 버튼이 있습니다.</figcaption></figure>
 <figure><img src="{% static 'help/img/b-po-drawings.png' %}" alt="도면" loading="lazy"><figcaption>도면 칸. 품목별로 도면을 올리고 개정(Rev.)을 관리합니다.</figcaption></figure>
 <ul>
   <li>도면은 <b>품목</b>에 붙습니다. 한 번 올리면 그 품목이 들어간 모든 발주에서 업체가 내려받을 수 있습니다.</li>

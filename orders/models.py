@@ -77,3 +77,22 @@ class Drawing(models.Model):
 
     def __str__(self):
         return f"{self.item_code} Rev.{self.revision}"
+
+
+class PoUrgency(models.Model):
+    """구매담당이 발주에 붙이는 긴급도. 없으면 보통. SCM에만 저장, SAP에는 쓰지 않음."""
+
+    class Level(models.IntegerChoices):
+        URGENT = 1, "긴급"
+        HIGH = 2, "우선"
+
+    po = models.OneToOneField(
+        "sap.PurchaseOrder", on_delete=models.DO_NOTHING, db_constraint=False, related_name="urgency", primary_key=True
+    )
+    level = models.PositiveSmallIntegerField("긴급도", choices=Level.choices)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "발주 긴급도"
+        verbose_name_plural = "발주 긴급도"

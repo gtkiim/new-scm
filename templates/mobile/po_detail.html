@@ -2,10 +2,12 @@
 {% block back %}<a href="{% url 'm:po_list' %}" class="mh-back" aria-label="뒤로">‹</a>{% endblock %}
 {% block heading %}발주 {{ po.doc_num }}{% endblock %}
 {% block content %}
+{% if po.urg_level and po.status == "open" %}<div class="mnote urg-note urg-{{ po.urg_key }}">구매담당이 <b>{{ po.urg_label }}</b> 발주로 표시했습니다. 먼저 챙겨 주세요.</div>{% endif %}
 {% if po.status == "canceled" %}<div class="mnote error">취소된 발주입니다. 더 이상 납품서를 만들 수 없습니다.</div>{% endif %}
 <section class="mbox">
   <div class="mrow-top"><strong>{{ po.partner.card_name }}</strong><span class="pill {{ po.state_tone }}">{{ po.state_label }}</span></div>
   <dl class="mdl">
+    <dt>긴급도</dt><dd><span class="urg urg-{{ po.urg_key }}">{{ po.urg_label }}</span></dd>
     <dt>발주일</dt><dd>{{ po.doc_date|date:"Y-m-d" }}</dd>
     <dt>납기일</dt><dd>{{ po.doc_due_date|date:"Y-m-d" }}</dd>
     <dt>구매 담당</dt><dd>{{ po.buyer_name }}</dd>

@@ -20,18 +20,28 @@ QUICK_CHOICES = [
     ("new7", "최근 7일 새 발주"),
     ("stale", "오래 수락 안 된 발주"),
     ("unconfirmed", "미확정"),
+    ("urgent", "긴급·우선 미결 발주"),
+]
+
+URGENCY_CHOICES = [
+    ("", "전체"),
+    ("hot", "긴급+우선"),
+    ("urgent", "긴급"),
+    ("high", "우선"),
+    ("normal", "보통"),
 ]
 
 SORTS = {
     "doc_num": "doc_num", "partner": "partner__card_name", "cur": "currency", "total": "doc_total",
     "buyer": "buyer_name", "date": "doc_date", "due": "doc_due_date", "state": "confirm_status",
-    "done": "confirmed_at",
+    "done": "confirmed_at", "urg": "urg_rank",
 }
 
 
 class PoFilterForm(forms.Form):
     partner = forms.ModelChoiceField(label="업체", queryset=BusinessPartner.objects.none(), required=False, empty_label="전체")
     confirm = forms.ChoiceField(label="상태", required=False, choices=CONFIRM_CHOICES)
+    urg = forms.ChoiceField(label="긴급도", required=False, choices=URGENCY_CHOICES)
     q = forms.CharField(label="발주번호", required=False, widget=forms.TextInput(attrs={"placeholder": "발주번호 또는 품목"}))
     date_from = forms.DateField(label="발주일", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     date_to = forms.DateField(label="~", required=False, widget=forms.DateInput(attrs={"type": "date"}))
