@@ -86,9 +86,9 @@ def test_page_menu_and_filters(users, login):
     res = c.get(reverse("production:results"))
     assert res.status_code == 200
     labels = [g["label"] for g in res.context["MENU"]]
-    assert labels.index("생산") == labels.index("조립가능") + 1
-    prod = next(g for g in res.context["MENU"] if g["label"] == "생산")
-    assert [i["label"] for i in prod["items"]] == ["생산실적", "생산순서"]
+    assert labels.index("생산실적") == labels.index("조립가능") + 1
+    prod = next(g for g in res.context["MENU"] if g["label"] == "생산실적")
+    assert [i["label"] for i in prod["items"]] == ["생산실적", "가공생산순서"]
     assert res.context["rows"], "테스트 데이터로 실적이 나와야 함"
     res = c.get(reverse("production:results"), {"p": "last3", "kind": ["스킨케어", "선케어"], "sort": "kind", "split": "month"})
     assert res.status_code == 200

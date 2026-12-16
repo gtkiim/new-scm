@@ -47,10 +47,6 @@
       <a href="{% url 'accounts:password_change' %}">비밀번호 변경</a></div>
   </div>
   <main class="app-main">
-    <div class="tabbar" id="tabbar" data-key="{{ MENU_ITEM.key|default:'home' }}" data-label="{{ MENU_ITEM.label|default:'HOME' }}">
-      <div class="tabs-list" id="tabs-list"><a href="{% url 'dashboard:home' %}" class="tab{% if not MENU_ITEM %} active{% endif %}" data-key="home">HOME</a></div>
-      <button type="button" class="tab-closeall" id="tab-closeall">전체닫기</button>
-    </div>
     {% if SHOW_PILOT_BANNER %}<div class="pilot">시범 운영 중입니다. 파일럿 기간에는 기존 SCM의 발주 확인이 공식 기록입니다.</div>{% endif %}
     <div class="page">
       {% if MENU_GROUP %}<nav class="crumbs" aria-label="현재 위치">HOME › {{ MENU_GROUP.label }} › {{ MENU_ITEM.label }}</nav>{% endif %}
