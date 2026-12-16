@@ -8,7 +8,7 @@
 
 <div class="kind-layout">
   <div class="kind-nav" role="navigation" aria-label="품종">
-    <div class="kind-nav-head">품종 <small>{{ kinds|length }}개</small></div>
+    <div class="kind-nav-head">품종 <small>{{ kinds|length }}개</small>{% if kinds %}<a href="{% url 'mrp:asm_kinds_export' %}?all=1" class="kind-xlsx" title="모든 품종의 품목을 엑셀로 받기">전체 엑셀</a>{% endif %}</div>
     {% for k in kinds %}
     <a href="?kind={{ k.num }}" {% if k == current %}aria-current="true"{% endif %} {% if not k.count %}class="zero"{% endif %}>
       <span>{{ k.name }}</span><small>{{ k.count|intcomma }}</small>
@@ -24,6 +24,7 @@
       <input type="search" name="q" value="{{ q }}" placeholder="품목코드 또는 품목명" aria-label="품목 검색">
       <button type="submit" class="secondary">찾기</button>
       {% if q %}<a href="?kind={{ current.num }}" class="kind-reset">✕ 검색 풀기</a>{% endif %}
+      <a href="{% url 'mrp:asm_kinds_export' %}?kind={{ current.num }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" role="button" class="btn-outline small" title="이 품종{% if q %}의 검색 결과{% endif %}를 엑셀로 받기">엑셀</a>
     </form>
     <div class="overflow"><table class="grid-table">
       <thead><tr>

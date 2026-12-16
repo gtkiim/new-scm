@@ -137,9 +137,8 @@ def assembly_priority_clear(request):
     return _back(request)
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
-def kind_list(request):
-    """품종 리스트 (/mrp/assembly/kinds/): 품종(품목 등록정보)별로 등록된 품목."""
+def _kind_selection(request):
+    """품종 리스트와 엑셀이 함께 쓰는 선택: (품종들, 고른 품종, 보이는 품목, 검색어, 오류)."""
     q = request.GET.get("q", "").strip()
     selected = request.GET.get("kind", "")
     error, kinds = None, []
@@ -152,12 +151,96 @@ def kind_list(request):
     current = next((k for k in kinds if str(k["num"]) == selected), None)
     if current is None:
         current = next((k for k in kinds if k["count"]), kinds[0] if kinds else None)
-    items = list(current["items"]) if current else []
-    if q:
-        ql = q.lower()
-        items = [i for i in items if ql in f"{i.item_code} {i.item_name}".lower()]
+    items = _search(current["items"], q) if current else []
     for i in items:
         i.other_kinds = [n for n in i.kinds if not current or n != current["name"]]
+    return kinds, current, items, q, error
+
+
+def _search(items, q):
+    if not q:
+        return list(items)
+    ql = q.lower()
+    return [i for i in items if ql in f"{i.item_code} {i.item_name}".lower()]
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def kind_list(request):
+    """품종 리스트 (/mrp/assembly/kinds/): 품종(품목 등록정보)별로 등록된 품목."""
+    kinds, current, items, q, error = _kind_selection(request)
     return render(request, "mrp/kinds.html", {
         "kinds": kinds, "current": current, "items": items, "q": q, "error": error,
     })
+
+
+KIND_HEAD = ["품목코드", "품목명", "구분", "단위", "현재고", "미결 생산오더", "사용", "다른 품종"]
+KIND_WIDTHS = [14, 34, 7, 7, 12, 13, 9, 30]
+
+
+def _kind_row(i, kind_name):
+    return [i.item_code, i.item_name, "생산" if i.make else "구매", i.unit, float(i.on_hand), i.open_orders,
+            "" if i.active else "사용 안 함", ", ".join(n for n in i.kinds if n != kind_name)]
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def kind_export(request):
+    """품종 리스트 엑셀. all=1이면 모든 품종(요약 + 품종별 품목), 아니면 고른 품종(검색어 반영)만."""
+    from io import BytesIO
+
+    from django.http import HttpResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    kinds, current, items, q, error = _kind_selection(request)
+    if error:
+        messages.error(request, error)
+        return redirect("mrp:asm_kinds")
+    every = request.GET.get("all") == "1"
+    bold, gray = Font(bold=True), Font(color="9AA3AF")
+    head_fill = PatternFill("solid", fgColor="F4F6F9")
+
+    def sheet(ws, head, widths):
+        ws.append(head)
+        for c in ws[1]:
+            c.font, c.fill = bold, head_fill
+        for n, w in enumerate(widths):
+            ws.column_dimensions[chr(65 + n)].width = w
+        ws.freeze_panes = "A2"
+
+    def add(ws, row, active):
+        ws.append(row)
+        if not active:
+            for c in ws[ws.max_row]:
+                c.font = gray
+
+    wb = Workbook()
+    ws = wb.active
+    if every:
+        ws.title = "품종 요약"
+        sheet(ws, ["등록정보", "품종", "품목 수", "생산", "구매", "사용 안 함"], [10, 24, 10, 10, 10, 11])
+        for k in kinds:
+            its = k["items"]
+            ws.append([k["num"], k["name"], len(its), sum(1 for i in its if i.make), sum(1 for i in its if not i.make),
+                       sum(1 for i in its if not i.active)])
+        ws = wb.create_sheet("품종별 품목")
+        sheet(ws, ["등록정보", "품종", *KIND_HEAD], [10, 18, *KIND_WIDTHS])
+        rows = 0
+        for k in kinds:
+            for i in _search(k["items"], q):
+                add(ws, [k["num"], k["name"], *_kind_row(i, k["name"])], i.active)
+                rows += 1
+        name, label = "kinds_all", "전체 품종"
+    else:
+        ws.title = (current["name"] if current else "품종")[:31].translate(str.maketrans("[]:*?/\\", "_______"))
+        sheet(ws, KIND_HEAD, KIND_WIDTHS)
+        for i in items:
+            add(ws, _kind_row(i, current["name"]), i.active)
+        rows = len(items)
+        name = f"kind_{current['num']}" if current else "kind"
+        label = current["name"] if current else ""
+    buf = BytesIO()
+    wb.save(buf)
+    log_activity(request, "asm_kinds_export", label, rows=rows, q=q)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="{name}_{timezone.localdate():%Y%m%d}.xlsx"'
+    return resp
