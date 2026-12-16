@@ -99,8 +99,6 @@
     </tbody>
   </table></div>
   <small class="muted">초록 칸이 품목별 최저 단가, 가장 짧은 납기입니다. 품목별 단가는 업체가 넣은 경우에만 보입니다.</small>
-  {% if compare.selected %}<p style="margin:.8rem 0 0"><a href="{% url 'contracts:create' %}?rfq={{ rfq.pk }}" role="button">{{ compare.selected.partner.card_name }} 견적으로 단가 계약 만들기</a>
-    {% with n=rfq.contracts.count %}{% if n %}<small class="muted"> 이 견적으로 만든 계약 {{ n }}건</small>{% endif %}{% endwith %}</p>{% endif %}
 </section>
 {% endif %}
 

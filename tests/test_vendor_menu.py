@@ -16,9 +16,11 @@ def test_vendor_menu_groups(users):
     assert "contracts" not in keys and "rfq" in keys
 
 
-def test_buyer_still_sees_contracts(users):
+def test_buyer_menu_has_no_contracts(users):
+    """견적문의 아래 단가 계약 탭은 뺐다."""
     keys = {i["key"] for g in build(users["buyer"]) for i in g["items"]}
-    assert {"contracts", "spend", "mrp", "asm"} <= keys
+    assert {"spend", "mrp", "asm"} <= keys
+    assert not keys & {"contracts", "contract_check"}
 
 
 @pytest.mark.parametrize("name", [

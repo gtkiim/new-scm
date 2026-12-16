@@ -26,8 +26,6 @@ def build(user):
         {"label": "견적문의", "show": work, "items": [
             _item("rfq", "견적문의 조회", "quotes:rfq_list", [("quotes", "")]),
             _item("rfq_new", "견적문의 등록", "quotes:rfq_create", [("quotes", "rfq_create")], show=p),
-            _item("contracts", "단가 계약", "contracts:list", [("contracts", "")], show=p),
-            _item("contract_check", "계약 단가와 다른 발주", "contracts:check", [("contracts", "check")], show=p),
         ]},
         {"label": "구매분석", "show": p, "items": [
             _item("spend", "업체별 구매금액", "analysis:spend", [("analysis", "spend")]),
