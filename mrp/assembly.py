@@ -7,7 +7,7 @@
    만들 수 있는 만큼 쓴 자재는 가용 재고에서 빼고 다음 오더로 넘어감
 5. 상태: 남은 수량만큼 모두 가능 = 바로 가능, 0보다 많으면 일부 가능, 0이면 불가능
 
-재고는 품목 마스터 OnHand(전체 창고). 부족 자재에는 SAP 품목 마스터의 재고·구매(미입고 발주)·약정·가용
+재고는 품목 마스터 OnHand(전체 창고). 업체 = 생산오더 외주업체 코드, 없으면 완제품 품목 마스터의 기본 공급업체(SAP_ITEM_VENDOR_FIELD), 둘 다 없으면 사내. 부족 자재에는 SAP 품목 마스터의 재고·구매(미입고 발주)·약정·가용
 (= 재고 - 약정 + 구매)도 함께 보여 줌 (계산에는 재고만 씀). 업체는 생산오더의 외주업체 코드(작업지시와 같은 UDF), 없으면 사내.
 SAP는 읽기만 합니다.
 """
@@ -71,6 +71,7 @@ class OrderRow:
     due: date | None
     remaining: Decimal
     vendor_code: str = ""
+    vendor_from: str = ""  # 업체를 어디서 정했는지: 생산오더 / 품목 마스터 (사내면 빈 값)
     vendor_name: str = IN_HOUSE
     priority: int | None = None
     seq: int = 0
@@ -112,11 +113,15 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None):
         remaining = order_remaining(o)
         if remaining <= 0 or (o.get("Status") or "").upper() not in ("P", "R"):
             continue
-        code = (o.get("U_Vendor") or "").strip()
+        # 업체: 생산오더의 외주업체 코드가 있으면 그것, 없으면 완제품 품목 마스터의 기본 공급업체, 둘 다 없으면 사내
+        code, src = (o.get("U_Vendor") or "").strip(), "생산오더"
+        if not code:
+            code, src = (plan.get(o.get("ItemCode") or "", {}).get("U_MrpVendor") or "").strip(), "품목 마스터"
         num = int(o["DocNum"])
         rows.append((o, OrderRow(
             doc_num=num, item_code=o.get("ItemCode") or "", item_name=o.get("ProdName") or "", due=order_due(o),
             remaining=remaining, vendor_code=code, vendor_name=vendor_names.get(code, code) if code else IN_HOUSE,
+            vendor_from=src if code else "",
             priority=priorities.get(num),
         )))
 
@@ -165,12 +170,17 @@ def load(source=None):
     try:
         orders = list(source.open_production_orders())
         lines = list(source.production_order_lines([int(o["DocEntry"]) for o in orders])) if orders else []
-        codes = sorted({ln["ItemCode"] for ln in lines if ln.get("ItemCode")})
+        # 자재와 완제품(업체를 품목 마스터 기본 공급업체로 정할 때)의 품목 마스터
+        codes = sorted({ln["ItemCode"] for ln in lines if ln.get("ItemCode")} | {o["ItemCode"] for o in orders if o.get("ItemCode")})
         planning = list(source.item_planning(codes)) if codes else []
+        vendor_codes = ({(o.get("U_Vendor") or "").strip() for o in orders}
+                        | {(r.get("U_MrpVendor") or "").strip() for r in planning}) - {""}
+        names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
+        missing = sorted(vendor_codes - set(names))
+        if missing:  # SCM에 아직 없는 거래처는 ERP에서 이름만 읽음
+            names.update({r["CardCode"]: r.get("CardName") or r["CardCode"] for r in source.partners_by_codes(missing)})
     finally:
         if own:
             source.close()
-    vendor_codes = {(o.get("U_Vendor") or "").strip() for o in orders} - {""}
-    names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
     priorities = dict(AssemblyPriority.objects.values_list("doc_num", "priority"))
     return calculate(orders, lines, planning, priorities, names)
