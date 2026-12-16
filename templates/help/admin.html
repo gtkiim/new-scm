@@ -55,7 +55,7 @@
 </ul>
 
 <h2>알림 설정</h2>
-<p>메일(새 발주·취소·변경, 발주 거부, 견적 회신, 승인 요청·결과, 매일 납기 알림, 단가 계약 만료)은 ERP 연동과 같은 프로그램(<code>sync</code>)이 보냅니다. 매일 알림은 정한 시각 이후 첫 연동 때 하루 한 번 보내고, 같은 때 자동 발주 제안도 하나 만듭니다. 서버의 <code>.env</code>에서 바꿉니다.</p>
+<p>메일(새 발주·취소·변경, 발주 거부, 견적 회신, 승인 요청·결과, 매일 납기 알림)은 ERP 연동과 같은 프로그램(<code>sync</code>)이 보냅니다. 매일 알림은 정한 시각 이후 첫 연동 때 하루 한 번 보내고, 같은 때 자동 발주 제안도 하나 만듭니다. 서버의 <code>.env</code>에서 바꿉니다.</p>
 <table class="help-table">
   <thead><tr><th>값</th><th>뜻 (기본값)</th></tr></thead>
   <tbody>
@@ -63,7 +63,6 @@
     <tr><td><code>ALERT_VENDOR_DAILY</code></td><td>외주업체에 납기 임박·지연 메일을 매일 보낼지 (기본 0 = 안 보냄, 보내려면 1)</td></tr>
     <tr><td><code>ALERT_DUE_SOON_DAYS</code></td><td>납기 며칠 전부터 업체에 알릴지 (3)</td></tr>
     <tr><td><code>ALERT_UNCONFIRMED_DAYS</code></td><td>발주 뒤 며칠 동안 업체가 확인하지 않으면 구매담당에게 알릴지 (2)</td></tr>
-    <tr><td><code>ALERT_CONTRACT_DAYS</code></td><td>단가 계약 만료 며칠 전부터 알릴지 (30)</td></tr>
     <tr><td><code>AUTO_SUGGEST_DAILY</code></td><td>매일 자동 발주 제안을 만들지 (1)</td></tr>
     <tr><td><code>SAP_USAGE_TRANS_TYPES</code></td><td>자동 발주 제안에서 사용량으로 보는 ERP 재고 거래 유형 (60,15,13: 출고, 납품, 판매 송장)</td></tr>
     <tr><td><code>KAKAO_PROVIDER</code></td><td>카카오 알림톡 발송 대행사. 비워 두면 알림톡 없이 메일만 (비어 있음)</td></tr>
