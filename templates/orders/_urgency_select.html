@@ -1,0 +1,4 @@
+<select name="level" class="urg-select urg-{{ po.urg_key }}{% if saved %} urg-saved{% endif %}" aria-label="발주 {{ po.doc_num }} 긴급도"
+        hx-post="{% url 'orders:po_urgency' po.doc_entry %}" hx-trigger="change" hx-swap="outerHTML" hx-params="level">
+  {% for v, k, l in urgency_levels %}<option value="{{ k }}"{% if k == po.urg_key %} selected{% endif %}>{{ l }}</option>{% endfor %}
+</select>

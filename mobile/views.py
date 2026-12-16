@@ -7,6 +7,7 @@ PC 화면과 같은 서비스 함수를 쓰고, 화면만 작게 나눈다. SAP�
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -17,7 +18,7 @@ from accounts.permissions import role_required
 from deliveries import services as dsvc
 from deliveries.models import Delivery
 from orders import services as osvc
-from orders.views import row_state
+from orders.views import mark_urgency, row_state
 from sap.models import PurchaseOrder
 
 PC_COOKIE = "scm_pc"
@@ -63,24 +64,29 @@ def home(request):
     pos = osvc.scoped_orders(user)
     dns = dsvc.scoped_deliveries(user)
     today = timezone.localdate()
+    hot = osvc.urgency_filter(pos.filter(status=PurchaseOrder.Status.OPEN), "hot").count()
     cards = [
         ("수락 대기 발주", osvc.confirm_state_filter(pos, "new").count(), "m:po_list", "f=new", "warn"),
         ("변경되어 재수락 필요", osvc.confirm_state_filter(pos, "needs_reconfirm").filter(status=PurchaseOrder.Status.OPEN).count(), "m:po_list", "f=changed", "bad"),
         ("오늘 입고 예정 납품서", dns.filter(status=Delivery.Status.SUBMITTED, arrival_date=today).count(), "m:dn_list", "f=today", "warn"),
         ("입고 대기 납품서", dns.filter(status=Delivery.Status.SUBMITTED).count(), "m:dn_list", "f=open", ""),
     ]
+    if hot:  # 긴급·우선 발주가 있을 때만 맨 앞에
+        cards.insert(0, ("긴급·우선 미결 발주", hot, "m:po_list", "f=urgent", "bad"))
     return render(request, "mobile/home.html", {"cards": cards, "tab": "home"})
 
 
-PO_FILTERS = [("new", "수락 대기"), ("changed", "변경"), ("confirmed", "확정"), ("canceled", "취소"), ("all", "전체")]
+PO_FILTERS = [("urgent", "긴급·우선"), ("new", "수락 대기"), ("changed", "변경"), ("confirmed", "확정"), ("canceled", "취소"), ("all", "전체")]
 
 
 @role_required(Role.PURCHASER, Role.VENDOR)
 def po_list(request):
     f = request.GET.get("f") or "new"
     q = (request.GET.get("q") or "").strip()
-    qs = osvc.with_confirm_state(osvc.scoped_orders(request.user))
-    if f == "new":
+    qs = osvc.with_urgency(osvc.with_confirm_state(osvc.scoped_orders(request.user)))
+    if f == "urgent":
+        qs = osvc.urgency_filter(qs, "hot").filter(status=PurchaseOrder.Status.OPEN)
+    elif f == "new":
         qs = osvc.confirm_state_filter(qs, "new")
     elif f == "changed":
         qs = osvc.confirm_state_filter(qs, "needs_reconfirm").filter(status=PurchaseOrder.Status.OPEN)
@@ -90,9 +96,11 @@ def po_list(request):
         qs = qs.filter(status=PurchaseOrder.Status.CANCELED)
     if q:
         qs = qs.filter(doc_num=int(q)) if q.isdigit() else qs.filter(partner__card_name__icontains=q)
-    rows = list(qs.order_by("-doc_date", "-doc_num")[:50])
+    # 긴급 → 우선 → 보통, 같은 긴급도 안에서는 최근 발주부터
+    rows = list(qs.order_by(F("urgency_level").asc(nulls_last=True), "-doc_date", "-doc_num")[:50])
     for po in rows:
         po.state_label, po.state_tone = row_state(po)
+        mark_urgency(po)
     return render(request, "mobile/po_list.html", {
         "rows": rows, "f": f, "q": q, "filters": PO_FILTERS, "tab": "po"})
 
@@ -101,6 +109,8 @@ def po_list(request):
 def po_detail(request, doc_entry):
     po = _po(request, doc_entry)
     po.state_label, po.state_tone = row_state(po)
+    po.urgency_level = osvc.urgency_of(po)
+    mark_urgency(po)
     return render(request, "mobile/po_detail.html", {
         "po": po, "lines": po.lines.all(), "tab": "po",
         "can_confirm": osvc.can_confirm(request.user, po),

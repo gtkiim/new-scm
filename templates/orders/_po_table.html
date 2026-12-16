@@ -1,7 +1,7 @@
 {% load humanize %}
-<form method="post" action="{% url 'orders:po_bulk' %}" id="po-bulk">
+{% if can_bulk %}<form method="post" action="{% url 'orders:po_bulk' %}" id="po-bulk">
   {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="op" value="">
-  <input type="hidden" name="reason" value="">
+  <input type="hidden" name="reason" value="">{% else %}<div id="po-bulk-off">{% endif %}
 <div class="result-bar">
   <span class="muted">Results : <strong>{{ total|intcomma }}</strong> · 신규(수락대기) <strong class="warn-text">{{ new_count|intcomma }}</strong>건{% if form.f.value %} · {% for v, l in form.fields.f.choices %}{% if v == form.f.value %}{{ l }}{% endif %}{% endfor %} <a href="{% url 'orders:po_list' %}">조건 지우기</a>{% endif %}</span>
   <div class="actions">
@@ -21,9 +21,10 @@
   </tr></thead>
   <tbody>
   {% for po in page %}
-    <tr>
+    <tr{% if po.urg_level and po.status == 'open' %} class="urg-row-{{ po.urg_key }}"{% endif %}>
       {% if can_bulk %}<td class="c">{% if po.selectable %}<input type="checkbox" name="ids" value="{{ po.doc_entry }}" aria-label="발주 {{ po.doc_num }} 고르기">{% endif %}</td>{% endif %}
       <td class="c muted">{{ po.no }}</td>
+      <td class="c">{% if can_set_urgency %}{% include "orders/_urgency_select.html" %}{% else %}{% include "orders/_urgency_chip.html" %}{% endif %}</td>
       <td class="c"><a href="{% url 'orders:po_detail' po.doc_entry %}">{{ po.doc_num }}</a></td>
       <td class="c">{{ po.partner.card_name }}</td>
       <td class="c">{{ po.currency|default:"-" }}</td>
@@ -37,10 +38,10 @@
       <td class="c"><a href="{% url 'orders:po_print' po.doc_entry %}" target="_blank" class="doc-icon" aria-label="발주서 {{ po.doc_num }} 출력" title="발주서 출력">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg></a></td>
     </tr>
-  {% empty %}<tr><td colspan="14" class="muted c">조건에 맞는 발주가 없습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="15" class="muted c">조건에 맞는 발주가 없습니다.</td></tr>{% endfor %}
   </tbody>
 </table></div>
-</form>
+{% if can_bulk %}</form>{% else %}</div>{% endif %}
 {% include "_pagination.html" %}
 <dialog id="reject-dialog">
   <article>

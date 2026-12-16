@@ -10,7 +10,8 @@ from sap.models import PurchaseOrder
 
 from sap.models import PurchaseOrderLine
 
-from .models import Drawing, PoConfirmation
+from . import urgency
+from .models import Drawing, PoConfirmation, PoUrgency
 
 UNCONFIRMED = "unconfirmed"
 
@@ -31,6 +32,46 @@ def with_confirm_state(qs):
         confirm_status=Subquery(current.values("status")[:1]),
         confirmed_at=Subquery(current.values("confirmed_at")[:1]),
     )
+
+
+def with_urgency(qs):
+    """urgency_level: 1=긴급, 2=우선, None=보통"""
+    return qs.annotate(urgency_level=Subquery(PoUrgency.objects.filter(po=OuterRef("pk")).values("level")[:1]))
+
+
+def urgency_of(po):
+    return PoUrgency.objects.filter(po=po).values_list("level", flat=True).first()
+
+
+def urgency_filter(qs, key):
+    """key: urgent / high / normal / hot(긴급+우선)"""
+    has = PoUrgency.objects.filter(po=OuterRef("pk"))
+    if key == "hot":
+        return qs.filter(Exists(has))
+    if key == "normal":
+        return qs.filter(~Exists(has))
+    if key in ("urgent", "high"):
+        return qs.filter(Exists(has.filter(level=urgency.BY_KEY[key])))
+    return qs
+
+
+def can_set_urgency(user):
+    return user.role == Role.PURCHASER
+
+
+def set_urgency(request, po, level):
+    """구매담당이 긴급도를 바꿈. level None이면 보통(행 삭제). SCM에만 저장."""
+    old = urgency_of(po)
+    if old == level:
+        return False
+    if level is None:
+        PoUrgency.objects.filter(po=po).delete()
+    else:
+        PoUrgency.objects.update_or_create(
+            po=po, defaults={"level": level, "updated_by": request.user, "updated_at": timezone.now()})
+    log_activity(request, "po_urgency", f"PO {po.doc_num}", doc_entry=po.doc_entry,
+                 before=urgency.label(old), after=urgency.label(level))
+    return True
 
 
 def needs_action_q():

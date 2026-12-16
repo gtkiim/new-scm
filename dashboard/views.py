@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import connection
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -15,6 +15,7 @@ from accounts.permissions import role_required
 from accounts.utils import log_activity
 from accounts.views import locked_usernames
 from orders import services
+from orders.views import mark_urgency
 from sap.models import PurchaseOrder, SyncRun, WorkOrder
 from sap.sync import consecutive_failures, last_success, run_sync
 
@@ -35,6 +36,7 @@ def _po_cards(qs, today, purchaser=False):
     start, end = services.week_range(today)
     open_qs = qs.filter(status=PurchaseOrder.Status.OPEN)
     cards = [
+        {"label": "긴급·우선 미결 발주", "value": services.urgency_filter(open_qs, "hot").count(), "f": "urgent", "tone": "bad"},
         {"label": "수락 대기 발주", "value": services.confirm_state_filter(qs, "todo").count(), "f": "todo", "tone": "warn"},
         {"label": "이번 주 납기", "value": open_qs.filter(doc_due_date__range=(start, end)).count(), "f": "due_week"},
         {"label": "납기 지난 미납", "value": open_qs.filter(doc_due_date__lt=today, lines__open_qty__gt=0).distinct().count(),
@@ -75,7 +77,8 @@ def home(request):
                 todo.values("partner_id", "partner__card_name").annotate(n=Count("doc_entry")).order_by("-n")[:15]
             )
         else:
-            ctx["recent"] = services.with_confirm_state(services.confirm_state_filter(qs, "todo")).order_by("doc_due_date")[:8]
+            recent = services.with_urgency(services.with_confirm_state(services.confirm_state_filter(qs, "todo")))
+            ctx["recent"] = [mark_urgency(po) for po in recent.order_by(F("urgency_level").asc(nulls_last=True), "doc_due_date")[:8]]
 
     if user.role in (Role.VENDOR, Role.PURCHASER):
         wo = WorkOrder.objects.all()

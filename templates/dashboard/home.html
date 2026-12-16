@@ -31,11 +31,11 @@
 {% endif %}
 
 {% if recent %}
-<h2 class="section">확인이 필요한 발주 (납기 순)</h2>
+<h2 class="section">확인이 필요한 발주 (긴급도·납기 순)</h2>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>발주번호</th><th>발주일</th><th>납기일</th><th class="num">합계</th><th>상태</th></tr></thead>
+  <thead><tr><th>긴급도</th><th>발주번호</th><th>발주일</th><th>납기일</th><th class="num">합계</th><th>상태</th></tr></thead>
   <tbody>{% for po in recent %}<tr>
-    <td><a href="{% url 'orders:po_detail' po.doc_entry %}">{{ po.doc_num }}</a></td><td>{{ po.doc_date|date:"m-d" }}</td>
+    <td>{% include "orders/_urgency_chip.html" %}</td><td><a href="{% url 'orders:po_detail' po.doc_entry %}">{{ po.doc_num }}</a></td><td>{{ po.doc_date|date:"m-d" }}</td>
     <td>{{ po.doc_due_date|date:"m-d" }}</td><td class="num">{{ po.doc_total|floatformat:0|intcomma }}</td>
     <td>{% include "orders/_confirm_badge.html" %}</td></tr>{% endfor %}</tbody>
 </table></div>

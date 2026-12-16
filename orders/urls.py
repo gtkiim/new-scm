@@ -11,6 +11,7 @@ urlpatterns = [
     path("po/<int:doc_entry>/confirm/", views.po_confirm, name="po_confirm"),
     path("po/<int:doc_entry>/reject/", views.po_reject, name="po_reject"),
     path("po/<int:doc_entry>/print/", views.po_print, name="po_print"),
+    path("po/<int:doc_entry>/urgency/", views.po_urgency, name="po_urgency"),
     path("po/<int:doc_entry>/cancel/", views.po_cancel, name="po_cancel"),
     path("po/<int:doc_entry>/drawings/", views.drawing_upload, name="drawing_upload"),
     path("drawings/<int:pk>/", views.drawing_download, name="drawing_download"),
