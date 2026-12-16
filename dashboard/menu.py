@@ -48,9 +48,9 @@ def build(user):
             _item("asm", "조립가능 조회", "mrp:asm_list", [("mrp", "asm_")]),
             _item("asm_kinds", "품종 리스트", "mrp:asm_kinds", [("mrp", "asm_kinds")]),
         ]},
-        {"label": "생산", "show": p or a, "items": [
+        {"label": "생산실적", "show": p or a, "items": [
             _item("prod_results", "생산실적", "production:results", [("production", "results")]),
-            _item("prod_sequence", "생산순서", "production:sequence", [("production", "sequence")]),
+            _item("prod_sequence", "가공생산순서", "production:sequence", [("production", "sequence")]),
         ]},
         {"label": "시스템관리", "show": a, "items": [
             _item("users", "사용자", "accounts:user_list", [("accounts", "user_")]),

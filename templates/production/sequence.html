@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}생산순서{% endblock %}
+{% block title %}가공생산순서{% endblock %}
 {% block content %}
-<h1 class="page-title">생산순서</h1>
+<h1 class="page-title">가공생산순서</h1>
 <p class="muted">ERP의 미결 생산오더(계획·릴리즈) 중 조립이 아닌 오더를 만들 순서대로 보여 줍니다. 순서는 조립가능의 <b>납기 우선순위</b>가 긴급인 오더, 우선인 오더, 보통인 오더 순이고, 같은 단계 안에서는 납기가 빠른 오더가 먼저입니다. 우선순위는 <a href="{% url 'mrp:asm_list' %}">조립가능</a> 화면에서 바꿉니다.</p>
 {% if error %}<div class="notice error">{{ error }}</div>{% endif %}
 <form method="get" class="search-panel">
