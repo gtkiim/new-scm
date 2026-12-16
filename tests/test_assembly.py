@@ -298,3 +298,45 @@ def test_kind_list_erp_error(users, login, monkeypatch):
     monkeypatch.setattr(assembly, "load_kinds", boom)
     res = login(users["buyer"]).get(reverse("mrp:asm_kinds"))
     assert res.status_code == 200 and "ERP에서 품목 마스터를 읽지 못했습니다" in res.content.decode()
+
+
+def test_kind_export_excel(users, login):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    c = login(users["buyer"])
+    page = c.get(reverse("mrp:asm_kinds"))
+    cur, items = page.context["current"], page.context["items"]
+    html = page.content.decode()
+    assert reverse("mrp:asm_kinds_export") + "?all=1" in html and f"{reverse('mrp:asm_kinds_export')}?kind={cur['num']}" in html
+
+    res = c.get(reverse("mrp:asm_kinds_export"), {"kind": cur["num"]})
+    assert res.status_code == 200 and res["Content-Type"].startswith("application/vnd.openxmlformats")
+    assert f"kind_{cur['num']}_" in res["Content-Disposition"]
+    ws = load_workbook(BytesIO(res.content)).active
+    assert ws.title == cur["name"] and ws["A1"].value == "품목코드"
+    assert [r[0] for r in ws.iter_rows(min_row=2, values_only=True)] == [i.item_code for i in items]
+
+    first = items[0]
+    res = c.get(reverse("mrp:asm_kinds_export"), {"kind": cur["num"], "q": first.item_code})
+    ws = load_workbook(BytesIO(res.content)).active
+    assert [r[0] for r in ws.iter_rows(min_row=2, values_only=True)] == [first.item_code]
+
+    res = c.get(reverse("mrp:asm_kinds_export"), {"all": "1"})
+    wb = load_workbook(BytesIO(res.content))
+    assert wb.sheetnames == ["품종 요약", "품종별 품목"]
+    kinds = page.context["kinds"]
+    summary = list(wb["품종 요약"].iter_rows(min_row=2, values_only=True))
+    assert [(r[1], r[2]) for r in summary] == [(k["name"], k["count"]) for k in kinds]
+    assert wb["품종별 품목"].max_row - 1 == sum(k["count"] for k in kinds)
+    assert login(users["sup1"]).get(reverse("mrp:asm_kinds_export")).status_code == 403
+
+
+def test_kind_export_erp_error(users, login, monkeypatch):
+    def boom(source=None):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(assembly, "load_kinds", boom)
+    res = login(users["buyer"]).get(reverse("mrp:asm_kinds_export"))
+    assert res.status_code == 302 and res.url == reverse("mrp:asm_kinds")

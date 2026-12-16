@@ -424,6 +424,8 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .kind-nav { display: block; flex: 0 0 200px; border: 1px solid var(--scm-border); border-radius: 8px; background: #fff; max-height: calc(100vh - 220px); overflow-y: auto; position: sticky; top: 12px; }
 .kind-nav-head { padding: 10px 12px; font-weight: 700; border-bottom: 1px solid var(--scm-border); background: #F4F6F9; }
 .kind-nav-head small { font-weight: 400; color: #6B7280; }
+.kind-nav .kind-nav-head { display: flex; align-items: baseline; gap: 6px; }
+.kind-nav a.kind-xlsx { margin-left: auto; padding: 0; border: 0; font-size: 12px; font-weight: 400; color: var(--scm-blue); text-decoration: underline; background: none; }
 .kind-nav a { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: 14px; color: var(--scm-text); text-decoration: none; border-bottom: 1px solid #EEF1F5; }
 .kind-nav a:hover { background: #F6F9FE; }
 .kind-nav a[aria-current="true"] { background: var(--scm-blue); color: #fff; font-weight: 700; }
@@ -434,7 +436,7 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .kind-search h2 { margin: 0 auto 0 0; font-size: 18px; }
 .kind-search h2 small { font-size: 13px; font-weight: 400; }
 .kind-search input[type=search] { width: 240px; margin: 0; }
-.kind-search button { margin: 0; width: auto; }
+.kind-search button, .kind-search [role=button] { margin: 0; width: auto; }
 .kind-reset { font-size: 13px; }
 .kind-tag { display: inline-block; font-size: 12px; color: #4B5563; background: #EEF1F5; border-radius: 10px; padding: 1px 8px; margin: 1px 4px 1px 0; white-space: nowrap; }
 .grid-table tr.kind-off td { color: #9AA3AF; }
