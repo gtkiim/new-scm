@@ -168,6 +168,16 @@ def test_mssql_extra_source_is_added(settings, monkeypatch):
     assert "CAST([CLS_DT] AS date)" in seen[1][0] and seen[1][1][-1] == "M"
 
 
+def test_mssql_filter_with_alternatives(settings):
+    conf = dict(settings.MES, RESULT_TABLE="dbo.P_WO_OPER_RSLT", COL_DATE="WRK_DT", COL_ITEM="w.ITEM_CD", COL_QTY="PRD_QTY",
+                COL_NAME="", COL_UNIT="", DATE_FORMAT="", FILTER="OP_CD=TP|TD,w.ORD_TYPE=M", JOIN_TABLE="dbo.P_WO",
+                JOIN_KEY="WO_NO", EXTRA=[])
+    src = MssqlMes.__new__(MssqlMes)
+    src.conf = conf
+    assert "AND r.[OP_CD] IN (%s, %s) AND w.[ORD_TYPE] = %s" in src.sql()
+    assert src.params(date(2026, 12, 1), date(2026, 12, 1))[2:] == ("TP", "TD", "M")
+
+
 def test_sequence_puts_urgent_first_and_skips_assembly(users, login, monkeypatch):
     from mrp.models import AssemblyPriority
     from production import views

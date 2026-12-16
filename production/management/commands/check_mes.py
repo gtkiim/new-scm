@@ -41,13 +41,13 @@ class Command(BaseCommand):
         parser.add_argument("--test", action="store_true", help=".env 설정으로 최근 7일 실적 읽어 보기")
         parser.add_argument("--top", type=int, default=15, help="후보 테이블 개수 (기본 15)")
         parser.add_argument("--compare", action="store_true", help="생산실적 후보들의 최근 일별 수량 비교")
-        parser.add_argument("--days", type=int, default=7, help="--compare 기간 (기본 7일)")
+        parser.add_argument("--days", type=int, default=7, help="--test·--compare 기간 (기본 7일)")
 
     def handle(self, table=None, test=False, top=15, compare=False, days=7, **opts):
         c = settings.MES
         self.stdout.write(f"접속: {c['HOST']}:{c['PORT']} DB={c['DB']} 사용자={c['USER']}")
         if test:
-            return self.test()
+            return self.test(days)
         conn = connect()
         try:
             ver = rows(conn, "SELECT @@VERSION AS v")[0]["v"].splitlines()[0]
@@ -121,20 +121,20 @@ class Command(BaseCommand):
         for r in sample:
             self.stdout.write("  " + " | ".join(f"{k}={mask(v)}" for k, v in r.items()))
 
-    def test(self):
+    def test(self, days=7):
         today = timezone.localdate()
         src = MssqlMes()
         try:
             for p in src.parts():
                 self.stdout.write(f"SQL: {p.sql()}")
                 self.stdout.write(f"가장 최근 일자: {p.latest()}")
-                part = p._read(today - timedelta(days=6), today)
-                self.stdout.write(f"  최근 7일 {len(part)}줄, 수량 {sum(r['qty'] for r in part)}")
-            res = src.results(today - timedelta(days=6), today)
+                part = p._read(today - timedelta(days=days - 1), today)
+                self.stdout.write(f"  최근 {days}일 {len(part)}줄, 수량 {sum(r['qty'] for r in part)}")
+            res = src.results(today - timedelta(days=days - 1), today)
         finally:
             src.close()
         total = sum(r["qty"] for r in res)
-        self.stdout.write(f"최근 7일: {len(res)}줄, 품목 {len({r['item_code'] for r in res})}개, 수량 합계 {total}")
+        self.stdout.write(f"최근 {days}일: {len(res)}줄, 품목 {len({r['item_code'] for r in res})}개, 수량 합계 {total}")
         for r in res[:10]:
             self.stdout.write(f"  {r['work_date']} {r['item_code']} {r['item_name']} {r['qty']} {r['unit']}")
 

@@ -63,7 +63,7 @@ def rows(conn, sql, params=()):
 
 
 def filters(text):
-    """MES_FILTER 'CANCYN=N,ERPIF=Y' → [(열, 값)]. 같다(=)만, 열 이름은 검증."""
+    """MES_FILTER 'CANCYN=N,OP_CD=TP|TD' → [(열, 값)]. 같다(=)만, 값을 |로 이으면 그중 하나. 열 이름은 검증."""
     out = []
     for part in (text or "").split(","):
         if not part.strip():
@@ -116,7 +116,14 @@ class MssqlMes(MesSource):
 
     def where(self):
         j = self.joined
-        return "".join(f" AND {col(name, j)} = %s" for name, _ in filters(self.conf.get("FILTER")))
+        out = ""
+        for name, val in filters(self.conf.get("FILTER")):
+            n = len(val.split("|"))
+            out += f" AND {col(name, j)} = %s" if n == 1 else f" AND {col(name, j)} IN ({', '.join(['%s'] * n)})"
+        return out
+
+    def filter_params(self):
+        return tuple(v for _, val in filters(self.conf.get("FILTER")) for v in val.split("|"))
 
     def sql(self):
         c, j = self.conf, self.joined
@@ -131,12 +138,12 @@ class MssqlMes(MesSource):
                 f"FROM {self.source()} WHERE {d} >= %s AND {d} < %s{self.where()} GROUP BY {day}, {item}")
 
     def params(self, date_from, date_to):
-        return (*self._bounds(date_from, date_to), *(v for _, v in filters(self.conf.get("FILTER"))))
+        return (*self._bounds(date_from, date_to), *self.filter_params())
 
     def latest(self):
         """조건에 맞는 가장 최근 일자 (설정 확인용)."""
         sql = f"SELECT MAX({col(self.conf['COL_DATE'], self.joined)}) AS d FROM {self.source()} WHERE 1 = 1{self.where()}"
-        r = rows(self.conn, sql, tuple(v for _, v in filters(self.conf.get("FILTER"))))
+        r = rows(self.conn, sql, self.filter_params())
         return r[0]["d"] if r else None
 
     def _bounds(self, date_from, date_to):
