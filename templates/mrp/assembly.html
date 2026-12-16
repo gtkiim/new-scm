@@ -11,14 +11,18 @@
     {% for b in bands %}<a href="#asm-{{ b.state }}" class="asm-chip {{ b.state }}">{% include "mrp/_asm_icon.html" with state=b.state %}{{ b.label }} <b>{{ b.count }}</b></a>{% endfor %}
   </div>
   <form method="get" class="asm-ctl">
-    <select name="vendor" aria-label="업체" onchange="this.form.submit()">
-      <option value="">업체 전체</option>
-      {% for v in vendors %}<option {% if v == vendor %}selected{% endif %}>{{ v }}</option>{% endfor %}
-    </select>
+    {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+    <details class="asm-pick">
+      <summary>품종: <b>{{ kind|default:"전체" }}</b></summary>
+      <div class="asm-pick-list" role="list">
+        <a href="{{ all_kinds_url }}" {% if not kind %}aria-current="true"{% endif %}>전체 <small>{{ total_all }}</small></a>
+        {% for k in kinds %}<a href="{{ k.url }}" {% if k.name == kind %}aria-current="true"{% endif %}>{{ k.name }} <small>{{ k.count }}</small></a>{% endfor %}
+      </div>
+    </details>
     <select name="sort" aria-label="정렬" onchange="this.form.submit()">
       {% for k, label in sorts %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-    <input type="search" name="q" value="{{ q }}" placeholder="오더·품목·자재 검색" aria-label="검색">
+    <input type="search" name="q" value="{{ q }}" placeholder="오더·품목·업체·자재 검색" aria-label="검색">
     <button type="submit" class="secondary">찾기</button>
   </form>
   {% if has_priority %}
@@ -34,7 +38,7 @@
 </form>
 
 <div class="overflow asm-wrap">
-<table class="asm{% if sort == 'vendor' %} by-vendor{% endif %}">
+<table class="asm">
   {% for b in bands %}
   {% if not forloop.first %}<tbody><tr class="asm-gap"><td colspan="16"></td></tr></tbody>{% endif %}
   <tbody class="{{ b.state }}" id="asm-{{ b.state }}">
@@ -45,7 +49,7 @@
       {% else %}<th class="mat">구분</th><th>부족 자재</th><th class="num">필요량</th><th class="num">부족<br>수량</th><th class="num sap">재고</th><th class="num sap">구매</th><th class="num sap">약정</th><th class="num sap">가용</th>{% endif %}
     </tr>
     {% for e in b.entries %}
-    {% if e.vendor %}<tr class="vg"><td colspan="15">{{ e.vendor }} <small>{{ e.count }}건</small>{% for s, n in e.signals %} <span class="asm-sig-n"><i class="asm-sig {{ s }}"></i>{{ n }}</span>{% endfor %}</td></tr>
+    {% if e.group %}<tr class="vg"><td colspan="15">{{ e.group }} <small>{{ e.count }}건</small>{% for s, n in e.signals %} <span class="asm-sig-n"><i class="asm-sig {{ s }}"></i>{{ n }}</span>{% endfor %}</td></tr>
     {% else %}{% with o=e.order %}
     <tr class="first" id="o-{{ o.doc_num }}">
       <td rowspan="{{ o.span }}" class="code">{{ o.doc_num }}</td>

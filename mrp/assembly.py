@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_FLOOR, Decimal
 
+from django.conf import settings
+
 from sap.models import BusinessPartner
 from sap.sources import get_source
 
@@ -25,6 +27,7 @@ from .services import ZERO, dec, order_due, order_remaining
 READY, PARTIAL, BLOCKED = "ready", "partial", "blocked"
 STATES = [(READY, "바로 가능"), (PARTIAL, "일부 가능"), (BLOCKED, "불가능")]
 IN_HOUSE = "사내"
+NO_KIND = "품종 없음"
 # 납기 신호등: 남은 날이 14일 넘으면 초록, 14일 이하 노랑, 7일 이하(지난 것 포함) 빨강
 DUE_YELLOW_DAYS, DUE_RED_DAYS = 14, 7
 DUE_LABELS = {"green": "납기 2주 넘게 남음", "yellow": "납기 2주 이내", "red": "납기 1주 이내"}
@@ -71,7 +74,8 @@ class OrderRow:
     due: date | None
     remaining: Decimal
     vendor_code: str = ""
-    vendor_from: str = ""  # 업체를 어디서 정했는지: 생산오더 / 품목 마스터 (사내면 빈 값)
+    vendor_from: str = ""
+    kind: str = ""  # 품종: 완제품 품목 마스터의 품목 그룹(SAP_ITEM_KIND_FIELD) 이름, 없으면 "품종 없음"  # 업체를 어디서 정했는지: 생산오더 / 품목 마스터 (사내면 빈 값)
     vendor_name: str = IN_HOUSE
     priority: int | None = None
     seq: int = 0
@@ -98,10 +102,18 @@ def _floor(v: Decimal) -> Decimal:
     return v.to_integral_value(rounding=ROUND_FLOOR)
 
 
-def calculate(orders, lines, planning, priorities=None, vendor_names=None):
+def _kind(value, names):
+    if value in (None, ""):
+        return NO_KIND
+    key = str(int(value)) if isinstance(value, (int, float, Decimal)) and float(value).is_integer() else str(value).strip()
+    return names.get(key) or key
+
+
+def calculate(orders, lines, planning, priorities=None, vendor_names=None, kind_names=None):
     """orders: OWOR 행, lines: WOR1 행, planning: item_planning 행, priorities: {오더번호: 순위}. 배정 순서대로 OrderRow 목록."""
     priorities = priorities or {}
     vendor_names = vendor_names or {}
+    kind_names = kind_names or {}
     plan = {r["ItemCode"]: r for r in planning}
     left = {code: dec(r.get("OnHand")) for code, r in plan.items()}
     by_entry = {}
@@ -122,6 +134,7 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None):
             doc_num=num, item_code=o.get("ItemCode") or "", item_name=o.get("ProdName") or "", due=order_due(o),
             remaining=remaining, vendor_code=code, vendor_name=vendor_names.get(code, code) if code else IN_HOUSE,
             vendor_from=src if code else "",
+            kind=_kind(plan.get(o.get("ItemCode") or "", {}).get("U_Kind"), kind_names),
             priority=priorities.get(num),
         )))
 
@@ -176,6 +189,7 @@ def load(source=None):
         vendor_codes = ({(o.get("U_Vendor") or "").strip() for o in orders}
                         | {(r.get("U_MrpVendor") or "").strip() for r in planning}) - {""}
         names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
+        kinds = source.item_groups() if settings.SAP_ITEM_KIND_FIELD == "ItmsGrpCod" else {}
         missing = sorted(vendor_codes - set(names))
         if missing:  # SCM에 아직 없는 거래처는 ERP에서 이름만 읽음
             names.update({r["CardCode"]: r.get("CardName") or r["CardCode"] for r in source.partners_by_codes(missing)})
@@ -183,4 +197,4 @@ def load(source=None):
         if own:
             source.close()
     priorities = dict(AssemblyPriority.objects.values_list("doc_num", "priority"))
-    return calculate(orders, lines, planning, priorities, names)
+    return calculate(orders, lines, planning, priorities, names, kinds)
