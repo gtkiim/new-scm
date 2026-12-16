@@ -48,6 +48,20 @@ def rows(conn, sql, params=()):
         cur.close()
 
 
+def filters(text):
+    """MES_FILTER 'CANCYN=N,ERPIF=Y' → [(열, 값)]. 같다(=)만, 열 이름은 검증."""
+    out = []
+    for part in (text or "").split(","):
+        if not part.strip():
+            continue
+        col, sep, val = part.partition("=")
+        if not sep:
+            raise ValueError(f"MES_FILTER는 열=값 모양이어야 합니다: {part!r}")
+        q(col.strip())
+        out.append((col.strip(), val.strip()))
+    return out
+
+
 def to_date(v, fmt=""):
     if isinstance(v, datetime):
         return v.date()
@@ -81,8 +95,19 @@ class MssqlMes(MesSource):
             extra += f", MAX({q(c['COL_NAME'])}) AS item_name"
         if c["COL_UNIT"]:
             extra += f", MAX({q(c['COL_UNIT'])}) AS unit"
+        where = "".join(f" AND {q(col)} = %s" for col, _ in filters(c.get("FILTER")))
         return (f"SELECT {day} AS work_date, {item} AS item_code, SUM(CAST({qty} AS decimal(19,4))) AS qty{extra} "
-                f"FROM {q(c['RESULT_TABLE'])} WHERE {d} >= %s AND {d} < %s GROUP BY {day}, {item}")
+                f"FROM {q(c['RESULT_TABLE'])} WHERE {d} >= %s AND {d} < %s{where} GROUP BY {day}, {item}")
+
+    def params(self, date_from, date_to):
+        return (*self._bounds(date_from, date_to), *(v for _, v in filters(self.conf.get("FILTER"))))
+
+    def latest(self):
+        """조건에 맞는 가장 최근 일자 (설정 확인용)."""
+        where = " AND ".join(f"{q(col)} = %s" for col, _ in filters(self.conf.get("FILTER")))
+        sql = f"SELECT MAX({q(self.conf['COL_DATE'])}) AS d FROM {q(self.conf['RESULT_TABLE'])}" + (f" WHERE {where}" if where else "")
+        r = rows(self.conn, sql, tuple(v for _, v in filters(self.conf.get("FILTER"))))
+        return r[0]["d"] if r else None
 
     def _bounds(self, date_from, date_to):
         from datetime import timedelta
@@ -95,7 +120,7 @@ class MssqlMes(MesSource):
 
     def results(self, date_from, date_to):
         out = []
-        for r in rows(self.conn, self.sql(), self._bounds(date_from, date_to)):
+        for r in rows(self.conn, self.sql(), self.params(date_from, date_to)):
             out.append({"work_date": to_date(r["work_date"], self.conf["DATE_FORMAT"]),
                         "item_code": str(r["item_code"] or "").strip(), "item_name": str(r.get("item_name") or "").strip(),
                         "qty": Decimal(str(r["qty"] or 0)), "unit": str(r.get("unit") or "").strip()})
