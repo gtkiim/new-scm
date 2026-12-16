@@ -163,12 +163,18 @@ def load(date_from, date_to, kinds_selected=(), sort="-qty", split="", source=No
                 props = s.item_properties()
                 kind_names = [n for _, n in sorted(property_names(props).items())]
                 flags = s.item_property_flags(list(items)) if items else {}
+                # MES에 품목명·단위가 없으면 ERP 품목 마스터 값으로 채움
+                missing = [c for c, it in items.items() if not it.item_name or not it.unit]
+                master = {r["ItemCode"]: r for r in s.item_planning(missing)} if missing else {}
             finally:
                 if sap is None:
                     s.close()
             kmap = item_kinds(flags, props)
             for code, it in items.items():
                 it.kinds = list(kmap.get(code, []))
+                m = master.get(code) or {}
+                it.item_name = it.item_name or m.get("ItemName") or ""
+                it.unit = it.unit or m.get("InvntryUom") or ""
         except Exception as exc:
             error = error or f"ERP에서 품종(품목 등록정보)을 읽지 못했습니다: {type(exc).__name__}"
 
