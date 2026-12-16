@@ -101,3 +101,49 @@ def test_urgency_on_phone(client, login, users):
     assert "urg-urgent" in r.content.decode()
     detail = client.get(reverse("m:po_detail", args=[po.doc_entry]), HTTP_USER_AGENT=PHONE).content.decode()
     assert "긴급</b> 발주로 표시했습니다" in detail
+
+
+def test_vendor_gets_mail_when_urgency_changes(client, login, users):
+    from django.utils import timezone
+
+    from notify.models import Outbox
+
+    po = own_open_po(users["sup2"])
+    users["sup2"].email = "sup2@vendor.example"
+    users["sup2"].save()
+    login(users["buyer"])
+
+    def mails():
+        return Outbox.objects.filter(kind="po_urgency", to="sup2@vendor.example")
+
+    _set(client, po, "urgent")
+    m = mails().get()
+    assert "'긴급' 발주로 지정" in m.subject and f"/orders/po/{po.doc_entry}/" in m.body
+
+    # 보내기 전에 또 바꾸면 마지막 값만 남음
+    _set(client, po, "high")
+    assert [x.subject for x in mails()] == [f"[{m.subject.split(']')[0][1:]}] 발주 {po.doc_num} '우선' 발주로 지정 (납기 {po.doc_due_date:%m/%d})"]
+    # 업체가 받은 적 없는 '보통'으로 되돌리면 아무것도 안 보냄
+    r = _set(client, po, "normal")
+    assert r.status_code == 200, r.content
+    assert not PoUrgency.objects.filter(po=po).exists()
+    assert not mails().exists()
+
+    # 보낸 뒤에 바꾸면 새로 알림
+    _set(client, po, "urgent")
+    mails().update(sent_at=timezone.now())
+    _set(client, po, "normal")
+    assert mails().filter(sent_at__isnull=True).get().subject.endswith("보통으로 바뀜")
+
+
+def test_no_urgency_mail_for_closed_po(client, login, users):
+    from notify.models import Outbox
+
+    po = PurchaseOrder.objects.exclude(status="open").first()
+    users["sup2"].partners.add(po.partner)
+    users["sup2"].email = "sup2@vendor.example"
+    users["sup2"].save()
+    login(users["buyer"])
+    _set(client, po, "urgent")
+    assert PoUrgency.objects.filter(po=po).exists()
+    assert not Outbox.objects.filter(kind="po_urgency").exists()
