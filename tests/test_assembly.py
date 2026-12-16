@@ -151,3 +151,16 @@ def test_due_signal():
 def test_page_shows_due_signals(users, login):
     html = login(users["buyer"]).get(reverse("mrp:asm_list")).content.decode()
     assert 'class="asm-sig ' in html
+
+
+def test_vendor_falls_back_to_item_master_default_vendor():
+    rows = assembly.calculate(
+        [order(1, date(2027, 1, 10), 1, vendor="V1", item="FG1"), order(2, date(2027, 1, 11), 1, item="FG1"),
+         order(3, date(2027, 1, 12), 1, item="FG2")],
+        [], [dict(stock("FG1", 0), U_MrpVendor="V2"), stock("FG2", 0)],
+        vendor_names={"V1": "일번", "V2": "이번"},
+    )
+    r = by_num(rows)
+    assert (r[1].vendor_name, r[1].vendor_from) == ("일번", "생산오더")
+    assert (r[2].vendor_name, r[2].vendor_from) == ("이번", "품목 마스터")
+    assert (r[3].vendor_name, r[3].vendor_from) == (assembly.IN_HOUSE, "")
