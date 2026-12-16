@@ -94,7 +94,7 @@ def assembly_list(request):
             [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code, *r.kinds]
             + [f"{s.item_code} {s.item_name}" for s in r.shortages]).lower()]
     return render(request, "mrp/assembly.html", {
-        "bands": _bands(shown, sort, timezone.localdate(), kind), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "kinds": kinds, "kind": kind, "all_kinds_url": "?" + base.urlencode(), "total_all": len(rows), "q": q,
+        "bands": _bands(shown, sort, timezone.localdate(), kind), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "priority_choices": assembly.PRIORITY_CHOICES, "sort": sort, "kinds": kinds, "kind": kind, "all_kinds_url": "?" + base.urlencode(), "total_all": len(rows), "q": q,
         "show_all": show_all, "hidden_no_kind": hidden_no_kind, "toggle_all_url": "?" + toggle.urlencode(),
         "error": error, "total": len(shown), "has_priority": any(r.priority for r in rows),
         "next": request.get_full_path(),
@@ -117,14 +117,14 @@ def assembly_priority(request):
         messages.error(request, "생산오더번호가 올바르지 않습니다.")
         return _back(request)
     doc_num = int(doc)
-    if value == "":
+    if value in ("", "0"):  # 보통
         AssemblyPriority.objects.filter(doc_num=doc_num).delete()
         log_activity(request, "assembly_priority", doc_num, priority=None)
-    elif value.isdigit() and 1 <= int(value) <= 9999:
+    elif value.isdigit() and int(value) in assembly.PRIORITY_LABELS:
         AssemblyPriority.objects.update_or_create(doc_num=doc_num, defaults={"priority": int(value), "updated_by": request.user})
-        log_activity(request, "assembly_priority", doc_num, priority=int(value))
+        log_activity(request, "assembly_priority", doc_num, priority=assembly.PRIORITY_LABELS[int(value)])
     else:
-        messages.error(request, "납기 우선순위는 1부터 9999까지의 숫자로 넣어 주세요.")
+        messages.error(request, "납기 우선순위는 긴급, 우선, 보통 중에서 골라 주세요.")
     return _back(request)
 
 
@@ -133,5 +133,5 @@ def assembly_priority(request):
 def assembly_priority_clear(request):
     n, _ = AssemblyPriority.objects.all().delete()
     log_activity(request, "assembly_priority_clear", "", count=n)
-    messages.success(request, "납기 우선순위를 모두 지웠습니다. 이제 모든 오더가 납기순으로 재고를 받습니다.")
+    messages.success(request, "긴급·우선을 모두 보통으로 돌렸습니다. 이제 모든 오더가 납기순으로 재고를 받습니다.")
     return _back(request)

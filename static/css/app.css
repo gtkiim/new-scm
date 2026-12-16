@@ -377,8 +377,13 @@ table.asm .qb { height: 6px; width: 80px; margin: 3px 0 0 auto; border-radius: 3
 table.asm .qb div { height: 100%; border-radius: 3px; } table.asm .ready .qb div { background: #12A150; } table.asm .partial .qb div { background: #F0B000; } table.asm .blocked .qb div { background: #E0352B; }
 table.asm .ok { color: #11643A; font-size: 13px; } table.asm .short { color: #E0352B; font-weight: 700; }
 .asm-ven { display: inline-block; background: #fff; border: 1px solid var(--scm-border); border-radius: 12px; padding: 0 9px; font-size: 12.5px; white-space: nowrap; }
-.asm-pri { width: 64px !important; height: 34px !important; margin: 0 !important; padding: 0 4px !important; text-align: center; font-weight: 700; }
-.asm-pri.set { background: #154998 !important; color: #fff !important; border-color: #154998 !important; }
+.asm-pri { width: 76px !important; height: 34px !important; margin: 0 !important; padding: 0 22px 0 10px !important; font-size: 13px !important; font-weight: 700; border-radius: 17px !important; background-position: right 6px center !important; background-size: 12px !important; cursor: pointer; }
+.asm-pri.urgent { background-color: #E0352B !important; color: #fff !important; border-color: #E0352B !important; }
+.asm-pri.high { background-color: #F0B000 !important; color: #3A2A00 !important; border-color: #F0B000 !important; }
+.asm-pri.normal { background-color: #fff !important; color: var(--scm-muted) !important; font-weight: 400; }
+.asm-pri option { background: #fff; color: var(--scm-text); font-weight: 400; }
+.asm-plv { display: inline-block; padding: 0 9px; border-radius: 10px; font-size: 11.5px; font-weight: 700; }
+.asm-plv.urgent { background: #E0352B; color: #fff; } .asm-plv.high { background: #F0B000; color: #3A2A00; } .asm-plv.normal { background: #fff; border: 1px solid var(--scm-border); color: var(--scm-muted); }
 .asm-kind { display: inline-block; font-size: 12px; font-weight: 700; color: #fff; border-radius: 12px; padding: 1px 10px; white-space: nowrap; }
 .asm-kind.buy { background: #2E6BD6; } .asm-kind.make { background: #7A4FD0; }
 .asm-zero { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #E0352B; border-radius: 4px; padding: 0 5px; }
