@@ -28,7 +28,8 @@ def _last_po_price(qs):
     return qs.annotate(last_price=Subquery(last.values("price")[:1]), last_date=Subquery(last.values("po__doc_date")[:1]))
 
 
-@role_required(Role.PURCHASER, Role.VENDOR, Role.ADMIN)
+# 외주업체는 단가 계약을 보지 않음
+@role_required(Role.PURCHASER, Role.ADMIN)
 def contract_list(request):
     user = request.user
     today = timezone.localdate()
