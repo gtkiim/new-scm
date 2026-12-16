@@ -338,8 +338,10 @@ details.rfq-prices input { margin: 0; width: 9rem; }
 table.asm { border-collapse: collapse; width: 100%; min-width: 960px; font-size: 13.5px; margin: 0; }
 /* 품목명이 길면(규격 포함) 줄을 바꿔 표가 화면 폭을 넘지 않게 */
 .overflow table.asm td.item, .overflow table.asm td.mname { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
-.overflow table.asm td.item { min-width: 9em; max-width: 18em; }
-.overflow table.asm td.mname { min-width: 10em; max-width: 22em; }
+.overflow table.asm td.item { min-width: 8em; max-width: 15em; }
+.overflow table.asm td.mname { min-width: 9em; max-width: 17em; }
+table.asm .sap { background-image: linear-gradient(rgba(21,73,152,.05), rgba(21,73,152,.05)); }
+table.asm tr.hd th.sap { color: #154998; }
 .overflow table.asm tr.hd th { line-height: 1.25; }
 table.asm th, table.asm td { padding: 6px 7px; border-bottom: 1px solid var(--scm-border); vertical-align: middle; }
 table.asm .code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--scm-muted); white-space: nowrap; }
@@ -372,3 +374,11 @@ table.asm .ok { color: #11643A; font-size: 13px; } table.asm .short { color: #E0
 .asm-zero { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #E0352B; border-radius: 4px; padding: 0 5px; }
 .asm-limit { display: inline-block; font-size: 11px; font-weight: 700; color: #154998; background: #fff; border: 1px solid #154998; border-radius: 4px; padding: 0 5px; }
 .asm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; margin-top: .6rem; }
+/* 납기 신호등 */
+.asm-sig { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.15); }
+.asm-sig.green { background: #12A150; } .asm-sig.yellow { background: #F0B000; } .asm-sig.red { background: #E0352B; }
+table.asm td.due small.asm-dl { display: block; font-size: 11px; color: var(--scm-muted); padding-left: 17px; }
+table.asm td.due small.asm-dl.red { color: #E0352B; font-weight: 700; } table.asm td.due small.asm-dl.yellow { color: #9a6b00; font-weight: 700; }
+.asm-sig-n { display: inline-flex; align-items: center; margin-left: 8px; font-size: 12.5px; font-weight: 700; }
+.asm-legend .asm-sig { margin-right: 4px; }
+table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px; }

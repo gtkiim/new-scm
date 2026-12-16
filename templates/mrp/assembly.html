@@ -36,48 +36,52 @@
 <div class="overflow asm-wrap">
 <table class="asm{% if sort == 'vendor' %} by-vendor{% endif %}">
   {% for b in bands %}
-  {% if not forloop.first %}<tbody><tr class="asm-gap"><td colspan="14"></td></tr></tbody>{% endif %}
+  {% if not forloop.first %}<tbody><tr class="asm-gap"><td colspan="16"></td></tr></tbody>{% endif %}
   <tbody class="{{ b.state }}" id="asm-{{ b.state }}">
     <tr class="hd">
       <td class="band" rowspan="{{ b.rowspan }}"><div>{% include "mrp/_asm_icon.html" with state=b.state %}<strong>{{ b.label }}</strong><span>{{ b.count }}</span><small>생산오더</small></div></td>
-      <th>생산오더</th><th class="vc">업체</th><th>품목코드</th><th>품목명</th><th>납기</th><th class="c">납기<br>우선순위</th><th class="num">배정</th><th class="num">생산 가능<br>/ 남은 수량</th>
-      {% if b.state == "ready" %}<th class="mat" colspan="5">자재 상태</th>
-      {% else %}<th class="mat">구분</th><th>부족자재<br>품목코드</th><th>품목명</th><th class="num">부족 수량</th><th class="num">가용 재고<br>/ 필요량</th>{% endif %}
+      <th>생산오더</th><th class="vc">업체</th><th>품목</th><th>납기</th><th class="c">납기<br>우선순위</th><th class="num">배정</th><th class="num">생산 가능<br>/ 남은 수량</th>
+      {% if b.state == "ready" %}<th class="mat" colspan="8">자재 상태</th>
+      {% else %}<th class="mat">구분</th><th>부족 자재</th><th class="num">필요량</th><th class="num">부족<br>수량</th><th class="num sap">재고</th><th class="num sap">구매</th><th class="num sap">약정</th><th class="num sap">가용</th>{% endif %}
     </tr>
     {% for e in b.entries %}
-    {% if e.vendor %}<tr class="vg"><td colspan="13">{{ e.vendor }} <small>{{ e.count }}건</small></td></tr>
+    {% if e.vendor %}<tr class="vg"><td colspan="15">{{ e.vendor }} <small>{{ e.count }}건</small>{% for s, n in e.signals %} <span class="asm-sig-n"><i class="asm-sig {{ s }}"></i>{{ n }}</span>{% endfor %}</td></tr>
     {% else %}{% with o=e.order %}
     <tr class="first" id="o-{{ o.doc_num }}">
       <td rowspan="{{ o.span }}" class="code">{{ o.doc_num }}</td>
       <td rowspan="{{ o.span }}" class="vc"><span class="asm-ven" title="{{ o.vendor_code }}">{{ o.vendor_name }}</span></td>
-      <td rowspan="{{ o.span }}" class="code">{{ o.item_code }}</td>
-      <td rowspan="{{ o.span }}" class="item">{{ o.item_name }}</td>
-      <td rowspan="{{ o.span }}" class="due">{{ o.due|date:"m/d"|default:"-" }}</td>
+      <td rowspan="{{ o.span }}" class="item">{{ o.item_name }}<small class="code">{{ o.item_code }}</small></td>
+      <td rowspan="{{ o.span }}" class="due">{% if o.signal %}<i class="asm-sig {{ o.signal }}" title="{% if o.signal == 'green' %}{{ due_labels.green }}{% elif o.signal == 'yellow' %}{{ due_labels.yellow }}{% else %}{{ due_labels.red }}{% endif %}"></i>{% endif %}{{ o.due|date:"m/d"|default:"-" }}{% if o.days_left is not None %}<small class="asm-dl {{ o.signal }}">{% if o.days_left < 0 %}{{ o.days_left|stringformat:"d"|slice:"1:" }}일 지남{% elif o.days_left == 0 %}오늘{% else %}{{ o.days_left }}일 남음{% endif %}</small>{% endif %}</td>
       <td rowspan="{{ o.span }}" class="c"><input class="asm-pri{% if o.priority %} set{% endif %}" type="number" min="1" max="9999" inputmode="numeric" value="{{ o.priority|default_if_none:'' }}" data-doc="{{ o.doc_num }}" aria-label="{{ o.doc_num }} 납기 우선순위" placeholder="-"></td>
       <td rowspan="{{ o.span }}" class="num muted">{{ o.seq }}</td>
       <td rowspan="{{ o.span }}" class="num q"><b>{{ o.max_qty|floatformat:"-2g" }}</b> <small>/ {{ o.remaining|floatformat:"-2g" }}</small><div class="qb"><div style="width:{{ o.percent }}%"></div></div></td>
-      {% if b.state == "ready" %}<td class="mat ok" colspan="5">✓ 자재 {{ o.component_count }}종 모두 충분</td></tr>
-      {% elif o.no_lines %}<td class="mat muted" colspan="5">생산오더에 남은 자재 목록이 없습니다</td></tr>
+      {% if b.state == "ready" %}<td class="mat ok" colspan="8">✓ 자재 {{ o.component_count }}종 모두 충분</td></tr>
+      {% elif o.no_lines %}<td class="mat muted" colspan="8">생산오더에 남은 자재 목록이 없습니다</td></tr>
       {% else %}{% for s in o.shortages %}{% if not forloop.first %}<tr>{% endif %}
       <td class="mat"><span class="asm-kind {% if s.make %}make{% else %}buy{% endif %}">{% if s.make %}생산{% else %}구매{% endif %}</span></td>
-      <td class="code">{{ s.item_code }}</td>
-      <td class="mname">{{ s.item_name }}{% if s.available <= 0 %} <span class="asm-zero">가용 0</span>{% endif %}{% if s.limiting %} <span class="asm-limit">최대 수량 결정</span>{% endif %}</td>
-      <td class="num short">{{ s.short|floatformat:"-2g" }} {{ s.unit }}</td>
-      <td class="num">{{ s.available|floatformat:"-2g" }} / {{ s.need|floatformat:"-2g" }} {{ s.unit }}</td></tr>
+      <td class="mname">{{ s.item_name }} <small class="code">{{ s.item_code }}</small>{% if s.available <= 0 %} <span class="asm-zero">남은 재고 0</span>{% endif %}{% if s.limiting %} <span class="asm-limit">최대 수량 결정</span>{% endif %}</td>
+      <td class="num">{{ s.need|floatformat:"-2g" }} <small class="muted">{{ s.unit }}</small></td>
+      <td class="num short">{{ s.short|floatformat:"-2g" }}</td>
+      <td class="num sap">{{ s.on_hand|floatformat:"-2g" }}</td>
+      <td class="num sap">{{ s.on_order|floatformat:"-2g" }}</td>
+      <td class="num sap">{{ s.committed|floatformat:"-2g" }}</td>
+      <td class="num sap{% if s.sap_available < 0 %} short{% endif %}">{{ s.sap_available|floatformat:"-2g" }}</td></tr>
       {% endfor %}{% endif %}
     {% endwith %}{% endif %}
-    {% empty %}<tr><td colspan="13" class="muted">해당 생산오더가 없습니다.</td></tr>
+    {% empty %}<tr><td colspan="15" class="muted">해당 생산오더가 없습니다.</td></tr>
     {% endfor %}
   </tbody>
   {% endfor %}
 </table>
 </div>
 <p class="asm-legend muted">
+  <span><i class="asm-sig green"></i>납기 2주 넘게 남음</span><span><i class="asm-sig yellow"></i>2주 이내</span><span><i class="asm-sig red"></i>1주 이내·지남</span>
   <span><span class="asm-kind buy">구매</span> 조달방법이 구매인 자재</span>
   <span><span class="asm-kind make">생산</span> 조달방법이 생산인 반제품</span>
   <span><span class="asm-limit">최대 수량 결정</span> 이 자재 때문에 생산 수량이 정해짐</span>
-  <span><span class="asm-zero">가용 0</span> 이 오더에 쓸 재고가 남지 않음</span>
-  <span>가용 재고 = 앞 순서 오더에 배정하고 남은 재고(전체 창고)</span>
+  <span><span class="asm-zero">남은 재고 0</span> 이 오더에 쓸 재고가 남지 않음</span>
+  <span>부족 수량 = 필요량 - 앞 순서 오더에 배정하고 남은 재고</span>
+  <span>재고·구매(미입고 발주)·약정·가용은 ERP 품목 마스터 값, 가용 = 재고 - 약정 + 구매</span>
 </p>
 <script>
 document.querySelectorAll('.asm-pri').forEach(function (el) {

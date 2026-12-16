@@ -1,6 +1,7 @@
 """조립가능 화면 (/mrp/assembly/): 미결 생산오더별 지금 재고로 만들 수 있는 수량과 부족 자재."""
 
 from django.contrib import messages
+from django.utils import timezone
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -24,8 +25,11 @@ def _vendor_key(r):
     return (r.vendor_name == assembly.IN_HOUSE, r.vendor_name, r.due is None, r.due, r.doc_num)
 
 
-def _bands(rows, sort):
+def _bands(rows, sort, today):
     key = _vendor_key if sort == "vendor" else SORT_KEYS[sort]
+    for r in rows:
+        r.signal = r.due_signal(today)
+        r.days_left = (r.due - today).days if r.due else None
     bands = []
     for state, label in assembly.STATES:
         items = sorted((r for r in rows if r.state == state), key=key)
@@ -33,7 +37,9 @@ def _bands(rows, sort):
         for r in items:
             if sort == "vendor" and r.vendor_name != prev:
                 prev = r.vendor_name
-                entries.append({"vendor": prev, "count": sum(1 for x in items if x.vendor_name == prev)})
+                mine = [x for x in items if x.vendor_name == prev]
+                signals = [(s, sum(1 for x in mine if x.signal == s)) for s in ("red", "yellow", "green")]
+                entries.append({"vendor": prev, "count": len(mine), "signals": [(s, n) for s, n in signals if n]})
             r.span = 1 if state == assembly.READY else max(1, len(r.shortages))
             entries.append({"order": r})
         n_rows = sum(e["order"].span if "order" in e else 1 for e in entries) or 1
@@ -61,7 +67,7 @@ def assembly_list(request):
             [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code]
             + [f"{s.item_code} {s.item_name}" for s in r.shortages]).lower()]
     return render(request, "mrp/assembly.html", {
-        "bands": _bands(shown, sort), "sorts": SORTS, "sort": sort, "vendors": vendors, "vendor": vendor, "q": q,
+        "bands": _bands(shown, sort, timezone.localdate()), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "vendors": vendors, "vendor": vendor, "q": q,
         "error": error, "total": len(shown), "has_priority": any(r.priority for r in rows),
         "next": request.get_full_path(),
     })

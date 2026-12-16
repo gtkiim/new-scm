@@ -115,6 +115,12 @@ class MockSource(SapSource):
         from django.conf import settings
 
         wanted = set(item_codes)
+        released = {o["DocEntry"] for o in self._rows("OWOR") if o.get("Status") == "R"}
+        committed = {}
+        for ln in self._rows("WOR1"):
+            if ln["DocEntry"] in released:
+                rest = (ln.get("PlannedQty") or 0) - (ln.get("IssuedQty") or 0)
+                committed[ln["ItemCode"]] = committed.get(ln["ItemCode"], 0) + max(rest, 0)
         out = []
         for r in self._rows("OITM"):
             if r["ItemCode"] not in wanted:
@@ -126,6 +132,7 @@ class MockSource(SapSource):
             out.append({
                 "ItemCode": r["ItemCode"], "ItemName": r.get("ItemName"), "InvntryUom": r.get("InvntryUom") or r.get("BuyUnitMsr"),
                 "BuyUnitMsr": r.get("BuyUnitMsr"), "PrcrmntMtd": r.get("PrcrmntMtd", "B"), "OnHand": r.get("OnHand", 0), "OnOrder": r.get("OnOrder", 0),
+                "IsCommited": r.get("IsCommited", round(committed.get(r["ItemCode"], 0), 4)),
                 "U_MrpVendor": val(settings.SAP_ITEM_VENDOR_FIELD), "U_MrpMoq": val(settings.SAP_ITEM_MOQ_FIELD),
                 "U_MrpMultiple": val(settings.SAP_ITEM_MULTIPLE_FIELD), "U_MrpLead": val(settings.SAP_ITEM_LEAD_FIELD),
                 "U_MrpPrice": val(settings.SAP_ITEM_PRICE_FIELD),
