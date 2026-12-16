@@ -186,6 +186,11 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds
     return out
 
 
+class Rows(list):
+    """calculate 결과 + kind_names(품목 마스터에서 이름을 붙인 등록정보 이름, 번호 순)."""
+    kind_names = ()
+
+
 def load(source=None):
     """SAP에서 읽어 계산. 읽지 못하면 예외를 그대로 올림."""
     own = source is None
@@ -201,7 +206,8 @@ def load(source=None):
                         | {(r.get("U_MrpVendor") or "").strip() for r in planning}) - {""}
         names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
         fg_codes = sorted({o["ItemCode"] for o in orders if o.get("ItemCode")})
-        kinds = item_kinds(source.item_property_flags(fg_codes), source.item_properties()) if fg_codes else {}
+        properties = source.item_properties()
+        kinds = item_kinds(source.item_property_flags(fg_codes), properties) if fg_codes else {}
         missing = sorted(vendor_codes - set(names))
         if missing:  # SCM에 아직 없는 거래처는 ERP에서 이름만 읽음
             names.update({r["CardCode"]: r.get("CardName") or r["CardCode"] for r in source.partners_by_codes(missing)})
@@ -209,4 +215,6 @@ def load(source=None):
         if own:
             source.close()
     priorities = dict(AssemblyPriority.objects.values_list("doc_num", "priority"))
-    return calculate(orders, lines, planning, priorities, names, kinds)
+    rows = Rows(calculate(orders, lines, planning, priorities, names, kinds))
+    rows.kind_names = [name for _, name in sorted(property_names(properties).items())]
+    return rows

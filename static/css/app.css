@@ -381,7 +381,7 @@ table.asm td.due small.asm-dl.red { color: #E0352B; font-weight: 700; } table.as
 .asm-sig-n { display: inline-flex; align-items: center; margin-left: 8px; font-size: 12.5px; font-weight: 700; }
 .asm-legend .asm-sig { margin-right: 4px; }
 table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px; }
-/* 조립가능 품종 고르기: 검색칸을 누르면 품목 마스터 품목 그룹이 세로 스크롤 목록으로 */
+/* 조립가능 품종 고르기: 검색칸을 누르면 품목 마스터 등록정보 이름이 세로 스크롤 목록으로 */
 .asm-search { position: relative; }
 .asm-search input { width: 260px !important; }
 .asm-pick-list { position: absolute; z-index: 25; top: 46px; left: 0; width: 100%; min-width: 260px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; background: #fff; border: 1px solid var(--scm-blue); border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 0 0 4px; }
@@ -391,6 +391,13 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .asm-pick-list a:hover, .asm-pick-list a.hl, .asm-pick-list a[aria-current] { background: var(--scm-blue-soft); color: var(--scm-blue); }
 .asm-pick-list a[hidden] { display: none; }
 .asm-pick-list small { color: var(--scm-muted); }
+.asm-pick-list::-webkit-scrollbar { width: 10px; }
+.asm-pick-list::-webkit-scrollbar-thumb { background: #B8C2D3; border-radius: 5px; border: 2px solid #fff; }
+.asm-pick-list::-webkit-scrollbar-thumb:hover { background: #8D9AB0; }
+.asm-all { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--scm-blue); color: var(--scm-blue) !important; background: #fff; text-decoration: none; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.asm-all small { font-weight: 400; color: var(--scm-muted); }
+.asm-all.on { background: var(--scm-blue); color: #fff !important; }
+.asm-pick-list a.zero { color: var(--scm-muted); }
 .asm-pick-none { margin: 8px 14px; font-size: 13px; }
 .asm-kind-on { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--scm-blue); color: #fff !important; text-decoration: none; font-size: 14px; white-space: nowrap; }
 .asm-ktag { display: inline-block; margin: 2px 4px 0 0; padding: 0 7px; border-radius: 10px; background: #EEF0F3; color: #4A5160; font-size: 11px; font-weight: 400; }

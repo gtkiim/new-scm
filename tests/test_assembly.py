@@ -185,13 +185,37 @@ def test_kind_grouping_and_filter(users, login):
     assert res.context["sort"] == "kind"
     kinds = res.context["kinds"]
     names = {k["name"] for k in kinds}
-    assert names <= {"스킨케어", "선케어", "클렌징"} and names and not any("등록정보" in n for n in names)
+    assert not any("등록정보" in n for n in names)
+    # 품목 마스터에서 이름을 붙인 등록정보는 오더가 없어도 모두 보이고(번호 순), 없는 것은 0
+    assert [k["name"] for k in kinds][:4] == ["스킨케어", "선케어", "클렌징", "마스크팩"]
+    assert {"OEM", "수출용"} <= names and len(kinds) >= 14
+    assert next(k for k in kinds if k["name"] == "OEM")["count"] == 0
     groups = [e["group"] for b in res.context["bands"] for e in b["entries"] if "group" in e]
     assert set(groups) <= names
-    one = kinds[0]
+    one = next(k for k in kinds if k["count"])
     res1 = c.get(reverse("mrp:asm_list"), {"kind": one["name"]})
     rows = [e["order"] for b in res1.context["bands"] for e in b["entries"] if "order" in e]
     assert len(rows) == one["count"] and all(one["name"] in r.kinds for r in rows)
     res = c.get(reverse("mrp:asm_list"), {"kind": "없는 품종"})
     assert not [e for b in res.context["bands"] for e in b["entries"]]
     assert "asm-pick-list" in res.content.decode()
+
+
+def test_kind_sort_hides_no_kind_until_show_all(users, login, monkeypatch):
+    from sap.sources import mock
+    monkeypatch.setattr(mock, "MOCK_PROPERTY_FLAGS", {"FG-20005": [2], "FG-20006": [3]})
+    c = login(users["buyer"])
+
+    def orders(res):
+        return [e["order"] for b in res.context["bands"] for e in b["entries"] if "order" in e]
+
+    res = c.get(reverse("mrp:asm_list"))
+    shown = orders(res)
+    assert shown and all(r.kinds for r in shown)
+    hidden = res.context["hidden_no_kind"]
+    assert hidden > 0 and "모두 보기" in res.content.decode()
+    res = c.get(reverse("mrp:asm_list") + res.context["toggle_all_url"])
+    assert res.context["show_all"] and len(orders(res)) == len(shown) + hidden
+    # 다른 정렬에서는 원래대로 모두 보임
+    res = c.get(reverse("mrp:asm_list"), {"sort": "due"})
+    assert len(orders(res)) == len(shown) + hidden
