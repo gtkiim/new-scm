@@ -12,6 +12,7 @@
   </div>
   <form method="get" class="asm-ctl">
     {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+    {% if show_all %}<input type="hidden" name="all" value="1">{% endif %}
     {% if kind %}<a href="{{ all_kinds_url }}" class="asm-kind-on" title="품종 고르기 풀기">품종: <b>{{ kind }}</b> ✕</a>{% endif %}
     <select name="sort" aria-label="정렬" onchange="this.form.submit()">
       {% for k, label in sorts %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -22,11 +23,12 @@
       <div class="asm-pick-list" id="asm-kind-list" role="listbox" hidden>
         <div class="asm-pick-head">품종 <small>(품목 등록정보) · 위아래로 스크롤</small></div>
         <a href="{{ all_kinds_url }}" role="option" {% if not kind %}aria-current="true"{% endif %}>전체 <small>{{ total_all }}</small></a>
-        {% for k in kinds %}<a href="{{ k.url }}" role="option" data-name="{{ k.name|lower }}" {% if k.name == kind %}aria-current="true"{% endif %}>{{ k.name }} <small>{{ k.count }}</small></a>{% endfor %}
+        {% for k in kinds %}<a href="{{ k.url }}" role="option" data-name="{{ k.name|lower }}" {% if not k.count %}class="zero"{% endif %} {% if k.name == kind %}aria-current="true"{% endif %}>{{ k.name }} <small>{{ k.count }}</small></a>{% endfor %}
         <p class="asm-pick-none muted" hidden>맞는 품종이 없습니다. Enter를 누르면 이 글자로 검색합니다.</p>
       </div>
     </div>
     <button type="submit" class="secondary">찾기</button>
+    {% if sort == "kind" and not kind %}{% if show_all %}<a href="{{ toggle_all_url }}" class="asm-all on" title="품종 없는 오더 숨기기">모두 보기 ✕</a>{% elif hidden_no_kind %}<a href="{{ toggle_all_url }}" class="asm-all" title="품종 없는 오더까지 모두 보기">모두 보기 <small>품종 없음 {{ hidden_no_kind }}건</small></a>{% endif %}{% endif %}
   </form>
   {% if has_priority %}
   <form method="post" action="{% url 'mrp:asm_priority_clear' %}" onsubmit="return confirm('모든 생산오더의 납기 우선순위를 지울까요? 구매담당 모두의 화면에 반영됩니다.')">
@@ -105,7 +107,10 @@
   function open() { filter(); box.hidden = false; q.setAttribute('aria-expanded', 'true'); }
   function close() { box.hidden = true; q.setAttribute('aria-expanded', 'false'); }
   q.addEventListener('focus', open); q.addEventListener('click', open); q.addEventListener('input', open);
-  q.addEventListener('blur', function () { setTimeout(close, 150); });
+  // 목록 안(스크롤바 포함)을 누르면 검색칸이 포커스를 잃지 않게: 스크롤바를 잡아도 닫히지 않음
+  box.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  document.addEventListener('mousedown', function (e) { if (e.target !== q && !box.contains(e.target)) close(); });
+  q.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== q) close(); }, 150); });
   q.addEventListener('keydown', function (e) {
     var v = visible();
     if (e.key === 'ArrowDown') { e.preventDefault(); if (box.hidden) open(); mark(Math.min(cur + 1, v.length - 1)); }

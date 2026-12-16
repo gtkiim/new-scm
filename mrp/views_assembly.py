@@ -68,11 +68,26 @@ def assembly_list(request):
     base = request.GET.copy()
     base.pop("kind", None)
     kinds = []
-    for k in sorted(counts, key=lambda v: (v == assembly.NO_KIND, v)):
+    # 품목 마스터 등록정보 이름을 모두(번호 순) 보이고, 미결 오더가 없는 품종은 0으로
+    names = list(getattr(rows, "kind_names", []))
+    names += sorted(k for k in counts if k not in names and k != assembly.NO_KIND)
+    if assembly.NO_KIND in counts:
+        names.append(assembly.NO_KIND)
+    for k in names:
         qs = base.copy()
         qs["kind"] = k
-        kinds.append({"name": k, "count": counts[k], "url": "?" + qs.urlencode()})
+        kinds.append({"name": k, "count": counts.get(k, 0), "url": "?" + qs.urlencode()})
     shown = [r for r in rows if not kind or kind in (r.kinds or [assembly.NO_KIND])]
+    # 품종별로 볼 때는 품종 없는 오더를 숨김. "모두 보기"(all=1)를 누르면 다 보임
+    show_all = request.GET.get("all") == "1"
+    hidden_no_kind = 0
+    if sort == "kind" and not kind and not show_all:
+        hidden_no_kind = sum(1 for r in shown if not r.kinds)
+        shown = [r for r in shown if r.kinds]
+    toggle = request.GET.copy()
+    toggle.pop("all", None)
+    if not show_all:
+        toggle["all"] = "1"
     if q:
         ql = q.lower()
         shown = [r for r in shown if ql in " ".join(
@@ -80,6 +95,7 @@ def assembly_list(request):
             + [f"{s.item_code} {s.item_name}" for s in r.shortages]).lower()]
     return render(request, "mrp/assembly.html", {
         "bands": _bands(shown, sort, timezone.localdate(), kind), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "kinds": kinds, "kind": kind, "all_kinds_url": "?" + base.urlencode(), "total_all": len(rows), "q": q,
+        "show_all": show_all, "hidden_no_kind": hidden_no_kind, "toggle_all_url": "?" + toggle.urlencode(),
         "error": error, "total": len(shown), "has_priority": any(r.priority for r in rows),
         "next": request.get_full_path(),
     })
