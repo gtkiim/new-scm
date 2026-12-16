@@ -1,0 +1,103 @@
+"""조립가능 화면 (/mrp/assembly/): 미결 생산오더별 지금 재고로 만들 수 있는 수량과 부족 자재."""
+
+from django.contrib import messages
+from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from accounts.models import Role
+from accounts.permissions import role_required
+from accounts.utils import log_activity
+
+from . import assembly
+from .models import AssemblyPriority
+
+SORTS = [("vendor", "업체별"), ("due", "납기순"), ("seq", "재고 배정 순서"), ("doc", "생산오더 번호순")]
+SORT_KEYS = {
+    "due": lambda r: (r.due is None, r.due, r.doc_num),
+    "seq": lambda r: r.seq,
+    "doc": lambda r: r.doc_num,
+}
+
+
+def _vendor_key(r):
+    return (r.vendor_name == assembly.IN_HOUSE, r.vendor_name, r.due is None, r.due, r.doc_num)
+
+
+def _bands(rows, sort):
+    key = _vendor_key if sort == "vendor" else SORT_KEYS[sort]
+    bands = []
+    for state, label in assembly.STATES:
+        items = sorted((r for r in rows if r.state == state), key=key)
+        entries, prev = [], None
+        for r in items:
+            if sort == "vendor" and r.vendor_name != prev:
+                prev = r.vendor_name
+                entries.append({"vendor": prev, "count": sum(1 for x in items if x.vendor_name == prev)})
+            r.span = 1 if state == assembly.READY else max(1, len(r.shortages))
+            entries.append({"order": r})
+        n_rows = sum(e["order"].span if "order" in e else 1 for e in entries) or 1
+        bands.append({"state": state, "label": label, "count": len(items), "entries": entries, "rowspan": n_rows + 1})
+    return bands
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def assembly_list(request):
+    sort = request.GET.get("sort", "vendor")
+    if sort not in dict(SORTS):
+        sort = "vendor"
+    vendor = request.GET.get("vendor", "")
+    q = request.GET.get("q", "").strip()
+    error, rows = None, []
+    try:
+        rows = assembly.load()
+    except Exception as exc:  # ERP 접속 오류 등
+        error = f"ERP에서 생산오더를 읽지 못했습니다: {type(exc).__name__}"
+    vendors = sorted({r.vendor_name for r in rows}, key=lambda v: (v == assembly.IN_HOUSE, v))
+    shown = [r for r in rows if not vendor or r.vendor_name == vendor]
+    if q:
+        ql = q.lower()
+        shown = [r for r in shown if ql in " ".join(
+            [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code]
+            + [f"{s.item_code} {s.item_name}" for s in r.shortages]).lower()]
+    return render(request, "mrp/assembly.html", {
+        "bands": _bands(shown, sort), "sorts": SORTS, "sort": sort, "vendors": vendors, "vendor": vendor, "q": q,
+        "error": error, "total": len(shown), "has_priority": any(r.priority for r in rows),
+        "next": request.get_full_path(),
+    })
+
+
+def _back(request):
+    nxt = request.POST.get("next", "")
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+        return redirect(nxt)
+    return redirect("mrp:asm_list")
+
+
+@require_POST
+@role_required(Role.PURCHASER, Role.ADMIN)
+def assembly_priority(request):
+    doc = request.POST.get("doc_num", "").strip()
+    value = request.POST.get("priority", "").strip()
+    if not doc.isdigit():
+        messages.error(request, "생산오더번호가 올바르지 않습니다.")
+        return _back(request)
+    doc_num = int(doc)
+    if value == "":
+        AssemblyPriority.objects.filter(doc_num=doc_num).delete()
+        log_activity(request, "assembly_priority", doc_num, priority=None)
+    elif value.isdigit() and 1 <= int(value) <= 9999:
+        AssemblyPriority.objects.update_or_create(doc_num=doc_num, defaults={"priority": int(value), "updated_by": request.user})
+        log_activity(request, "assembly_priority", doc_num, priority=int(value))
+    else:
+        messages.error(request, "납기 우선순위는 1부터 9999까지의 숫자로 넣어 주세요.")
+    return _back(request)
+
+
+@require_POST
+@role_required(Role.PURCHASER, Role.ADMIN)
+def assembly_priority_clear(request):
+    n, _ = AssemblyPriority.objects.all().delete()
+    log_activity(request, "assembly_priority_clear", "", count=n)
+    messages.success(request, "납기 우선순위를 모두 지웠습니다. 이제 모든 오더가 납기순으로 재고를 받습니다.")
+    return _back(request)

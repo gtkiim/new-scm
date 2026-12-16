@@ -322,3 +322,48 @@ details.rfq-prices input { margin: 0; width: 9rem; }
 .share i { display: block; height: 8px; border-radius: 4px; background: #9DB8E8; }
 .share span { font-size: 12px; color: var(--scm-muted); white-space: nowrap; }
 .grid-table td small { color: var(--scm-muted); display: block; font-size: 11px; }
+
+/* 조립가능 (/mrp/assembly/): 바로 가능·일부 가능·불가능 띠 */
+.asm-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: .5rem 0 .8rem; }
+.asm-bar form { margin: 0; }
+.asm-jump { display: flex; gap: 8px; flex-wrap: wrap; }
+.asm-chip { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 20px; color: #fff; text-decoration: none; font-weight: 700; }
+.asm-chip svg { width: 20px; height: 20px; } .asm-chip b { font-size: 18px; }
+.asm-chip.ready { background: #12A150; } .asm-chip.partial { background: #F0B000; color: #2b1d00; } .asm-chip.blocked { background: #E0352B; }
+.asm-chip:hover { color: #fff; filter: brightness(1.05); } .asm-chip.partial:hover { color: #2b1d00; }
+.asm-ctl { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto !important; align-items: center; }
+.asm-ctl select, .asm-ctl input, .asm-ctl button, .asm-clear { margin: 0 !important; width: auto; height: 40px; padding-top: 0; padding-bottom: 0; }
+.asm-ctl input { width: 200px; }
+.asm-wrap { border-radius: 10px; }
+table.asm { border-collapse: collapse; width: 100%; min-width: 1060px; font-size: 13.5px; margin: 0; }
+table.asm th, table.asm td { padding: 6px 7px; border-bottom: 1px solid var(--scm-border); vertical-align: middle; }
+table.asm .code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--scm-muted); white-space: nowrap; }
+table.asm td.item { font-weight: 700; white-space: nowrap; }
+table.asm .c { text-align: center; } table.asm .due { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.asm td.band { width: 96px; color: #fff; text-align: center; vertical-align: top; padding: 16px 6px; border-bottom: 0; }
+table.asm td.band div { position: sticky; top: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+table.asm td.band svg { width: 40px; height: 40px; } table.asm td.band strong { font-size: 16px; }
+table.asm td.band span { font-size: 26px; font-weight: 900; line-height: 1; } table.asm td.band small { font-size: 12px; opacity: .9; }
+table.asm .ready td.band { background: #12A150; } table.asm .partial td.band { background: #F0B000; color: #2b1d00; } table.asm .blocked td.band { background: #E0352B; }
+table.asm tr.hd th { font-size: 12.5px; font-weight: 700; color: #1D1F23; white-space: nowrap; }
+table.asm .ready tr.hd th { background: #BFE8CF; } table.asm .partial tr.hd th { background: #FFE49A; } table.asm .blocked tr.hd th { background: #F8C0BB; }
+table.asm .ready td:not(.band) { background: #E3F6EA; } table.asm .partial td:not(.band) { background: #FFF5D6; } table.asm .blocked td:not(.band) { background: #FDE7E5; }
+table.asm tr.first td:not(.band) { border-top: 2px solid rgba(0,0,0,.1); }
+table.asm .mat { border-left: 3px solid #fff; }
+table.asm tr.vg td { background: #fff !important; font-weight: 700; font-size: 13.5px; border-top: 2px solid var(--scm-border); }
+table.asm tr.vg small { color: var(--scm-muted); font-weight: 400; margin-left: 4px; }
+table.asm.by-vendor .vc { display: none; }
+table.asm .asm-gap td { height: 10px; padding: 0; border: 0; background: transparent !important; }
+table.asm .q b { font-size: 16px; } table.asm .q small { color: var(--scm-muted); }
+table.asm .ready .q b { color: #12A150; } table.asm .partial .q b { color: #9a6b00; } table.asm .blocked .q b { color: #E0352B; }
+table.asm .qb { height: 6px; width: 110px; margin: 3px 0 0 auto; border-radius: 3px; background: rgba(0,0,0,.08); }
+table.asm .qb div { height: 100%; border-radius: 3px; } table.asm .ready .qb div { background: #12A150; } table.asm .partial .qb div { background: #F0B000; } table.asm .blocked .qb div { background: #E0352B; }
+table.asm .ok { color: #11643A; font-size: 13px; } table.asm .short { color: #E0352B; font-weight: 700; }
+.asm-ven { display: inline-block; background: #fff; border: 1px solid var(--scm-border); border-radius: 12px; padding: 0 9px; font-size: 12.5px; white-space: nowrap; }
+.asm-pri { width: 64px !important; height: 34px !important; margin: 0 !important; padding: 0 4px !important; text-align: center; font-weight: 700; }
+.asm-pri.set { background: #154998 !important; color: #fff !important; border-color: #154998 !important; }
+.asm-kind { display: inline-block; font-size: 12px; font-weight: 700; color: #fff; border-radius: 12px; padding: 1px 10px; white-space: nowrap; }
+.asm-kind.buy { background: #2E6BD6; } .asm-kind.make { background: #7A4FD0; }
+.asm-zero { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #E0352B; border-radius: 4px; padding: 0 5px; }
+.asm-limit { display: inline-block; font-size: 11px; font-weight: 700; color: #154998; background: #fff; border: 1px solid #154998; border-radius: 4px; padding: 0 5px; }
+.asm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; margin-top: .6rem; }

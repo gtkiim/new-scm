@@ -166,3 +166,16 @@ class MrpLine(models.Model):
 
     def is_late(self, today):
         return self.order_qty > 0 and self.order_by is not None and self.order_by < today
+
+
+class AssemblyPriority(models.Model):
+    """조립가능 화면의 납기 우선순위. 숫자가 작을수록 먼저 재고를 받음 (없는 오더는 납기순). SCM에만 저장, SAP에는 쓰지 않음."""
+
+    doc_num = models.IntegerField("생산오더번호", primary_key=True)
+    priority = models.PositiveIntegerField("납기 우선순위")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "조립가능 납기 우선순위"
+        verbose_name_plural = "조립가능 납기 우선순위"

@@ -1,0 +1,123 @@
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+from django.urls import reverse
+
+from mrp import assembly
+from mrp.models import AssemblyPriority
+
+pytestmark = pytest.mark.django_db
+
+
+def order(num, due, planned, done=0, vendor="", status="R", item="FG"):
+    return {"DocEntry": num, "DocNum": num, "ItemCode": item, "ProdName": item, "PlannedQty": planned, "CmpltQty": done,
+            "DueDate": due, "Status": status, "U_Vendor": vendor}
+
+
+def line(entry, code, planned, issued=0):
+    return {"DocEntry": entry, "LineNum": 0, "ItemCode": code, "PlannedQty": planned, "IssuedQty": issued}
+
+
+def stock(code, on_hand, mtd="B"):
+    return {"ItemCode": code, "ItemName": code + " 이름", "InvntryUom": "EA", "OnHand": on_hand, "PrcrmntMtd": mtd}
+
+
+def by_num(rows):
+    return {r.doc_num: r for r in rows}
+
+
+def test_earlier_due_gets_stock_first_and_states():
+    rows = assembly.calculate(
+        [order(2, date(2027, 1, 20), 100), order(1, date(2027, 1, 10), 100), order(3, date(2027, 1, 30), 100)],
+        [line(1, "A", 200), line(2, "A", 200), line(3, "A", 200), line(1, "B", 100), line(2, "B", 100), line(3, "B", 100)],
+        [stock("A", 300), stock("B", 1000)],
+    )
+    assert [r.doc_num for r in rows] == [1, 2, 3]  # 납기순 배정
+    r = by_num(rows)
+    assert r[1].max_qty == 100 and r[1].state == assembly.READY and r[1].shortages == []
+    assert r[2].max_qty == 50 and r[2].state == assembly.PARTIAL
+    (s,) = r[2].shortages
+    assert s.item_code == "A" and s.available == 100 and s.need == 200 and s.short == 100 and s.limiting and not s.make
+    assert r[3].max_qty == 0 and r[3].state == assembly.BLOCKED and r[3].shortages[0].available == 0
+
+
+def test_priority_beats_due_date():
+    rows = assembly.calculate(
+        [order(1, date(2027, 1, 10), 10), order(2, date(2027, 3, 1), 10)],
+        [line(1, "A", 10), line(2, "A", 10)],
+        [stock("A", 10)],
+        priorities={2: 1},
+    )
+    r = by_num(rows)
+    assert r[2].seq == 1 and r[2].state == assembly.READY and r[2].priority == 1
+    assert r[1].seq == 2 and r[1].state == assembly.BLOCKED
+
+
+def test_remaining_uses_unissued_material_and_vendor_names():
+    # 남은 수량 60 (100-40), 자재는 계획 200 중 80 출고 → 남은 120 = 1개당 2
+    rows = assembly.calculate(
+        [order(1, date(2027, 1, 10), 100, done=40, vendor="V9"), order(2, date(2027, 1, 11), 5),
+         order(3, date(2027, 1, 12), 5, status="L")],
+        [line(1, "S", 200, issued=80), line(2, "S", 10)],
+        [stock("S", 70, mtd="M")],
+        vendor_names={"V9": "(주)청솔"},
+    )
+    r = by_num(rows)
+    assert 3 not in r  # 마감 오더는 뺌
+    assert r[1].remaining == 60 and r[1].max_qty == 35 and r[1].vendor_name == "(주)청솔"
+    assert r[1].shortages[0].make  # 조달방법 생산
+    assert r[2].vendor_name == assembly.IN_HOUSE and r[2].max_qty == 0
+    assert r[2].shortages[0].available == 0
+
+
+def test_order_without_material_lines_is_blocked():
+    (r,) = assembly.calculate([order(1, date(2027, 1, 10), 10)], [], [])
+    assert r.no_lines and r.state == assembly.BLOCKED
+
+
+def test_page_for_buyer_and_menu(users, login):
+    c = login(users["buyer"])
+    res = c.get(reverse("mrp:asm_list"))
+    assert res.status_code == 200
+    html = res.content.decode()
+    assert "조립가능" in html and "바로 가능" in html and "불가능" in html
+    labels = [g["label"] for g in res.context["MENU"]]
+    assert labels.index("조립가능") == labels.index("생산 MRP") + 1
+    rows = [e["order"] for b in res.context["bands"] for e in b["entries"] if "order" in e]
+    assert rows and all(r.vendor_name for r in rows)
+    for sort in ["due", "seq", "doc"]:
+        assert c.get(reverse("mrp:asm_list"), {"sort": sort}).status_code == 200
+
+
+def test_vendor_cannot_open(users, login):
+    c = login(users["sup1"])
+    assert c.get(reverse("mrp:asm_list")).status_code == 403
+
+
+def test_priority_save_clear_and_reorder(users, login):
+    c = login(users["buyer"])
+    rows = [e["order"] for b in c.get(reverse("mrp:asm_list"), {"sort": "seq"}).context["bands"]
+            for e in b["entries"] if "order" in e]
+    last = max(rows, key=lambda r: r.seq)
+    res = c.post(reverse("mrp:asm_priority"), {"doc_num": last.doc_num, "priority": "1", "next": "/mrp/assembly/?sort=seq"})
+    assert res.status_code == 302 and res["Location"] == "/mrp/assembly/?sort=seq"
+    assert AssemblyPriority.objects.get(doc_num=last.doc_num).priority == 1
+    rows = [e["order"] for b in c.get(reverse("mrp:asm_list")).context["bands"] for e in b["entries"] if "order" in e]
+    assert next(r for r in rows if r.doc_num == last.doc_num).seq == 1
+    c.post(reverse("mrp:asm_priority"), {"doc_num": last.doc_num, "priority": "abc"})
+    assert AssemblyPriority.objects.get(doc_num=last.doc_num).priority == 1
+    c.post(reverse("mrp:asm_priority"), {"doc_num": last.doc_num, "priority": ""})
+    assert not AssemblyPriority.objects.exists()
+    AssemblyPriority.objects.create(doc_num=1, priority=3)
+    c.post(reverse("mrp:asm_priority_clear"), {"next": "https://evil.example/"})
+    assert not AssemblyPriority.objects.exists()
+
+
+def test_erp_error_shows_message(users, login, monkeypatch):
+    def boom(source=None):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(assembly, "load", boom)
+    res = login(users["buyer"]).get(reverse("mrp:asm_list"))
+    assert res.status_code == 200 and "ERP에서 생산오더를 읽지 못했습니다" in res.content.decode()

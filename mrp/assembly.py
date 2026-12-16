@@ -1,0 +1,151 @@
+"""조립가능: SAP 미결 생산오더마다 지금 재고로 몇 개까지 만들 수 있는지.
+
+1. 생산오더(계획·릴리즈)의 남은 수량 = 계획수량 - 완료수량
+2. 오더 자재 목록(WOR1)의 남은 양 = 계획량 - 출고량 → 1개당 소요 = 남은 양 / 남은 수량
+3. 재고 배정 순서: 납기 우선순위를 넣은 오더가 먼저(숫자가 작을수록 먼저), 나머지는 완료예정일이 빠른 오더부터
+4. 오더마다 최대 생산 수량 = min(가용 재고 / 1개당 소요)를 내림, 남은 수량을 넘지 않음.
+   만들 수 있는 만큼 쓴 자재는 가용 재고에서 빼고 다음 오더로 넘어감
+5. 상태: 남은 수량만큼 모두 가능 = 바로 가능, 0보다 많으면 일부 가능, 0이면 불가능
+
+재고는 품목 마스터 OnHand(전체 창고). 업체는 생산오더의 외주업체 코드(작업지시와 같은 UDF), 없으면 사내.
+SAP는 읽기만 합니다.
+"""
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import ROUND_FLOOR, Decimal
+
+from sap.models import BusinessPartner
+from sap.sources import get_source
+
+from .models import AssemblyPriority
+from .services import ZERO, dec, order_due, order_remaining
+
+READY, PARTIAL, BLOCKED = "ready", "partial", "blocked"
+STATES = [(READY, "바로 가능"), (PARTIAL, "일부 가능"), (BLOCKED, "불가능")]
+IN_HOUSE = "사내"
+
+
+@dataclass
+class Shortage:
+    item_code: str
+    item_name: str
+    unit: str
+    make: bool  # 조달방법이 생산(M)이면 True, 아니면 구매
+    per_unit: Decimal
+    available: Decimal  # 앞 순서 오더에 배정하고 남은 재고
+    need: Decimal  # 남은 수량을 모두 만들 때 필요한 양
+    limiting: bool = False  # 이 자재가 최대 생산 수량을 정함
+
+    @property
+    def short(self):
+        return max(self.need - self.available, ZERO)
+
+
+@dataclass
+class OrderRow:
+    doc_num: int
+    item_code: str
+    item_name: str
+    due: date | None
+    remaining: Decimal
+    vendor_code: str = ""
+    vendor_name: str = IN_HOUSE
+    priority: int | None = None
+    seq: int = 0
+    max_qty: Decimal = ZERO
+    component_count: int = 0
+    shortages: list = field(default_factory=list)
+    no_lines: bool = False
+
+    @property
+    def state(self):
+        if self.no_lines or self.max_qty <= 0:
+            return BLOCKED
+        return READY if self.max_qty >= self.remaining else PARTIAL
+
+    @property
+    def percent(self):
+        return int(min(self.max_qty / self.remaining * 100, 100)) if self.remaining > 0 else 0
+
+
+def _floor(v: Decimal) -> Decimal:
+    return v.to_integral_value(rounding=ROUND_FLOOR)
+
+
+def calculate(orders, lines, planning, priorities=None, vendor_names=None):
+    """orders: OWOR 행, lines: WOR1 행, planning: item_planning 행, priorities: {오더번호: 순위}. 배정 순서대로 OrderRow 목록."""
+    priorities = priorities or {}
+    vendor_names = vendor_names or {}
+    plan = {r["ItemCode"]: r for r in planning}
+    left = {code: dec(r.get("OnHand")) for code, r in plan.items()}
+    by_entry = {}
+    for ln in lines:
+        by_entry.setdefault(int(ln["DocEntry"]), []).append(ln)
+
+    rows = []
+    for o in orders:
+        remaining = order_remaining(o)
+        if remaining <= 0 or (o.get("Status") or "").upper() not in ("P", "R"):
+            continue
+        code = (o.get("U_Vendor") or "").strip()
+        num = int(o["DocNum"])
+        rows.append((o, OrderRow(
+            doc_num=num, item_code=o.get("ItemCode") or "", item_name=o.get("ProdName") or "", due=order_due(o),
+            remaining=remaining, vendor_code=code, vendor_name=vendor_names.get(code, code) if code else IN_HOUSE,
+            priority=priorities.get(num),
+        )))
+
+    def order_key(pair):
+        r = pair[1]
+        return (r.priority is None, r.priority or 0, r.due or date.max, r.doc_num)
+
+    out = []
+    for seq, (o, row) in enumerate(sorted(rows, key=order_key), start=1):
+        row.seq = seq
+        need = {}
+        for ln in by_entry.get(int(o["DocEntry"]), []):
+            rest = dec(ln.get("PlannedQty")) - dec(ln.get("IssuedQty"))
+            if rest > 0 and ln.get("ItemCode"):
+                need[ln["ItemCode"]] = need.get(ln["ItemCode"], ZERO) + rest
+        row.component_count = len(need)
+        if not need:
+            row.no_lines = True
+            out.append(row)
+            continue
+        per_unit = {c: q / row.remaining for c, q in need.items()}
+        can = {c: _floor(left.get(c, ZERO) / u) if u > 0 else row.remaining for c, u in per_unit.items()}
+        row.max_qty = max(min(min(can.values()), row.remaining), ZERO)
+        for c, u in per_unit.items():
+            avail = left.get(c, ZERO)
+            if avail < need[c]:
+                p = plan.get(c, {})
+                row.shortages.append(Shortage(
+                    item_code=c, item_name=p.get("ItemName") or "", unit=p.get("InvntryUom") or "",
+                    make=(p.get("PrcrmntMtd") or "").upper() == "M", per_unit=u, available=avail, need=need[c],
+                    limiting=can[c] == row.max_qty,
+                ))
+        row.shortages.sort(key=lambda s: (can[s.item_code], s.item_code))
+        for c, u in per_unit.items():
+            left[c] = max(left.get(c, ZERO) - u * row.max_qty, ZERO)
+        out.append(row)
+    return out
+
+
+def load(source=None):
+    """SAP에서 읽어 계산. 읽지 못하면 예외를 그대로 올림."""
+    own = source is None
+    if own:
+        source = get_source()
+    try:
+        orders = list(source.open_production_orders())
+        lines = list(source.production_order_lines([int(o["DocEntry"]) for o in orders])) if orders else []
+        codes = sorted({ln["ItemCode"] for ln in lines if ln.get("ItemCode")})
+        planning = list(source.item_planning(codes)) if codes else []
+    finally:
+        if own:
+            source.close()
+    vendor_codes = {(o.get("U_Vendor") or "").strip() for o in orders} - {""}
+    names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
+    priorities = dict(AssemblyPriority.objects.values_list("doc_num", "priority"))
+    return calculate(orders, lines, planning, priorities, names)
