@@ -75,7 +75,7 @@
 </ul>
 
 <h2>MES 생산실적 연결</h2>
-<p><b>생산실적 › 생산실적</b>은 MES DB(MS-SQL)를 읽기 전용으로 읽습니다. 서버 <code>.env</code>에 <code>MES_HOST</code>, <code>MES_DB</code>, <code>MES_USER</code>, <code>MES_PASSWORD</code>를 넣은 뒤 아래 명령으로 생산실적 테이블과 열을 찾고, <code>MES_RESULT_TABLE</code>, <code>MES_COL_DATE</code>(일자), <code>MES_COL_ITEM</code>(품목코드), <code>MES_COL_QTY</code>(양품 수량), <code>MES_COL_NAME</code>(품목명, 선택)를 채웁니다. 일자 열이 글자(예: 20261216)이면 <code>MES_DATE_FORMAT=%Y%m%d</code>도 넣습니다. MES 설정이 없으면 ERP 생산입고(생산오더 기준 입고)를 읽습니다.</p>
+<p><b>생산실적 › 생산실적</b>은 MES DB(MS-SQL)를 읽기 전용으로 읽습니다. 서버 <code>.env</code>에 <code>MES_HOST</code>, <code>MES_DB</code>, <code>MES_USER</code>, <code>MES_PASSWORD</code>를 넣은 뒤 아래 명령으로 생산실적 테이블과 열을 찾고, <code>MES_RESULT_TABLE</code>, <code>MES_COL_DATE</code>(일자), <code>MES_COL_ITEM</code>(품목코드), <code>MES_COL_QTY</code>(양품 수량), <code>MES_COL_NAME</code>(품목명, 선택)를 채웁니다. 일자 열이 글자(예: 20261216)이면 <code>MES_DATE_FORMAT=%Y%m%d</code>도 넣습니다. 취소 줄처럼 뺄 줄은 <code>MES_FILTER=CANCYN=N</code>처럼 열=값으로 고릅니다. 회사 MES는 생산입고 테이블 <code>dbo.IFR_MES_WOIGN</code>(일자 DOCDT, 품목 ITEMCD, 수량 QTY, 취소 CANCYN)을 읽고, 품목명과 단위는 ERP 품목 마스터에서 가져옵니다. MES 설정이 없으면 ERP 생산입고(생산오더 기준 입고)를 읽습니다.</p>
 <table class="help-table">
   <thead><tr><th>하려는 일</th><th>명령</th></tr></thead>
   <tbody>

@@ -34,6 +34,9 @@ class FakeSap:
     def item_property_flags(self, codes):
         return {"A": [1], "B": [2, 4], "C": [3]}
 
+    def item_planning(self, codes):
+        return [{"ItemCode": c, "ItemName": c + " 마스터 이름", "InvntryUom": "EA"} for c in codes]
+
     def close(self):
         pass
 
@@ -56,6 +59,12 @@ def test_totals_per_item_in_period_sorted_by_qty():
     assert b.kinds == ["선케어", "클렌징"]
     assert rep.rows[2].kinds == []  # 기본 이름 등록정보는 품종이 아님
     assert rep.kind_names == ["스킨케어", "선케어", "클렌징"]
+
+
+def test_missing_names_come_from_item_master():
+    recs = [{"work_date": date(2026, 12, 1), "item_code": "A", "item_name": "", "qty": D(5), "unit": ""}]
+    rep = services.load(date(2026, 12, 1), date(2026, 12, 31), source=FakeMes(recs), sap=FakeSap())
+    assert rep.rows[0].item_name == "A 마스터 이름" and rep.rows[0].unit == "EA"
 
 
 def test_multiple_kinds_filter_and_group():
@@ -109,12 +118,13 @@ def test_vendor_cannot_open(users, login):
 
 def test_mssql_sql_is_safe_and_grouped(settings):
     conf = dict(settings.MES, RESULT_TABLE="dbo.TB_PROD", COL_DATE="WORK_DT", COL_ITEM="ITEM_CD", COL_QTY="GOOD_QTY",
-                COL_NAME="ITEM_NM", COL_UNIT="", DATE_FORMAT="%Y%m%d")
+                COL_NAME="ITEM_NM", COL_UNIT="", DATE_FORMAT="%Y%m%d", FILTER="CANCYN=N")
     src = MssqlMes.__new__(MssqlMes)
     src.conf = conf
     sql = src.sql()
     assert "FROM [dbo].[TB_PROD]" in sql and "GROUP BY [WORK_DT], [ITEM_CD]" in sql and "MAX([ITEM_NM])" in sql
-    assert src._bounds(date(2026, 12, 1), date(2026, 12, 31)) == ("20261201", "20270101")
+    assert "AND [CANCYN] = %s" in sql
+    assert src.params(date(2026, 12, 1), date(2026, 12, 31)) == ("20261201", "20270101", "N")
     with pytest.raises(ValueError):
         q("TB; DROP TABLE x")
 

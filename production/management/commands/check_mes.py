@@ -99,7 +99,17 @@ class Command(BaseCommand):
         self.stdout.write(f"{table} 열 {len(cs)}개")
         for r in cs:
             self.stdout.write(f"  {r['COLUMN_NAME']} ({r['DATA_TYPE']})")
-        order = next((r["COLUMN_NAME"] for r in cs if r["DATA_TYPE"].lower() in DATE_TYPES), None)
+        names = [r["COLUMN_NAME"] for r in cs]
+        order = (next((r["COLUMN_NAME"] for r in cs if r["DATA_TYPE"].lower() in DATE_TYPES), None)
+                 or next((n for n in names if n.upper().endswith(("DT", "DATE"))), None) or names[0])
+        for r in cs:
+            n = r["COLUMN_NAME"]
+            if r["DATA_TYPE"].lower() in DATE_TYPES or n.upper().endswith(("DT", "DATE")):
+                try:
+                    mm = rows(conn, f"SELECT MIN({q(n)}) AS lo, MAX({q(n)}) AS hi FROM {q(table)}")[0]
+                    self.stdout.write(f"  {n} 범위: {mask(mm['lo'])} ~ {mask(mm['hi'])}")
+                except Exception as exc:
+                    self.stdout.write(f"  {n} 범위: 읽기 오류 {type(exc).__name__}")
         sql = f"SELECT TOP 5 * FROM {q(table)}" + (f" ORDER BY {q(order)} DESC" if order else "")
         sample = rows(conn, sql)
         self.stdout.write(f"\n최근 {len(sample)}줄" + (f" ({order} 기준)" if order else ""))
@@ -111,6 +121,7 @@ class Command(BaseCommand):
         src = MssqlMes()
         try:
             self.stdout.write(f"SQL: {src.sql()}")
+            self.stdout.write(f"가장 최근 일자: {src.latest()}")
             res = src.results(today - timedelta(days=6), today)
         finally:
             src.close()
