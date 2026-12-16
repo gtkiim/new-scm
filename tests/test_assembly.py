@@ -108,6 +108,8 @@ def test_priority_save_clear_and_reorder(users, login):
     assert next(r for r in rows if r.doc_num == last.doc_num).seq == 1
     c.post(reverse("mrp:asm_priority"), {"doc_num": last.doc_num, "priority": "abc"})
     assert AssemblyPriority.objects.get(doc_num=last.doc_num).priority == 1
+    c.post(reverse("mrp:asm_priority"), {"doc_num": last.doc_num, "priority": "5"})  # 긴급·우선·보통 말고는 안 받음
+    assert AssemblyPriority.objects.get(doc_num=last.doc_num).priority == 1
     c.post(reverse("mrp:asm_priority"), {"doc_num": last.doc_num, "priority": ""})
     assert not AssemblyPriority.objects.exists()
     AssemblyPriority.objects.create(doc_num=1, priority=3)
@@ -219,3 +221,20 @@ def test_kind_sort_hides_no_kind_until_show_all(users, login, monkeypatch):
     # 다른 정렬에서는 원래대로 모두 보임
     res = c.get(reverse("mrp:asm_list"), {"sort": "due"})
     assert len(orders(res)) == len(shown) + hidden
+
+
+def test_priority_levels_urgent_then_high_then_normal_by_due():
+    orders = [order(1, date(2027, 1, 1), 10), order(2, date(2027, 3, 1), 10), order(3, date(2027, 2, 1), 10), order(4, date(2027, 4, 1), 10)]
+    lines = [line(o["DocEntry"], "A", 10) for o in orders]
+    rows = by_num(assembly.calculate(orders, lines, [stock("A", 100)], {4: assembly.URGENT, 2: assembly.HIGH, 3: assembly.HIGH}))
+    assert [rows[n].seq for n in (4, 3, 2, 1)] == [1, 2, 3, 4]  # 긴급 → 우선(납기순 3, 2) → 보통
+    assert (rows[4].priority_label, rows[3].priority_label, rows[1].priority_label) == ("긴급", "우선", "보통")
+    assert (rows[4].priority_class, rows[1].priority_class) == ("urgent", "normal")
+
+
+def test_priority_select_on_page(users, login):
+    c = login(users["buyer"])
+    rows = [e["order"] for b in c.get(reverse("mrp:asm_list")).context["bands"] for e in b["entries"] if "order" in e]
+    c.post(reverse("mrp:asm_priority"), {"doc_num": rows[0].doc_num, "priority": "2"})
+    html = c.get(reverse("mrp:asm_list")).content.decode()
+    assert 'class="asm-pri high"' in html and ">긴급</option>" in html and 'type="number"' not in html
