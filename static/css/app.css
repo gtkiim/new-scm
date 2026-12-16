@@ -335,10 +335,15 @@ details.rfq-prices input { margin: 0; width: 9rem; }
 .asm-ctl select, .asm-ctl input, .asm-ctl button, .asm-clear { margin: 0 !important; width: auto; height: 40px; padding-top: 0; padding-bottom: 0; }
 .asm-ctl input { width: 200px; }
 .asm-wrap { border-radius: 10px; }
-table.asm { border-collapse: collapse; width: 100%; min-width: 1060px; font-size: 13.5px; margin: 0; }
+table.asm { border-collapse: collapse; width: 100%; min-width: 960px; font-size: 13.5px; margin: 0; }
+/* 품목명이 길면(규격 포함) 줄을 바꿔 표가 화면 폭을 넘지 않게 */
+.overflow table.asm td.item, .overflow table.asm td.mname { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.overflow table.asm td.item { min-width: 9em; max-width: 18em; }
+.overflow table.asm td.mname { min-width: 10em; max-width: 22em; }
+.overflow table.asm tr.hd th { line-height: 1.25; }
 table.asm th, table.asm td { padding: 6px 7px; border-bottom: 1px solid var(--scm-border); vertical-align: middle; }
 table.asm .code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--scm-muted); white-space: nowrap; }
-table.asm td.item { font-weight: 700; white-space: nowrap; }
+table.asm td.item { font-weight: 700; }
 table.asm .c { text-align: center; } table.asm .due { white-space: nowrap; font-variant-numeric: tabular-nums; }
 table.asm td.band { width: 96px; color: #fff; text-align: center; vertical-align: top; padding: 16px 6px; border-bottom: 0; }
 table.asm td.band div { position: sticky; top: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -356,7 +361,7 @@ table.asm.by-vendor .vc { display: none; }
 table.asm .asm-gap td { height: 10px; padding: 0; border: 0; background: transparent !important; }
 table.asm .q b { font-size: 16px; } table.asm .q small { color: var(--scm-muted); }
 table.asm .ready .q b { color: #12A150; } table.asm .partial .q b { color: #9a6b00; } table.asm .blocked .q b { color: #E0352B; }
-table.asm .qb { height: 6px; width: 110px; margin: 3px 0 0 auto; border-radius: 3px; background: rgba(0,0,0,.08); }
+table.asm .qb { height: 6px; width: 80px; margin: 3px 0 0 auto; border-radius: 3px; background: rgba(0,0,0,.08); }
 table.asm .qb div { height: 100%; border-radius: 3px; } table.asm .ready .qb div { background: #12A150; } table.asm .partial .qb div { background: #F0B000; } table.asm .blocked .qb div { background: #E0352B; }
 table.asm .ok { color: #11643A; font-size: 13px; } table.asm .short { color: #E0352B; font-weight: 700; }
 .asm-ven { display: inline-block; background: #fff; border: 1px solid var(--scm-border); border-radius: 12px; padding: 0 9px; font-size: 12.5px; white-space: nowrap; }
