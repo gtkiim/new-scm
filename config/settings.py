@@ -223,6 +223,12 @@ MES = {
     "JOIN_TABLE": env("MES_JOIN_TABLE", ""),
     "JOIN_KEY": env("MES_JOIN_KEY", ""),
 }
+# 더 읽을 실적 (선택): 같은 MES DB의 다른 테이블을 MES_EXTRA_*로 하나 더 읽어 합침
+# (예: 생산입고에 안 들어가는 MES 자체 작업지시 완료분)
+MES_EXTRA = {k: env(f"MES_EXTRA_{k}", "") for k in
+             ("RESULT_TABLE", "COL_DATE", "COL_ITEM", "COL_QTY", "COL_NAME", "COL_UNIT", "DATE_FORMAT", "FILTER",
+              "JOIN_TABLE", "JOIN_KEY")}
+MES["EXTRA"] = [MES_EXTRA] if MES_EXTRA["RESULT_TABLE"] else []
 MES_SOURCE = (env("MES_SOURCE") or "").strip() or (
     "mock" if SAP_SOURCE == "mock" else "mssql" if MES["HOST"] and MES["RESULT_TABLE"] else "sap")
 SAP_SYNC_ALERT_FAILURES = 3

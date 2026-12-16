@@ -148,10 +148,26 @@ class MssqlMes(MesSource):
             return date_from.strftime(fmt), end.strftime(fmt)
         return datetime.combine(date_from, datetime.min.time()), datetime.combine(end, datetime.min.time())
 
-    def results(self, date_from, date_to):
+    def parts(self):
+        """읽을 실적 설정마다 하나씩 (기본 + MES_EXTRA_*). 접속은 함께 씀."""
+        out = [self]
+        for extra in self.conf.get("EXTRA") or []:
+            p = MssqlMes.__new__(MssqlMes)
+            p.conn = getattr(self, "conn", None)
+            p.conf = {**{k: v for k, v in self.conf.items() if k != "EXTRA"}, **extra}
+            out.append(p)
+        return out
+
+    def _read(self, date_from, date_to):
         out = []
         for r in rows(self.conn, self.sql(), self.params(date_from, date_to)):
             out.append({"work_date": to_date(r["work_date"], self.conf["DATE_FORMAT"]),
                         "item_code": str(r["item_code"] or "").strip(), "item_name": str(r.get("item_name") or "").strip(),
                         "qty": Decimal(str(r["qty"] or 0)), "unit": str(r.get("unit") or "").strip()})
+        return out
+
+    def results(self, date_from, date_to):
+        out = []
+        for p in self.parts():
+            out += p._read(date_from, date_to)
         return out
