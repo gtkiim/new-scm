@@ -1,0 +1,115 @@
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+from django.urls import reverse
+
+from production import services
+from production.mes.mssql import MssqlMes, q
+
+pytestmark = pytest.mark.django_db
+
+
+def rec(d, code, qty, name=""):
+    return {"work_date": d, "item_code": code, "item_name": name or code, "qty": D(qty), "unit": "EA"}
+
+
+class FakeMes:
+    name = "mock"
+
+    def __init__(self, records):
+        self.records = records
+
+    def results(self, date_from, date_to):
+        return [r for r in self.records if date_from <= r["work_date"] <= date_to]
+
+    def close(self):
+        pass
+
+
+class FakeSap:
+    def item_properties(self):
+        return {1: "스킨케어", 2: "선케어", 3: "품목 등록정보 3", 4: "클렌징"}
+
+    def item_property_flags(self, codes):
+        return {"A": [1], "B": [2, 4], "C": [3]}
+
+    def close(self):
+        pass
+
+
+RECORDS = [rec(date(2026, 12, 1), "A", 100), rec(date(2026, 12, 2), "A", 50), rec(date(2026, 12, 2), "B", 300),
+           rec(date(2026, 12, 8), "C", 20), rec(date(2026, 11, 30), "A", 999)]
+
+
+def load(**kw):
+    args = dict(date_from=date(2026, 12, 1), date_to=date(2026, 12, 31))
+    args.update(kw)
+    return services.load(args.pop("date_from"), args.pop("date_to"), source=FakeMes(RECORDS), sap=FakeSap(), **args)
+
+
+def test_totals_per_item_in_period_sorted_by_qty():
+    rep = load()
+    assert [(r.item_code, r.qty, r.work_days) for r in rep.rows] == [("B", 300, 1), ("A", 150, 2), ("C", 20, 1)]
+    assert rep.total == 470
+    b = rep.rows[0]
+    assert b.kinds == ["선케어", "클렌징"]
+    assert rep.rows[2].kinds == []  # 기본 이름 등록정보는 품종이 아님
+    assert rep.kind_names == ["스킨케어", "선케어", "클렌징"]
+
+
+def test_multiple_kinds_filter_and_group():
+    rep = load(kinds_selected=["클렌징", "스킨케어"], sort="kind")
+    assert [(r.item_code, r.group) for r in rep.rows] == [("B", "클렌징"), ("A", "스킨케어")]
+    assert rep.groups == [("클렌징", 1, D(300)), ("스킨케어", 1, D(150))]
+    assert [r.item_code for r in load(kinds_selected=[services.NO_KIND]).rows] == ["C"]
+
+
+def test_split_by_week_and_month():
+    rep = load(split="week")
+    assert [label for _, label in rep.columns] == ["12/01~", "12/07~", "12/14~", "12/21~", "12/28~"]
+    a = next(r for r in rep.rows if r.item_code == "A")
+    assert a.cells[:2] == [150, 0]
+    assert rep.col_totals[:2] == [450, 20]
+    rep = load(date_from=date(2026, 11, 1), split="month")
+    assert [label for _, label in rep.columns] == ["2026-11", "2026-12"]
+    assert next(r for r in rep.rows if r.item_code == "A").cells == [999, 150]
+
+
+def test_too_many_day_columns_turns_split_off():
+    rep = load(date_from=date(2026, 1, 1), split="day")
+    assert rep.too_many_columns and rep.columns == []
+
+
+def test_page_menu_and_filters(users, login):
+    c = login(users["buyer"])
+    res = c.get(reverse("production:results"))
+    assert res.status_code == 200
+    labels = [g["label"] for g in res.context["MENU"]]
+    assert labels.index("생산") == labels.index("조립가능") + 1
+    prod = next(g for g in res.context["MENU"] if g["label"] == "생산")
+    assert [i["label"] for i in prod["items"]] == ["생산실적", "생산순서"]
+    assert res.context["rows"], "테스트 데이터로 실적이 나와야 함"
+    res = c.get(reverse("production:results"), {"p": "last3", "kind": ["스킨케어", "선케어"], "sort": "kind", "split": "month"})
+    assert res.status_code == 200
+    assert {r.group for r in res.context["rows"]} <= {"스킨케어", "선케어"}
+    assert len(res.context["chosen"]) == 2
+    assert c.get(reverse("production:sequence")).status_code == 200
+
+
+def test_vendor_cannot_open(users, login):
+    c = login(users["sup1"])
+    assert c.get(reverse("production:results")).status_code == 403
+    assert c.get(reverse("production:sequence")).status_code == 403
+
+
+def test_mssql_sql_is_safe_and_grouped(settings):
+    conf = dict(settings.MES, RESULT_TABLE="dbo.TB_PROD", COL_DATE="WORK_DT", COL_ITEM="ITEM_CD", COL_QTY="GOOD_QTY",
+                COL_NAME="ITEM_NM", COL_UNIT="", DATE_FORMAT="%Y%m%d")
+    src = MssqlMes.__new__(MssqlMes)
+    src.conf = conf
+    sql = src.sql()
+    assert "FROM [dbo].[TB_PROD]" in sql and "GROUP BY [WORK_DT], [ITEM_CD]" in sql and "MAX([ITEM_NM])" in sql
+    assert src._bounds(date(2026, 12, 1), date(2026, 12, 31)) == ("20261201", "20270101")
+    with pytest.raises(ValueError):
+        q("TB; DROP TABLE x")

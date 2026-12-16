@@ -75,6 +75,18 @@
   <li>구매담당 <b>반품확인</b> 화면은 ERP 구매 반품의 품목명, 단가, 금액, 원본 입고번호, 비고를 씁니다. 이 항목을 처음 넣은 버전을 반영하면 다음 동기화 때 최근 1년 치 반품을 자동으로 다시 읽으므로 따로 할 일은 없습니다.</li>
 </ul>
 
+<h2>MES 생산실적 연결</h2>
+<p><b>생산 › 생산실적</b>은 MES DB(MS-SQL)를 읽기 전용으로 읽습니다. 서버 <code>.env</code>에 <code>MES_HOST</code>, <code>MES_DB</code>, <code>MES_USER</code>, <code>MES_PASSWORD</code>를 넣은 뒤 아래 명령으로 생산실적 테이블과 열을 찾고, <code>MES_RESULT_TABLE</code>, <code>MES_COL_DATE</code>(일자), <code>MES_COL_ITEM</code>(품목코드), <code>MES_COL_QTY</code>(양품 수량), <code>MES_COL_NAME</code>(품목명, 선택)를 채웁니다. 일자 열이 글자(예: 20261216)이면 <code>MES_DATE_FORMAT=%Y%m%d</code>도 넣습니다. MES 설정이 없으면 ERP 생산입고(생산오더 기준 입고)를 읽습니다.</p>
+<table class="help-table">
+  <thead><tr><th>하려는 일</th><th>명령</th></tr></thead>
+  <tbody>
+    <tr><td>접속 확인, 생산실적 테이블 후보 찾기</td><td><code>docker compose exec app python manage.py check_mes</code></td></tr>
+    <tr><td>후보 테이블의 열과 최근 5줄 보기</td><td><code>docker compose exec app python manage.py check_mes --table dbo.테이블이름</code></td></tr>
+    <tr><td>설정한 값으로 최근 7일 실적 읽어 보기</td><td><code>docker compose exec app python manage.py check_mes --test</code></td></tr>
+  </tbody>
+</table>
+<p>.env를 고친 뒤에는 <code>docker compose up -d</code>로 다시 띄워야 반영됩니다. 이 명령들은 MES에 아무것도 쓰지 않고, MES가 느려지지 않도록 잠금 없이 읽습니다.</p>
+
 <h2>서버 운영</h2>
 <p>SCM은 사내 서버(192.168.0.148)의 <code>/srv/scm/app</code> 폴더에서 Docker로 돌아갑니다. 서버에 로그인해서 아래 명령을 씁니다.</p>
 <table class="help-table">

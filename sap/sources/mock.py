@@ -110,6 +110,12 @@ class MockSource(SapSource):
                 out[r["ItemCode"]] = out.get(r["ItemCode"], 0) + r.get("OutQty", 0) - r.get("InQty", 0)
         return [{"ItemCode": k, "Qty": v} for k, v in out.items()]
 
+    def production_receipts(self, date_from, date_to):
+        from production.mes.mock import MockMes
+
+        return [{"DocDate": r["work_date"], "ItemCode": r["item_code"], "Dscription": r["item_name"], "Quantity": r["qty"],
+                 "unitMsr": r["unit"]} for r in MockMes().results(date_from, date_to)]
+
     def purchase_items(self):
         codes = [r["ItemCode"] for r in self._rows("OITM")
                  if r.get("PrcrmntMtd", "B") == "B" and r.get("PrchseItem", "Y") == "Y" and r.get("validFor", "Y") == "Y"]
