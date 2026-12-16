@@ -288,6 +288,15 @@ class HanaSource(SapSource):
         )
         return list(self._query(sql, (date_from, date_to, *types)))
 
+    def production_receipts(self, date_from, date_to):
+        # 생산입고: 입고(OIGN) 줄 중 생산오더(BaseType 202)를 기준으로 한 줄. 취소된 문서와 취소 문서는 뺌
+        sql = (
+            f'SELECT T0."DocDate",T1."ItemCode",T1."Dscription",T1."Quantity",T1."unitMsr" '
+            f'FROM {self.t("OIGN")} T0 JOIN {self.t("IGN1")} T1 ON T0."DocEntry" = T1."DocEntry" '
+            f'WHERE T1."BaseType" = 202 AND T0."CANCELED" = \'N\' AND T0."DocDate" >= ? AND T0."DocDate" <= ?'
+        )
+        return list(self._query(sql, (date_from, date_to)))
+
     def purchase_items(self):
         sql = (
             f'SELECT {self.planning_columns()},"MinLevel" FROM {self.t("OITM")} '
@@ -303,7 +312,7 @@ class HanaSource(SapSource):
         """접속과 각 테이블 조회 권한 확인. 결과: {테이블: 건수 또는 오류}"""
         out = {}
         for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "WOR1", "OSLP", "OITT", "ITT1", "ORPD", "RPD1", "OITG",
-                      "OINM"]:
+                      "OINM", "OIGN", "IGN1"]:
             try:
                 row = next(self._query(f'SELECT COUNT(*) AS "N" FROM {self.t(table)}'))
                 out[table] = row["N"]
