@@ -253,3 +253,46 @@ def load(source=None):
     rows = Rows(calculate(orders, lines, planning, priorities, names, kinds, asm_codes))
     rows.kind_names = [name for _, name in sorted(property_names(properties).items())]
     return rows
+
+
+@dataclass
+class KindItem:
+    item_code: str
+    item_name: str
+    unit: str
+    make: bool
+    on_hand: Decimal
+    active: bool
+    kinds: list = field(default_factory=list)
+    open_orders: int = 0
+
+
+def load_kinds(source=None):
+    """품종 리스트: [{"num", "name", "items": [KindItem]}] (등록정보 번호 순). 이름을 붙인 등록정보만, 품목이 없어도 나옴."""
+    own = source is None
+    if own:
+        source = get_source()
+    try:
+        names = property_names(source.item_properties())
+        items = list(source.property_items(sorted(names))) if names else []
+        open_counts = {}
+        for o in source.open_production_orders():
+            if order_remaining(o) > 0 and o.get("ItemCode"):
+                open_counts[o["ItemCode"]] = open_counts.get(o["ItemCode"], 0) + 1
+    finally:
+        if own:
+            source.close()
+    kinds = {n: {"num": n, "name": name, "items": []} for n, name in sorted(names.items())}
+    for r in items:
+        props = [n for n in sorted(r.get("Props") or []) if n in kinds]
+        it = KindItem(
+            item_code=r.get("ItemCode") or "", item_name=r.get("ItemName") or "", unit=r.get("InvntryUom") or "",
+            make=(r.get("PrcrmntMtd") or "").upper() == "M", on_hand=dec(r.get("OnHand")),
+            active=(r.get("validFor") or "Y").upper() == "Y" and (r.get("frozenFor") or "N").upper() != "Y",
+            kinds=[names[n] for n in props], open_orders=open_counts.get(r.get("ItemCode") or "", 0),
+        )
+        for n in props:
+            kinds[n]["items"].append(it)
+    for k in kinds.values():
+        k["items"].sort(key=lambda i: i.item_code)
+    return list(kinds.values())

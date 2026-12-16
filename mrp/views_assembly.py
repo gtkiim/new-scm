@@ -135,3 +135,29 @@ def assembly_priority_clear(request):
     log_activity(request, "assembly_priority_clear", "", count=n)
     messages.success(request, "긴급·우선을 모두 보통으로 돌렸습니다. 이제 모든 오더가 납기순으로 재고를 받습니다.")
     return _back(request)
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def kind_list(request):
+    """품종 리스트 (/mrp/assembly/kinds/): 품종(품목 등록정보)별로 등록된 품목."""
+    q = request.GET.get("q", "").strip()
+    selected = request.GET.get("kind", "")
+    error, kinds = None, []
+    try:
+        kinds = assembly.load_kinds()
+    except Exception as exc:  # ERP 접속 오류 등
+        error = f"ERP에서 품목 마스터를 읽지 못했습니다: {type(exc).__name__}"
+    for k in kinds:
+        k["count"] = len(k["items"])
+    current = next((k for k in kinds if str(k["num"]) == selected), None)
+    if current is None:
+        current = next((k for k in kinds if k["count"]), kinds[0] if kinds else None)
+    items = list(current["items"]) if current else []
+    if q:
+        ql = q.lower()
+        items = [i for i in items if ql in f"{i.item_code} {i.item_name}".lower()]
+    for i in items:
+        i.other_kinds = [n for n in i.kinds if not current or n != current["name"]]
+    return render(request, "mrp/kinds.html", {
+        "kinds": kinds, "current": current, "items": items, "q": q, "error": error,
+    })

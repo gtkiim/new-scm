@@ -46,6 +46,7 @@ def build(user):
         ]},
         {"label": "조립가능", "show": p or a, "items": [
             _item("asm", "조립가능 조회", "mrp:asm_list", [("mrp", "asm_")]),
+            _item("asm_kinds", "품종 리스트", "mrp:asm_kinds", [("mrp", "asm_kinds")]),
         ]},
         {"label": "생산", "show": p or a, "items": [
             _item("prod_results", "생산실적", "production:results", [("production", "results")]),

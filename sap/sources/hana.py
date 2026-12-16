@@ -255,6 +255,21 @@ class HanaSource(SapSource):
         return {r["ItemCode"]: [n for n in range(1, 65) if (r.get(f"QryGroup{n}") or "").upper() == "Y"]
                 for r in self._chunked(sql, item_codes)}
 
+    def property_items(self, numbers):
+        nums = sorted({int(n) for n in numbers if 1 <= int(n) <= 64})
+        if not nums:
+            return []
+        cols = ",".join(f'"QryGroup{n}"' for n in nums)
+        where = " OR ".join(f'"QryGroup{n}" = \'Y\'' for n in nums)
+        sql = (f'SELECT "ItemCode","ItemName","InvntryUom","PrcrmntMtd","OnHand","validFor","frozenFor",{cols} '
+               f'FROM {self.t("OITM")} WHERE {where}')
+        out = []
+        for r in self._query(sql):
+            r = dict(r)
+            r["Props"] = [n for n in nums if (r.pop(f"QryGroup{n}", "") or "").upper() == "Y"]
+            out.append(r)
+        return out
+
     def goods_returns(self, updated_since, doc_date_from):
         # 반품담당자: 문서의 구매 담당자(OSLP.SlpName), 없으면 문서를 만든 사용자(OUSR.U_NAME)
         sql = (

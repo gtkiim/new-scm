@@ -164,6 +164,19 @@ class MockSource(SapSource):
                 out[code] = list(flags)
         return out
 
+    def property_items(self, numbers):
+        wanted = {int(n) for n in numbers}
+        rows = self._rows("OITM")
+        flags = self.item_property_flags([r["ItemCode"] for r in rows])
+        out = []
+        for r in rows:
+            props = sorted(n for n in flags.get(r["ItemCode"], []) if n in wanted)
+            if props:
+                out.append({"ItemCode": r["ItemCode"], "ItemName": r.get("ItemName"), "InvntryUom": r.get("InvntryUom") or r.get("BuyUnitMsr"),
+                            "PrcrmntMtd": r.get("PrcrmntMtd", "M" if r["ItemCode"].startswith("FG") else "B"), "OnHand": r.get("OnHand", 0),
+                            "validFor": r.get("validFor", "Y"), "frozenFor": r.get("frozenFor", "N"), "Props": props})
+        return out
+
     def production_orders(self, doc_nums):
         wanted = {int(n) for n in doc_nums}
         return [{k: r.get(k) for k in ("DocEntry", "DocNum", "ItemCode", "ProdName", "PlannedQty", "CmpltQty", "DueDate", "Status")}
