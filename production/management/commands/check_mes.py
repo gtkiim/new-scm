@@ -3,6 +3,7 @@
   python manage.py check_mes                 # 접속 확인 + 생산실적처럼 보이는 테이블 후보와 열
   python manage.py check_mes --table 스키마.테이블   # 그 테이블의 열과 최근 몇 줄
   python manage.py check_mes --test          # .env의 MES_RESULT_TABLE·MES_COL_* 설정으로 최근 7일 실적 읽어 보기
+  python manage.py check_mes --compare       # 회사 MES에서 생산실적이 될 만한 곳들의 최근 7일 수량을 나란히 비교
 """
 
 from datetime import timedelta
@@ -39,8 +40,10 @@ class Command(BaseCommand):
         parser.add_argument("--table", help="이 테이블의 열과 최근 행 몇 줄 보기 (예: dbo.TB_PROD_RESULT)")
         parser.add_argument("--test", action="store_true", help=".env 설정으로 최근 7일 실적 읽어 보기")
         parser.add_argument("--top", type=int, default=15, help="후보 테이블 개수 (기본 15)")
+        parser.add_argument("--compare", action="store_true", help="생산실적 후보들의 최근 일별 수량 비교")
+        parser.add_argument("--days", type=int, default=7, help="--compare 기간 (기본 7일)")
 
-    def handle(self, table=None, test=False, top=15, **opts):
+    def handle(self, table=None, test=False, top=15, compare=False, days=7, **opts):
         c = settings.MES
         self.stdout.write(f"접속: {c['HOST']}:{c['PORT']} DB={c['DB']} 사용자={c['USER']}")
         if test:
@@ -49,6 +52,8 @@ class Command(BaseCommand):
         try:
             ver = rows(conn, "SELECT @@VERSION AS v")[0]["v"].splitlines()[0]
             self.stdout.write(f"접속 성공: {ver}\n")
+            if compare:
+                return self.compare(conn, days)
             if table:
                 return self.show_table(conn, table)
             self.find(conn, top)
@@ -129,3 +134,99 @@ class Command(BaseCommand):
         self.stdout.write(f"최근 7일: {len(res)}줄, 품목 {len({r['item_code'] for r in res})}개, 수량 합계 {total}")
         for r in res[:10]:
             self.stdout.write(f"  {r['work_date']} {r['item_code']} {r['item_name']} {r['qty']} {r['unit']}")
+
+    # 회사 MES(HYPT)에서 생산실적이 될 만한 곳. (이름, 일자 식, 품목 식, 수량 식, FROM·WHERE)
+    # 일자는 TRY_CONVERT로 날짜·'20261216'·'2026-12-16' 모두 받음
+    CANDIDATES = [
+        ("생산입고 IFR_MES_WOIGN (지금 설정)", "TRY_CONVERT(date, i.DOCDT)", "i.ITEMCD", "i.QTY",
+         "dbo.IFR_MES_WOIGN i WHERE i.CANCYN = 'N'"),
+        ("공정실적 P_WO_OPER_RSLT 공정={op} 오더유형={typ}", "TRY_CONVERT(date, r.WRK_DT)", "w.ITEM_CD", "r.PRD_QTY",
+         "dbo.P_WO_OPER_RSLT r JOIN dbo.P_WO w ON w.WO_NO = r.WO_NO WHERE r.OP_CD = %s AND w.ORD_TYPE = %s"),
+        ("작업지시 완료 P_WO 완료일 기준 오더유형={typ}", "TRY_CONVERT(date, w.CLS_DT)", "w.ITEM_CD", "w.WRK_QTY",
+         "dbo.P_WO w WHERE w.CLS_DT IS NOT NULL AND w.ORD_TYPE = %s"),
+    ]
+
+    def compare(self, conn, days):
+        today = timezone.localdate()
+        lo, hi = today - timedelta(days=days - 1), today + timedelta(days=1)
+        self.stdout.write(f"기간: {lo} ~ {today}\n")
+
+        def safe(sql, params=()):
+            try:
+                return rows(conn, sql, params)
+            except Exception as exc:
+                self.stdout.write(f"  읽기 오류: {type(exc).__name__} {str(exc)[:200]}")
+                return None
+
+        ops = safe("SELECT r.OP_CD AS op, w.ORD_TYPE AS typ, COUNT(*) AS n FROM dbo.P_WO_OPER_RSLT r "
+                   "JOIN dbo.P_WO w ON w.WO_NO = r.WO_NO WHERE TRY_CONVERT(date, r.WRK_DT) >= %s "
+                   "AND TRY_CONVERT(date, r.WRK_DT) < %s GROUP BY r.OP_CD, w.ORD_TYPE ORDER BY r.OP_CD, w.ORD_TYPE",
+                   (lo, hi)) or []
+        types = safe("SELECT ORD_TYPE AS typ, COUNT(*) AS n FROM dbo.P_WO WHERE ORD_DT >= %s GROUP BY ORD_TYPE",
+                     (lo - timedelta(days=60),)) or []
+        self.stdout.write("공정·오더유형별 실적 줄 수: " + ", ".join(f"{r['op']}/{r['typ']} {r['n']}" for r in ops))
+        self.stdout.write("최근 오더유형별 작업지시 수: " + ", ".join(f"{r['typ']} {r['n']}" for r in types) + "\n")
+
+        jobs = [(self.CANDIDATES[0][0], self.CANDIDATES[0], ())]
+        for r in ops:
+            name = self.CANDIDATES[1][0].format(op=r["op"], typ=r["typ"])
+            jobs.append((name, self.CANDIDATES[1], (r["op"], r["typ"])))
+        for r in types:
+            jobs.append((self.CANDIDATES[2][0].format(typ=r["typ"]), self.CANDIDATES[2], (r["typ"],)))
+
+        kinds = self.sap_kinds()
+        for name, (_, d, item, qty, src), params in jobs:
+            self.stdout.write(f"[{name}]")
+            sql = (f"SELECT {d} AS day, COUNT(DISTINCT {item}) AS items, SUM(CAST({qty} AS decimal(19,4))) AS qty "
+                   f"FROM {src} AND {d} >= %s AND {d} < %s GROUP BY {d} ORDER BY {d}")
+            res = safe(sql, (*params, lo, hi))
+            if res is None:
+                continue
+            total = sum((r["qty"] or 0) for r in res)
+            self.stdout.write("  " + "  ".join(f"{r['day']:%m-%d} {r['qty'] or 0:g}개({r['items']}품목)" for r in res))
+            top = safe(f"SELECT TOP 5 {item} AS item, SUM(CAST({qty} AS decimal(19,4))) AS qty FROM {src} "
+                       f"AND {d} >= %s AND {d} < %s GROUP BY {item} ORDER BY 2 DESC", (*params, lo, hi)) or []
+            self.stdout.write(f"  합계 {total:g}개 · 많은 품목: " + ", ".join(f"{r['item']} {r['qty']:g}" for r in top))
+            if kinds is not None:
+                per = safe(f"SELECT {item} AS item, SUM(CAST({qty} AS decimal(19,4))) AS qty FROM {src} "
+                           f"AND {d} >= %s AND {d} < %s GROUP BY {item}", (*params, lo, hi)) or []
+                self.stdout.write("  " + self.kind_line(per, kinds))
+            self.stdout.write("")
+
+    def sap_kinds(self):
+        """품목코드 → ERP 품목 등록정보 품종 이름을 찾는 함수. ERP에 못 붙으면 None."""
+        from mrp.assembly import item_kinds
+        from sap.sources import get_source
+
+        try:
+            sap = get_source()
+            props = sap.item_properties()
+        except Exception as exc:
+            self.stdout.write(f"ERP 품목 등록정보를 읽지 못해 품종 확인은 건너뜁니다: {type(exc).__name__}\n")
+            return None
+
+        def lookup(codes):
+            flags = sap.item_property_flags(codes) if codes else {}
+            return flags, item_kinds(flags, props)
+        return lookup
+
+    def kind_line(self, per, lookup):
+        codes = [str(r["item"] or "").strip() for r in per if str(r["item"] or "").strip()]
+        try:
+            flags, kmap = lookup(codes)
+        except Exception as exc:
+            return f"품종 확인 오류: {type(exc).__name__}"
+        qty = {str(r["item"] or "").strip(): (r["qty"] or 0) for r in per}
+        found = [c for c in codes if c in flags]
+        kinded = [c for c in codes if kmap.get(c)]
+        total = sum(qty.values()) or 1
+        share = sum(qty[c] for c in kinded) / total * 100
+        names = {}
+        for c in kinded:
+            for k in kmap[c]:
+                names[k] = names.get(k, 0) + qty[c]
+        top = sorted(names.items(), key=lambda x: -x[1])[:6]
+        missing = [c for c in codes if c not in flags][:5]
+        return (f"ERP 품목 마스터에 있는 품목 {len(found)}/{len(codes)}, 품종 붙은 품목 {len(kinded)}개(수량의 {share:.0f}%)"
+                + (" · 품종: " + ", ".join(f"{k} {v:g}" for k, v in top) if top else "")
+                + (" · 마스터에 없음: " + ", ".join(missing) if missing else ""))
