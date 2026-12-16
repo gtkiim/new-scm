@@ -125,8 +125,11 @@ class Command(BaseCommand):
         today = timezone.localdate()
         src = MssqlMes()
         try:
-            self.stdout.write(f"SQL: {src.sql()}")
-            self.stdout.write(f"가장 최근 일자: {src.latest()}")
+            for p in src.parts():
+                self.stdout.write(f"SQL: {p.sql()}")
+                self.stdout.write(f"가장 최근 일자: {p.latest()}")
+                part = p._read(today - timedelta(days=6), today)
+                self.stdout.write(f"  최근 7일 {len(part)}줄, 수량 {sum(r['qty'] for r in part)}")
             res = src.results(today - timedelta(days=6), today)
         finally:
             src.close()

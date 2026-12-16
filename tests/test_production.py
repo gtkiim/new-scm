@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import datetime, date
 from decimal import Decimal as D
 
 import pytest
@@ -143,6 +143,29 @@ def test_mssql_join_takes_item_from_work_order(settings):
     src.conf = dict(conf, JOIN_TABLE="")
     with pytest.raises(ValueError):
         src.sql()  # w.열은 붙인 테이블이 있어야 함
+
+
+def test_mssql_extra_source_is_added(settings, monkeypatch):
+    from production.mes import mssql
+
+    extra = {"RESULT_TABLE": "dbo.P_WO", "COL_DATE": "CLS_DT", "COL_ITEM": "ITEM_CD", "COL_QTY": "WRK_QTY",
+             "COL_NAME": "", "COL_UNIT": "UNIT", "DATE_FORMAT": "", "FILTER": "ORD_TYPE=M", "JOIN_TABLE": "", "JOIN_KEY": ""}
+    conf = dict(settings.MES, RESULT_TABLE="dbo.IFR_MES_WOIGN", COL_DATE="DOCDT", COL_ITEM="ITEMCD", COL_QTY="QTY",
+                COL_NAME="", COL_UNIT="", DATE_FORMAT="%Y%m%d", FILTER="CANCYN=N", JOIN_TABLE="", JOIN_KEY="", EXTRA=[extra])
+    src = MssqlMes.__new__(MssqlMes)
+    src.conf, src.conn = conf, None
+    seen = []
+
+    def fake_rows(conn, sql, params=()):
+        seen.append((sql, params))
+        if "IFR_MES_WOIGN" in sql:
+            return [{"work_date": "20261216", "item_code": "PM1", "qty": 3}]
+        return [{"work_date": datetime(2026, 12, 16, 10, 0), "item_code": "PA1", "qty": 1, "unit": "EA"}]
+
+    monkeypatch.setattr(mssql, "rows", fake_rows)
+    res = src.results(date(2026, 12, 16), date(2026, 12, 16))
+    assert [(r["item_code"], r["qty"], r["work_date"]) for r in res] == [("PM1", 3, date(2026, 12, 16)), ("PA1", 1, date(2026, 12, 16))]
+    assert "CAST([CLS_DT] AS date)" in seen[1][0] and seen[1][1][-1] == "M"
 
 
 def test_sequence_puts_urgent_first_and_skips_assembly(users, login, monkeypatch):
