@@ -60,7 +60,7 @@ def can_set_urgency(user):
 
 
 def set_urgency(request, po, level):
-    """구매담당이 긴급도를 바꿈. level None이면 보통(행 삭제). SCM에만 저장."""
+    """구매담당이 긴급도를 바꿈. level None이면 보통(행 삭제). SCM에만 저장. 미결 발주면 업체에 알림."""
     old = urgency_of(po)
     if old == level:
         return False
@@ -71,6 +71,9 @@ def set_urgency(request, po, level):
             po=po, defaults={"level": level, "updated_by": request.user, "updated_at": timezone.now()})
     log_activity(request, "po_urgency", f"PO {po.doc_num}", doc_entry=po.doc_entry,
                  before=urgency.label(old), after=urgency.label(level))
+    from notify.alerts import po_urgency_changed
+
+    po_urgency_changed(po, level)
     return True
 
 

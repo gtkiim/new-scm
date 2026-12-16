@@ -1,7 +1,7 @@
 """승인·발주·납기 지연 알림.
 
 바로 보내는 알림 (일이 생긴 순간 대기열에 쌓음)
-- 외주업체: 확인한 발주가 ERP에서 바뀜(재확인 필요)
+- 외주업체: 확인한 발주가 ERP에서 바뀜(재확인 필요), 구매담당이 발주 긴급도(긴급/우선/보통)를 바꿈
 - 구매담당: 외주업체가 발주를 거부함, 견적 회신이 들어옴
 - 승인권자: 구매 초안 승인 요청 / 요청한 사람: 승인·반려 결과
 
@@ -45,6 +45,49 @@ def po_changed(po, diff=()):
     stamp = timezone.now().strftime("%Y%m%d%H%M")
     return ns.queue_to_users("po_changed", f"{po.doc_entry}-{stamp}", ns.vendor_users(po.partner_id), subject, body,
                              kakao_text=f"발주 {po.doc_num} 내용이 바뀌었습니다. SCM에서 다시 확인해 주세요.")
+
+
+URGENCY_KIND = "po_urgency"
+
+
+def _last_sent_urgency_key(po):
+    """업체에 마지막으로 보낸 긴급도 키. 보낸 적이 없으면 처음 값인 보통."""
+    from .models import Outbox
+
+    last = (Outbox.objects.filter(kind=URGENCY_KIND, ref__startswith=f"{po.doc_entry}-", sent_at__isnull=False)
+            .order_by("-sent_at").values_list("ref", flat=True).first())
+    return last.split("-")[1] if last else "normal"
+
+
+def po_urgency_changed(po, level):
+    """구매담당이 발주 긴급도를 바꿈 → 외주업체.
+
+    메일은 다음 동기화(약 5분) 때 나갑니다. 그 사이에 또 바꾸면 아직 안 보낸 알림은 지우고 마지막 값만 보내고,
+    업체가 마지막으로 받은 값으로 되돌렸으면 아무것도 보내지 않습니다. 미결 발주만 알립니다."""
+    from orders import urgency
+    from sap.models import PurchaseOrder
+
+    from .models import Outbox
+
+    Outbox.objects.filter(kind=URGENCY_KIND, ref__startswith=f"{po.doc_entry}-", sent_at__isnull=True).delete()
+    key, label = urgency.key(level), urgency.label(level)
+    if po.status != PurchaseOrder.Status.OPEN or key == _last_sent_urgency_key(po):
+        return 0
+    if key == "normal":
+        subject = f"[{_co()}] 발주 {po.doc_num} 긴급도: 보통으로 바뀜"
+        what = "긴급도가 '보통'으로 바뀌었습니다. 납기일 순서대로 챙겨 주시면 됩니다."
+    else:
+        subject = f"[{_co()}] 발주 {po.doc_num} '{label}' 발주로 지정 (납기 {po.doc_due_date:%m/%d})"
+        what = (f"구매 담당자가 이 발주를 '{label}' 발주로 표시했습니다. "
+                + ("다른 발주보다 먼저 챙겨 주세요." if key == "urgent" else "보통 발주보다 먼저 챙겨 주세요."))
+    body = (
+        f"{po.partner.card_name} 담당자님, 안녕하세요.\n\n"
+        f"발주 {po.doc_num} (납기 {po.doc_due_date:%Y-%m-%d})\n{what}\n\n"
+        f"발주 보기: {_url(f'/orders/po/{po.doc_entry}/')}\n{FOOTER}"
+    )
+    stamp = timezone.now().strftime("%Y%m%d%H%M%S")
+    return ns.queue_to_users(URGENCY_KIND, f"{po.doc_entry}-{key}-{stamp}", ns.vendor_users(po.partner_id), subject, body,
+                             kakao_text=f"발주 {po.doc_num} 긴급도: {label}. SCM에서 확인해 주세요.")
 
 
 def po_rejected(po, reason, by):
