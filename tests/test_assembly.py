@@ -166,13 +166,17 @@ def test_vendor_falls_back_to_item_master_default_vendor():
     assert (r[3].vendor_name, r[3].vendor_from) == (assembly.IN_HOUSE, "")
 
 
-def test_kind_from_item_master_group_name():
+def test_kind_from_item_properties_skips_default_names():
+    props = {1: "스킨케어", 2: "품목 등록정보 2", 3: "선케어", 4: "", 5: "품목등록정보5", 6: "Items Property 6"}
+    assert assembly.property_names(props) == {1: "스킨케어", 3: "선케어"}
+    kinds = assembly.item_kinds({"FG1": [3, 1, 2], "FG2": [2, 4]}, props)
+    assert kinds == {"FG1": ["스킨케어", "선케어"], "FG2": []}
     rows = assembly.calculate(
         [order(1, date(2027, 1, 10), 1, item="FG1"), order(2, date(2027, 1, 11), 1, item="FG2")],
-        [], [dict(stock("FG1", 0), U_Kind=105), stock("FG2", 0)], kind_names={"105": "완제품"},
+        [], [stock("FG1", 0), stock("FG2", 0)], kinds=kinds,
     )
     r = by_num(rows)
-    assert r[1].kind == "완제품" and r[2].kind == assembly.NO_KIND
+    assert r[1].kind == "스킨케어" and r[1].kinds == ["스킨케어", "선케어"] and r[2].kind == assembly.NO_KIND
 
 
 def test_kind_grouping_and_filter(users, login):
@@ -180,13 +184,14 @@ def test_kind_grouping_and_filter(users, login):
     res = c.get(reverse("mrp:asm_list"))
     assert res.context["sort"] == "kind"
     kinds = res.context["kinds"]
-    assert {k["name"] for k in kinds} <= {"스킨케어", "선케어", "클렌징"} and kinds
+    names = {k["name"] for k in kinds}
+    assert names <= {"스킨케어", "선케어", "클렌징"} and names and not any("등록정보" in n for n in names)
     groups = [e["group"] for b in res.context["bands"] for e in b["entries"] if "group" in e]
-    assert set(groups) == {k["name"] for k in kinds}
+    assert set(groups) <= names
     one = kinds[0]
     res1 = c.get(reverse("mrp:asm_list"), {"kind": one["name"]})
     rows = [e["order"] for b in res1.context["bands"] for e in b["entries"] if "order" in e]
-    assert len(rows) == one["count"] and {r.kind for r in rows} == {one["name"]}
+    assert len(rows) == one["count"] and all(one["name"] in r.kinds for r in rows)
     res = c.get(reverse("mrp:asm_list"), {"kind": "없는 품종"})
     assert not [e for b in res.context["bands"] for e in b["entries"]]
     assert "asm-pick-list" in res.content.decode()

@@ -20,7 +20,7 @@
       <input type="search" name="q" value="{{ q }}" placeholder="품종 고르기 · 오더·품목·업체·자재 검색" aria-label="품종 고르기 또는 검색"
              autocomplete="off" role="combobox" aria-expanded="false" aria-controls="asm-kind-list" id="asm-q">
       <div class="asm-pick-list" id="asm-kind-list" role="listbox" hidden>
-        <div class="asm-pick-head">품종 <small>(품목 마스터 품목 그룹) · 위아래로 스크롤</small></div>
+        <div class="asm-pick-head">품종 <small>(품목 등록정보) · 위아래로 스크롤</small></div>
         <a href="{{ all_kinds_url }}" role="option" {% if not kind %}aria-current="true"{% endif %}>전체 <small>{{ total_all }}</small></a>
         {% for k in kinds %}<a href="{{ k.url }}" role="option" data-name="{{ k.name|lower }}" {% if k.name == kind %}aria-current="true"{% endif %}>{{ k.name }} <small>{{ k.count }}</small></a>{% endfor %}
         <p class="asm-pick-none muted" hidden>맞는 품종이 없습니다. Enter를 누르면 이 글자로 검색합니다.</p>
@@ -57,7 +57,7 @@
     <tr class="first" id="o-{{ o.doc_num }}">
       <td rowspan="{{ o.span }}" class="code">{{ o.doc_num }}</td>
       <td rowspan="{{ o.span }}" class="vc"><span class="asm-ven" title="{{ o.vendor_code }}{% if o.vendor_from %} · {{ o.vendor_from }}{% endif %}">{{ o.vendor_name }}</span></td>
-      <td rowspan="{{ o.span }}" class="item">{{ o.item_name }}<small class="code">{{ o.item_code }}</small></td>
+      <td rowspan="{{ o.span }}" class="item">{{ o.item_name }}<small class="code">{{ o.item_code }}</small>{% for k in o.other_kinds %}<span class="asm-ktag">{{ k }}</span>{% endfor %}</td>
       <td rowspan="{{ o.span }}" class="due">{% if o.signal %}<i class="asm-sig {{ o.signal }}" title="{% if o.signal == 'green' %}{{ due_labels.green }}{% elif o.signal == 'yellow' %}{{ due_labels.yellow }}{% else %}{{ due_labels.red }}{% endif %}"></i>{% endif %}{{ o.due|date:"m/d"|default:"-" }}{% if o.days_left is not None %}<small class="asm-dl {{ o.signal }}">{% if o.days_left < 0 %}{{ o.days_left|stringformat:"d"|slice:"1:" }}일 지남{% elif o.days_left == 0 %}오늘{% else %}{{ o.days_left }}일 남음{% endif %}</small>{% endif %}</td>
       <td rowspan="{{ o.span }}" class="c"><input class="asm-pri{% if o.priority %} set{% endif %}" type="number" min="1" max="9999" inputmode="numeric" value="{{ o.priority|default_if_none:'' }}" data-doc="{{ o.doc_num }}" aria-label="{{ o.doc_num }} 납기 우선순위" placeholder="-"></td>
       <td rowspan="{{ o.span }}" class="num muted">{{ o.seq }}</td>

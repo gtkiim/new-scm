@@ -18,10 +18,9 @@ def _decode(row):
     return {k: (_d(v) if k in DATE_FIELDS else v) for k, v in row.items()}
 
 
-# 테스트 데이터 품목 그룹 (품목코드 앞부분 → (ItmsGrpCod, 이름))
-MOCK_GROUPS = {"RM": (101, "원료"), "PK": (102, "포장재"), "LB": (103, "라벨"), "SB": (104, "반제품"), "FG": (105, "스킨케어")}
-# 완제품은 제품 종류별 그룹 (선크림 → 선케어, 클렌징폼 → 클렌징)
-MOCK_FG_GROUPS = {"FG-20005": (106, "선케어"), "FG-20006": (107, "클렌징")}
+# 테스트 데이터 품목 등록정보 (OITG). 4, 5번은 이름을 붙이지 않은 기본 이름
+MOCK_PROPERTIES = {1: "스킨케어", 2: "선케어", 3: "클렌징", 4: "품목 등록정보 4", 5: "품목 등록정보 5"}
+MOCK_PROPERTY_FLAGS = {"FG-20005": [2, 4], "FG-20006": [3], "FG": [1, 5]}  # 품목코드, 없으면 앞부분
 
 
 class MockSource(SapSource):
@@ -138,7 +137,6 @@ class MockSource(SapSource):
             out.append({
                 "ItemCode": r["ItemCode"], "ItemName": r.get("ItemName"), "InvntryUom": r.get("InvntryUom") or r.get("BuyUnitMsr"),
                 "BuyUnitMsr": r.get("BuyUnitMsr"), "PrcrmntMtd": r.get("PrcrmntMtd", "B"), "OnHand": r.get("OnHand", 0), "OnOrder": r.get("OnOrder", 0),
-                "U_Kind": r.get("ItmsGrpCod", (MOCK_FG_GROUPS.get(r["ItemCode"]) or MOCK_GROUPS.get(r["ItemCode"].split("-")[0], [None]))[0]),
                 "IsCommited": r.get("IsCommited", round(committed.get(r["ItemCode"], 0), 4)),
                 "U_MrpVendor": val(settings.SAP_ITEM_VENDOR_FIELD), "U_MrpMoq": val(settings.SAP_ITEM_MOQ_FIELD),
                 "U_MrpMultiple": val(settings.SAP_ITEM_MULTIPLE_FIELD), "U_MrpLead": val(settings.SAP_ITEM_LEAD_FIELD),
@@ -146,8 +144,16 @@ class MockSource(SapSource):
             })
         return out
 
-    def item_groups(self):
-        return {str(code): name for code, name in [*MOCK_GROUPS.values(), *MOCK_FG_GROUPS.values()]}
+    def item_properties(self):
+        return dict(MOCK_PROPERTIES)
+
+    def item_property_flags(self, item_codes):
+        out = {}
+        for code in item_codes:
+            flags = MOCK_PROPERTY_FLAGS.get(code) or MOCK_PROPERTY_FLAGS.get(code.split("-")[0])
+            if flags:
+                out[code] = list(flags)
+        return out
 
     def production_orders(self, doc_nums):
         wanted = {int(n) for n in doc_nums}

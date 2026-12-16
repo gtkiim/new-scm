@@ -241,12 +241,19 @@ class HanaSource(SapSource):
             f'"ItemCode","ItemName","InvntryUom","BuyUnitMsr","OnHand","OnOrder","IsCommited","PrcrmntMtd",'
             f'{col(settings.SAP_ITEM_VENDOR_FIELD)} AS "U_MrpVendor",{col(settings.SAP_ITEM_MOQ_FIELD)} AS "U_MrpMoq",'
             f'{col(settings.SAP_ITEM_MULTIPLE_FIELD)} AS "U_MrpMultiple",{col(settings.SAP_ITEM_LEAD_FIELD)} AS "U_MrpLead",'
-            f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice",{col(settings.SAP_ITEM_KIND_FIELD)} AS "U_Kind"'
+            f'{col(settings.SAP_ITEM_PRICE_FIELD)} AS "U_MrpPrice"'
         )
 
-    def item_groups(self):
-        return {str(r["ItmsGrpCod"]): r["ItmsGrpNam"] for r in
-                self._query(f'SELECT "ItmsGrpCod","ItmsGrpNam" FROM {self.t("OITB")}')}
+    def item_properties(self):
+        # 품목 등록정보 이름 (OITG: ItmsTypCod 1~64 = OITM.QryGroup1~64)
+        return {int(r["ItmsTypCod"]): (r["ItmsGrpNam"] or "").strip() for r in
+                self._query(f'SELECT "ItmsTypCod","ItmsGrpNam" FROM {self.t("OITG")}')}
+
+    def item_property_flags(self, item_codes):
+        cols = ",".join(f'"QryGroup{n}"' for n in range(1, 65))
+        sql = f'SELECT "ItemCode",{cols} FROM {self.t("OITM")} WHERE "ItemCode" IN ({{marks}})'
+        return {r["ItemCode"]: [n for n in range(1, 65) if (r.get(f"QryGroup{n}") or "").upper() == "Y"]
+                for r in self._chunked(sql, item_codes)}
 
     def goods_returns(self, updated_since, doc_date_from):
         # 반품담당자: 문서의 구매 담당자(OSLP.SlpName), 없으면 문서를 만든 사용자(OUSR.U_NAME)
@@ -295,7 +302,7 @@ class HanaSource(SapSource):
     def ping(self):
         """접속과 각 테이블 조회 권한 확인. 결과: {테이블: 건수 또는 오류}"""
         out = {}
-        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "WOR1", "OSLP", "OITT", "ITT1", "ORPD", "RPD1",
+        for table in ["OCRD", "OITM", "OPOR", "POR1", "OPDN", "PDN1", "OWOR", "WOR1", "OSLP", "OITT", "ITT1", "ORPD", "RPD1", "OITG",
                       "OINM"]:
             try:
                 row = next(self._query(f'SELECT COUNT(*) AS "N" FROM {self.t(table)}'))

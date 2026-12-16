@@ -12,11 +12,10 @@
 SAP는 읽기만 합니다.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_FLOOR, Decimal
-
-from django.conf import settings
 
 from sap.models import BusinessPartner
 from sap.sources import get_source
@@ -75,7 +74,7 @@ class OrderRow:
     remaining: Decimal
     vendor_code: str = ""
     vendor_from: str = ""
-    kind: str = ""  # 품종: 완제품 품목 마스터의 품목 그룹(SAP_ITEM_KIND_FIELD) 이름, 없으면 "품종 없음"  # 업체를 어디서 정했는지: 생산오더 / 품목 마스터 (사내면 빈 값)
+    kinds: list = field(default_factory=list)  # 품종: 완제품에 켜진 품목 등록정보 이름들 (기본 이름 '품목 등록정보 N'은 뺌)
     vendor_name: str = IN_HOUSE
     priority: int | None = None
     seq: int = 0
@@ -90,6 +89,11 @@ class OrderRow:
             return BLOCKED
         return READY if self.max_qty >= self.remaining else PARTIAL
 
+    @property
+    def kind(self):
+        """묶을 때 쓰는 대표 품종 (번호가 가장 작은 등록정보), 없으면 '품종 없음'."""
+        return self.kinds[0] if self.kinds else NO_KIND
+
     def due_signal(self, today):
         return due_signal(self.due, today)
 
@@ -102,18 +106,25 @@ def _floor(v: Decimal) -> Decimal:
     return v.to_integral_value(rounding=ROUND_FLOOR)
 
 
-def _kind(value, names):
-    if value in (None, ""):
-        return NO_KIND
-    key = str(int(value)) if isinstance(value, (int, float, Decimal)) and float(value).is_integer() else str(value).strip()
-    return names.get(key) or key
+DEFAULT_PROPERTY = re.compile(r"^\s*(품목\s*등록\s*정보|items?\s*property|property)\s*\d*\s*$", re.IGNORECASE)
 
 
-def calculate(orders, lines, planning, priorities=None, vendor_names=None, kind_names=None):
+def property_names(properties):
+    """이름을 붙인 등록정보만: {번호: 이름}. ' 품목 등록정보 12'처럼 기본 이름 그대로인 것과 빈 이름은 뺌."""
+    return {int(n): name.strip() for n, name in properties.items() if name and name.strip() and not DEFAULT_PROPERTY.match(name)}
+
+
+def item_kinds(flags, properties):
+    """{품목코드: [켜진 등록정보 번호]} → {품목코드: [이름, ...]} (번호 순, 기본 이름은 뺌)."""
+    names = property_names(properties)
+    return {code: [names[n] for n in sorted(nums) if n in names] for code, nums in flags.items()}
+
+
+def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds=None):
     """orders: OWOR 행, lines: WOR1 행, planning: item_planning 행, priorities: {오더번호: 순위}. 배정 순서대로 OrderRow 목록."""
     priorities = priorities or {}
     vendor_names = vendor_names or {}
-    kind_names = kind_names or {}
+    kinds = kinds or {}
     plan = {r["ItemCode"]: r for r in planning}
     left = {code: dec(r.get("OnHand")) for code, r in plan.items()}
     by_entry = {}
@@ -134,7 +145,7 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None, kind_
             doc_num=num, item_code=o.get("ItemCode") or "", item_name=o.get("ProdName") or "", due=order_due(o),
             remaining=remaining, vendor_code=code, vendor_name=vendor_names.get(code, code) if code else IN_HOUSE,
             vendor_from=src if code else "",
-            kind=_kind(plan.get(o.get("ItemCode") or "", {}).get("U_Kind"), kind_names),
+            kinds=list(kinds.get(o.get("ItemCode") or "", [])),
             priority=priorities.get(num),
         )))
 
@@ -189,7 +200,8 @@ def load(source=None):
         vendor_codes = ({(o.get("U_Vendor") or "").strip() for o in orders}
                         | {(r.get("U_MrpVendor") or "").strip() for r in planning}) - {""}
         names = dict(BusinessPartner.objects.filter(card_code__in=vendor_codes).values_list("card_code", "card_name"))
-        kinds = source.item_groups() if settings.SAP_ITEM_KIND_FIELD == "ItmsGrpCod" else {}
+        fg_codes = sorted({o["ItemCode"] for o in orders if o.get("ItemCode")})
+        kinds = item_kinds(source.item_property_flags(fg_codes), source.item_properties()) if fg_codes else {}
         missing = sorted(vendor_codes - set(names))
         if missing:  # SCM에 아직 없는 거래처는 ERP에서 이름만 읽음
             names.update({r["CardCode"]: r.get("CardName") or r["CardCode"] for r in source.partners_by_codes(missing)})

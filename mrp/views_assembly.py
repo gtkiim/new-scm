@@ -22,12 +22,14 @@ SORT_KEYS = {
 
 
 def _kind_key(r):
-    return (r.kind == assembly.NO_KIND, r.kind, r.due is None, r.due, r.doc_num)
+    return (r.group == assembly.NO_KIND, r.group, r.due is None, r.due, r.doc_num)
 
 
-def _bands(rows, sort, today):
+def _bands(rows, sort, today, kind=""):
     key = _kind_key if sort == "kind" else SORT_KEYS[sort]
     for r in rows:
+        r.group = kind or r.kind  # 품종을 골랐으면 그 품종으로, 아니면 대표 품종으로 묶음
+        r.other_kinds = [k for k in r.kinds if k != r.group]
         r.signal = r.due_signal(today)
         r.days_left = (r.due - today).days if r.due else None
     bands = []
@@ -35,9 +37,9 @@ def _bands(rows, sort, today):
         items = sorted((r for r in rows if r.state == state), key=key)
         entries, prev = [], None
         for r in items:
-            if sort == "kind" and r.kind != prev:
-                prev = r.kind
-                mine = [x for x in items if x.kind == prev]
+            if sort == "kind" and r.group != prev:
+                prev = r.group
+                mine = [x for x in items if x.group == prev]
                 signals = [(s, sum(1 for x in mine if x.signal == s)) for s in ("red", "yellow", "green")]
                 entries.append({"group": prev, "count": len(mine), "signals": [(s, n) for s, n in signals if n]})
             r.span = 1 if state == assembly.READY else max(1, len(r.shortages))
@@ -61,7 +63,8 @@ def assembly_list(request):
         error = f"ERP에서 생산오더를 읽지 못했습니다: {type(exc).__name__}"
     counts = {}
     for r in rows:
-        counts[r.kind] = counts.get(r.kind, 0) + 1
+        for k in r.kinds or [assembly.NO_KIND]:
+            counts[k] = counts.get(k, 0) + 1
     base = request.GET.copy()
     base.pop("kind", None)
     kinds = []
@@ -69,14 +72,14 @@ def assembly_list(request):
         qs = base.copy()
         qs["kind"] = k
         kinds.append({"name": k, "count": counts[k], "url": "?" + qs.urlencode()})
-    shown = [r for r in rows if not kind or r.kind == kind]
+    shown = [r for r in rows if not kind or kind in (r.kinds or [assembly.NO_KIND])]
     if q:
         ql = q.lower()
         shown = [r for r in shown if ql in " ".join(
-            [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code, r.kind]
+            [str(r.doc_num), r.item_code, r.item_name, r.vendor_name, r.vendor_code, *r.kinds]
             + [f"{s.item_code} {s.item_name}" for s in r.shortages]).lower()]
     return render(request, "mrp/assembly.html", {
-        "bands": _bands(shown, sort, timezone.localdate()), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "kinds": kinds, "kind": kind, "all_kinds_url": "?" + base.urlencode(), "total_all": len(rows), "q": q,
+        "bands": _bands(shown, sort, timezone.localdate(), kind), "due_labels": assembly.DUE_LABELS, "sorts": SORTS, "sort": sort, "kinds": kinds, "kind": kind, "all_kinds_url": "?" + base.urlencode(), "total_all": len(rows), "q": q,
         "error": error, "total": len(shown), "has_priority": any(r.priority for r in rows),
         "next": request.get_full_path(),
     })
