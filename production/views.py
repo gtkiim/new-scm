@@ -106,6 +106,34 @@ def results(request):
     })
 
 
+def is_assembly(order) -> bool:
+    """조립 오더인지. 구분 기준(예: 품종, 품목 그룹, 생산오더 UDF)이 정해지면 여기만 바꾼다. 지금은 모두 생산."""
+    return False
+
+
 @role_required(Role.PURCHASER, Role.ADMIN)
 def sequence(request):
-    return render(request, "production/sequence.html")
+    """미결 생산오더(조립 제외)를 조립가능과 같은 재고 배정 순서(긴급 → 우선 → 보통, 같은 단계는 납기순)로."""
+    from mrp import assembly
+
+    q = request.GET.get("q", "").strip()[:50]
+    error, rows = "", []
+    try:
+        rows = [r for r in assembly.load() if not is_assembly(r)]
+    except Exception as exc:  # ERP 접속 오류 등
+        error = f"ERP에서 생산오더를 읽지 못했습니다: {type(exc).__name__}"
+    rows.sort(key=lambda r: r.seq)
+    today = timezone.localdate()
+    for i, r in enumerate(rows, start=1):
+        r.no = i
+        r.signal = r.due_signal(today)
+        r.days_left = (r.due - today).days if r.due else None
+    total = len(rows)
+    if q:
+        ql = q.lower()
+        rows = [r for r in rows if ql in " ".join([str(r.doc_num), r.item_code, r.item_name, r.vendor_name, *r.kinds]).lower()]
+    counts = {s: sum(1 for r in rows if r.state == s) for s, _ in assembly.STATES}
+    return render(request, "production/sequence.html", {
+        "rows": rows, "total": total, "q": q, "error": error, "states": [(s, label, counts[s]) for s, label in assembly.STATES],
+        "due_labels": assembly.DUE_LABELS,
+    })

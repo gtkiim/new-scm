@@ -94,7 +94,11 @@ def test_page_menu_and_filters(users, login):
     assert res.status_code == 200
     assert {r.group for r in res.context["rows"]} <= {"스킨케어", "선케어"}
     assert len(res.context["chosen"]) == 2
-    assert c.get(reverse("production:sequence")).status_code == 200
+    res = c.get(reverse("production:sequence"))
+    assert res.status_code == 200
+    rows = res.context["rows"]
+    assert rows and [r.no for r in rows] == list(range(1, len(rows) + 1))
+    assert [r.seq for r in rows] == sorted(r.seq for r in rows)  # 조립가능 재고 배정 순서
 
 
 def test_vendor_cannot_open(users, login):
@@ -113,3 +117,18 @@ def test_mssql_sql_is_safe_and_grouped(settings):
     assert src._bounds(date(2026, 12, 1), date(2026, 12, 31)) == ("20261201", "20270101")
     with pytest.raises(ValueError):
         q("TB; DROP TABLE x")
+
+
+def test_sequence_puts_urgent_first_and_skips_assembly(users, login, monkeypatch):
+    from mrp.models import AssemblyPriority
+    from production import views
+
+    c = login(users["buyer"])
+    rows = c.get(reverse("production:sequence")).context["rows"]
+    last = rows[-1].doc_num
+    AssemblyPriority.objects.create(doc_num=last, priority=1)
+    rows = c.get(reverse("production:sequence")).context["rows"]
+    assert rows[0].doc_num == last and rows[0].priority_label == "긴급"
+    monkeypatch.setattr(views, "is_assembly", lambda r: r.doc_num == last)
+    rows = c.get(reverse("production:sequence")).context["rows"]
+    assert last not in [r.doc_num for r in rows]

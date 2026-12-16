@@ -446,3 +446,10 @@ table.asm td.item small.code { display: block; font-weight: 400; font-size: 12px
 .pr-table tr.pr-group small { font-weight: 400; color: var(--scm-muted); margin-left: 6px; }
 .pr-table tfoot th { background: #F4F6F9; }
 .card .value.pr-top { font-size: 1.2rem; line-height: 1.4; }
+
+/* ── 생산 › 생산순서 ── */
+.seq-st { display: inline-block; padding: 0 9px; border-radius: 10px; font-size: 12px; font-weight: 700; color: #fff; }
+.seq-st.ready { background: #12A150; } .seq-st.partial { background: #F0B000; color: #2b1d00; } .seq-st.blocked { background: #E0352B; }
+.seq-table .seq-item { white-space: normal; min-width: 200px; max-width: 360px; }
+.seq-table .seq-item small { display: block; color: var(--scm-muted); }
+.seq-table .seq-kind { white-space: normal; max-width: 180px; }
