@@ -12,17 +12,20 @@
   </div>
   <form method="get" class="asm-ctl">
     {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
-    <details class="asm-pick">
-      <summary>품종: <b>{{ kind|default:"전체" }}</b></summary>
-      <div class="asm-pick-list" role="list">
-        <a href="{{ all_kinds_url }}" {% if not kind %}aria-current="true"{% endif %}>전체 <small>{{ total_all }}</small></a>
-        {% for k in kinds %}<a href="{{ k.url }}" {% if k.name == kind %}aria-current="true"{% endif %}>{{ k.name }} <small>{{ k.count }}</small></a>{% endfor %}
-      </div>
-    </details>
+    {% if kind %}<a href="{{ all_kinds_url }}" class="asm-kind-on" title="품종 고르기 풀기">품종: <b>{{ kind }}</b> ✕</a>{% endif %}
     <select name="sort" aria-label="정렬" onchange="this.form.submit()">
       {% for k, label in sorts %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-    <input type="search" name="q" value="{{ q }}" placeholder="오더·품목·업체·자재 검색" aria-label="검색">
+    <div class="asm-search">
+      <input type="search" name="q" value="{{ q }}" placeholder="품종 고르기 · 오더·품목·업체·자재 검색" aria-label="품종 고르기 또는 검색"
+             autocomplete="off" role="combobox" aria-expanded="false" aria-controls="asm-kind-list" id="asm-q">
+      <div class="asm-pick-list" id="asm-kind-list" role="listbox" hidden>
+        <div class="asm-pick-head">품종 <small>(품목 마스터 품목 그룹) · 위아래로 스크롤</small></div>
+        <a href="{{ all_kinds_url }}" role="option" {% if not kind %}aria-current="true"{% endif %}>전체 <small>{{ total_all }}</small></a>
+        {% for k in kinds %}<a href="{{ k.url }}" role="option" data-name="{{ k.name|lower }}" {% if k.name == kind %}aria-current="true"{% endif %}>{{ k.name }} <small>{{ k.count }}</small></a>{% endfor %}
+        <p class="asm-pick-none muted" hidden>맞는 품종이 없습니다. Enter를 누르면 이 글자로 검색합니다.</p>
+      </div>
+    </div>
     <button type="submit" class="secondary">찾기</button>
   </form>
   {% if has_priority %}
@@ -88,6 +91,29 @@
   <span>재고·구매(미입고 발주)·약정·가용은 ERP 품목 마스터 값, 가용 = 재고 - 약정 + 구매</span>
 </p>
 <script>
+(function () {
+  var q = document.getElementById('asm-q'), box = document.getElementById('asm-kind-list');
+  if (!q || !box) return;
+  var opts = Array.prototype.slice.call(box.querySelectorAll('a[data-name]')), all = box.querySelector('a:not([data-name])');
+  var none = box.querySelector('.asm-pick-none'), cur = -1;
+  function visible() { return [all].concat(opts).filter(function (a) { return !a.hidden; }); }
+  function mark(i) { var v = visible(); v.forEach(function (a) { a.classList.remove('hl'); }); cur = i;
+    if (v[i]) { v[i].classList.add('hl'); v[i].scrollIntoView({ block: 'nearest' }); } }
+  function filter() { var t = q.value.trim().toLowerCase(), n = 0;
+    opts.forEach(function (a) { a.hidden = !!t && a.dataset.name.indexOf(t) < 0; if (!a.hidden) n++; });
+    all.hidden = !!t; none.hidden = n > 0; mark(-1); }
+  function open() { filter(); box.hidden = false; q.setAttribute('aria-expanded', 'true'); }
+  function close() { box.hidden = true; q.setAttribute('aria-expanded', 'false'); }
+  q.addEventListener('focus', open); q.addEventListener('click', open); q.addEventListener('input', open);
+  q.addEventListener('blur', function () { setTimeout(close, 150); });
+  q.addEventListener('keydown', function (e) {
+    var v = visible();
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (box.hidden) open(); mark(Math.min(cur + 1, v.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); mark(Math.max(cur - 1, 0)); }
+    else if (e.key === 'Enter' && cur >= 0 && v[cur]) { e.preventDefault(); location.href = v[cur].href; }
+    else if (e.key === 'Escape') { close(); }
+  });
+})();
 document.querySelectorAll('.asm-pri').forEach(function (el) {
   el.addEventListener('change', function () {
     var f = document.getElementById('asm-prio');
