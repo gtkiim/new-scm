@@ -44,8 +44,8 @@ def period(g, today):
     return d_from, d_to, ""
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
-def results(request):
+def _results(request):
+    """생산실적 화면과 엑셀이 같이 쓰는 계산."""
     g = request.GET
     d_from, d_to, preset = period(g, timezone.localdate())
     split = g.get("split", "")
@@ -97,13 +97,69 @@ def results(request):
             group_rows.append({"row": r})
     else:
         group_rows = [{"row": r} for r in rows]
-    return render(request, "production/results.html", {
+    return {
         "rep": rep, "rows": rows, "top": top, "entries": group_rows, "date_from": d_from, "date_to": d_to, "preset": preset,
         "presets": PRESETS, "split": split, "splits": services.SPLITS, "sort": sort, "sorts": services.SORTS,
         "kinds": kinds, "chosen": [{"name": k, "remove": without(k)} for k in chosen], "q": q,
         "keep_qs": keep.urlencode(), "days": (d_to - d_from).days + 1,
-        "colspan": 7 + len(rep.columns),
-    })
+        "colspan": 7 + len(rep.columns), "export_qs": g.urlencode(),
+    }
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def results(request):
+    return render(request, "production/results.html", _results(request))
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def results_export(request):
+    """지금 화면(기간·품종·나눠 보기·정렬·품목 검색)과 같은 표를 엑셀로."""
+    from io import BytesIO
+
+    from django.http import HttpResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    from accounts.utils import log_activity
+
+    ctx = _results(request)
+    rep, rows = ctx["rep"], ctx["rows"]
+    bold, head_fill = Font(bold=True), PatternFill("solid", fgColor="F4F6F9")
+    group_fill = PatternFill("solid", fgColor="EEF3FB")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "생산실적"
+    kinds = ", ".join(c["name"] for c in ctx["chosen"]) or "전체"
+    ws.append([f"생산실적 {ctx['date_from']:%Y-%m-%d} ~ {ctx['date_to']:%Y-%m-%d}", f"품종: {kinds}",
+               f"출처: {rep.source_label}" if rep.source_label else ""])
+    ws["A1"].font = bold
+    head = ["No", "품종", "다른 품종", "품목코드", "품목명", *[label for _, label in rep.columns], "생산수량", "단위", "비율(%)"]
+    ws.append(head)
+    for c in ws[2]:
+        c.font, c.fill = bold, head_fill
+    width = len(head)
+    for e in ctx["entries"]:
+        if "group" in e:
+            ws.append([None, e["group"], None, None, f"{e['count']}개 품목", *([None] * len(rep.columns)), float(e["qty"])])
+            for c in ws[ws.max_row][:width]:
+                c.font, c.fill = bold, group_fill
+            continue
+        r = e["row"]
+        ws.append([r.no, r.group, ", ".join(k for k in r.kinds if k != r.group), r.item_code, r.item_name,
+                   *[float(v) for v in r.cells], float(r.qty), r.unit, round(r.share, 1)])
+    if rows:
+        ws.append(["합계", None, None, None, None, *[float(v) for v in rep.col_totals], float(rep.total), None, 100])
+        for c in ws[ws.max_row][:width]:
+            c.font = bold
+    for n, w in enumerate([6, 16, 16, 14, 36, *([10] * len(rep.columns)), 12, 7, 9], start=1):
+        ws.column_dimensions[ws.cell(row=2, column=n).column_letter].width = w
+    ws.freeze_panes = "F3"
+    buf = BytesIO()
+    wb.save(buf)
+    log_activity(request, "production_results_export", f"{ctx['date_from']}~{ctx['date_to']}", rows=len(rows), kinds=kinds)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = (f'attachment; filename="production_{ctx["date_from"]:%Y%m%d}_{ctx["date_to"]:%Y%m%d}.xlsx"')
+    return resp
 
 
 def is_assembly(order) -> bool:

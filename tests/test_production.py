@@ -204,3 +204,25 @@ def test_sequence_skips_assembly_items(users, login):
     assert rows and all(r.item_code != "FG-20003" for r in rows)  # 테스트 데이터에서 FG-20003이 조립
     asm = c.get(reverse("mrp:asm_list")).content.decode()
     assert "asm-ktag-asm" in asm
+
+
+def test_results_excel_matches_screen(users, login):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    c = login(users["buyer"])
+    page = c.get(reverse("production:results"), {"p": "this_year", "sort": "kind"})
+    assert "엑셀 다운로드" in page.content.decode()
+    resp = c.get(reverse("production:results_export"), {"p": "this_year", "sort": "kind"})
+    assert resp.status_code == 200 and resp["Content-Disposition"].endswith('.xlsx"')
+    ws = load_workbook(BytesIO(resp.content)).active
+    assert ws.cell(row=2, column=4).value == "품목코드"
+    values = [[c.value for c in r] for r in ws.iter_rows(min_row=3)]
+    assert values[-1][0] == "합계"
+    assert len([v for v in values if isinstance(v[0], int)]) == len(page.context["rows"])
+
+
+def test_results_excel_vendor_forbidden(users, login):
+    c = login(users["sup1"])
+    assert c.get(reverse("production:results_export")).status_code == 403

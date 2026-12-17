@@ -42,6 +42,7 @@
 
 <div class="result-bar">
   <span class="muted">품목 <strong>{{ rows|length }}</strong>개{% if rep.source_label %} · 출처: {{ rep.source_label }}{% endif %} · 양품 수량, 일자 기준</span>
+  {% if rows %}<span class="actions"><a href="{% url 'production:results_export' %}?{{ export_qs }}" role="button" class="secondary outline" title="지금 보이는 표를 엑셀로 받기">엑셀 다운로드</a></span>{% endif %}
 </div>
 <div class="overflow"><table class="grid-table pr-table">
   <thead><tr>

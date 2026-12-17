@@ -85,6 +85,7 @@
     <tr><td>접속 확인, 생산실적 테이블 후보 찾기</td><td><code>docker compose exec app python manage.py check_mes</code></td></tr>
     <tr><td>후보 테이블의 열과 최근 5줄 보기</td><td><code>docker compose exec app python manage.py check_mes --table dbo.테이블이름</code></td></tr>
     <tr><td>설정한 값으로 최근 7일 실적 읽어 보기</td><td><code>docker compose exec app python manage.py check_mes --test</code></td></tr>
+    <tr><td>생산실적 수량이 ERP 생산입고와 다를 때 품목·일자별로 맞춰 보기</td><td><code>docker compose exec app python manage.py check_mes --vs-sap --from 2026-12-01 --to 2026-12-16</code></td></tr>
     <tr><td>생산실적 후보들의 최근 7일 수량·품종 비교</td><td><code>docker compose exec app python manage.py check_mes --compare</code></td></tr>
   </tbody>
 </table>
