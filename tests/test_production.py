@@ -259,3 +259,13 @@ def test_sequence_state_filter_and_shortages(users, login):
     if any(r.shortages for r in blocked):
         assert "seq-short" in html and "부족 자재" in html
     assert c.get(reverse("production:sequence"), {"state": "nope"}).context["state"] == ""
+
+
+def test_sequence_kind_filter(users, login):
+    c = login(users["buyer"])
+    page = c.get(reverse("production:sequence"))
+    kinds = {k["name"]: k["count"] for k in page.context["kinds"]}
+    assert kinds and "pr-kind-pick" in page.content.decode()
+    name = next(k for k, n in kinds.items() if n)
+    rows = c.get(reverse("production:sequence"), {"kind": name}).context["rows"]
+    assert len(rows) == kinds[name] and all(name in (r.kinds or ["품종 없음"]) for r in rows)

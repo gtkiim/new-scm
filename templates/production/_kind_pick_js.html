@@ -1,0 +1,17 @@
+<script>
+(function () {
+  var pick = document.getElementById('pr-kind-pick');
+  if (!pick) return;
+  var q = pick.querySelector('.pr-kind-q'), items = pick.querySelectorAll('.pr-kind-list label');
+  q.addEventListener('input', function () {
+    var t = q.value.trim().toLowerCase();
+    items.forEach(function (l) { l.hidden = !!t && l.dataset.name.indexOf(t) < 0; });
+  });
+  q.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  pick.querySelector('.pr-kind-clear').addEventListener('click', function () {
+    pick.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = false; });
+  });
+  document.addEventListener('mousedown', function (e) { if (pick.open && !pick.contains(e.target)) pick.open = false; });
+  pick.addEventListener('toggle', function () { if (pick.open) q.focus(); });
+})();
+</script>

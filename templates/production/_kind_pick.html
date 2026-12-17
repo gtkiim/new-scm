@@ -1,0 +1,15 @@
+{# 품종 여러 개 고르기 (생산실적·가공생산순서). kinds: [{name, count, on}], chosen: [{name, remove}] #}
+  <div class="sp-field pr-kinds">
+    <span>품종</span>
+    <details class="pr-kind-pick" id="pr-kind-pick">
+      <summary>{% if chosen %}{{ chosen|length }}개 고름{% else %}전체{% endif %}</summary>
+      <div class="pr-kind-box">
+        <input type="search" placeholder="품종 찾기" aria-label="품종 찾기" class="pr-kind-q" autocomplete="off">
+        <div class="pr-kind-list" aria-label="품종 (여러 개 고를 수 있음)">
+          {% for k in kinds %}<label data-name="{{ k.name|lower }}" {% if not k.count %}class="zero"{% endif %}><input type="checkbox" name="kind" value="{{ k.name }}" {% if k.on %}checked{% endif %}><span class="pr-kn">{{ k.name }}</span><small>{{ k.count }}</small></label>
+          {% empty %}<p class="muted">품종이 없습니다.</p>{% endfor %}
+        </div>
+        <div class="pr-kind-actions"><button type="button" class="secondary outline pr-kind-clear">모두 풀기</button><button type="submit">적용</button></div>
+      </div>
+    </details>
+  </div>

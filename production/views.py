@@ -172,9 +172,12 @@ def _sequence(request):
     from mrp import assembly
 
     q = request.GET.get("q", "").strip()[:50]
-    error, rows = "", []
+    chosen = [k for k in dict.fromkeys(v.strip() for v in request.GET.getlist("kind")) if k]
+    error, rows, kind_names = "", [], []
     try:
-        rows = [r for r in assembly.load() if not is_assembly(r)]
+        loaded = assembly.load()
+        kind_names = list(getattr(loaded, "kind_names", []))
+        rows = [r for r in loaded if not is_assembly(r)]
     except Exception as exc:  # ERP 접속 오류 등
         error = f"ERP에서 생산오더를 읽지 못했습니다: {type(exc).__name__}"
     rows.sort(key=lambda r: r.seq)
@@ -187,6 +190,22 @@ def _sequence(request):
     if q:
         ql = q.lower()
         rows = [r for r in rows if ql in " ".join([str(r.doc_num), r.item_code, r.item_name, r.vendor_name, *r.kinds]).lower()]
+    # 품종: 생산실적과 같은 여러 개 고르기. 고른 품종 중 하나라도 켜진 오더
+    kcounts = {}
+    for r in rows:
+        for k in r.kinds or [assembly.NO_KIND]:
+            kcounts[k] = kcounts.get(k, 0) + 1
+    names = kind_names + sorted(k for k in kcounts if k not in kind_names and k != assembly.NO_KIND)
+    if assembly.NO_KIND in kcounts:
+        names.append(assembly.NO_KIND)
+    kinds = [{"name": k, "count": kcounts.get(k, 0), "on": k in chosen} for k in names]
+    if chosen:
+        rows = [r for r in rows if any(k in chosen for k in (r.kinds or [assembly.NO_KIND]))]
+
+    def without(k):
+        qs = request.GET.copy()
+        qs.setlist("kind", [x for x in chosen if x != k])
+        return "?" + qs.urlencode()
     counts = {s: sum(1 for r in rows if r.state == s) for s, _ in assembly.STATES}
     state = request.GET.get("state", "")
     if state not in counts:
@@ -202,7 +221,8 @@ def _sequence(request):
             qs["state"] = s
         return "?" + qs.urlencode() if qs else "?"
     return {
-        "rows": rows, "total": total, "shown": shown, "q": q, "error": error, "state": state, "all_link": link(""),
+        "rows": rows, "total": total, "shown": shown, "q": q, "kinds": kinds,
+        "chosen": [{"name": k, "remove": without(k)} for k in chosen], "error": error, "state": state, "all_link": link(""),
         "states": [{"key": s, "label": label, "count": counts[s], "on": s == state, "link": link(s)} for s, label in assembly.STATES],
         "due_labels": assembly.DUE_LABELS, "export_qs": request.GET.urlencode(),
     }
