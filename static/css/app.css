@@ -489,6 +489,18 @@ button.asm-x:hover { border-color: #E0352B !important; color: #E0352B !important
 /* ── 생산 › 생산순서 ── */
 .seq-st { display: inline-block; padding: 0 9px; border-radius: 10px; font-size: 12px; font-weight: 700; color: #fff; }
 .seq-st.ready { background: #12A150; } .seq-st.partial { background: #F0B000; color: #2b1d00; } .seq-st.blocked { background: #E0352B; }
+.seq-st.all { background: #fff; color: var(--scm-text); border: 1px solid #C9D2DE; }
+a.seq-st { text-decoration: none; opacity: .55; outline-offset: 1px; }
+a.seq-st:hover, a.seq-st.on { opacity: 1; }
+a.seq-st.on { outline: 2px solid #1B2A41; }
+.seq-filter a.seq-st { margin-right: 2px; }
+tr.seq-short-row > td { padding: 0 8px 10px !important; background: #FAFBFD; border-top: 0; }
+table.seq-short { width: 100%; margin: 0; font-size: 12.5px; border: 1px solid #E3E8EF; background: #fff; }
+table.seq-short th { padding: 4px 8px !important; font-size: 12px; font-weight: 600; color: #5B6B82; background: #F4F6F9; }
+table.seq-short td { padding: 4px 8px !important; }
+table.seq-short .short { color: #E0352B; font-weight: 700; }
+table.seq-short small { display: inline !important; margin-left: 4px; }
+table.seq-short td, table.seq-short th { line-height: 1.4; white-space: nowrap; }
 .seq-table .seq-item { white-space: normal; min-width: 200px; max-width: 360px; }
 .seq-table .seq-item small { display: block; color: var(--scm-muted); }
 .seq-table .seq-kind { white-space: normal; max-width: 180px; }

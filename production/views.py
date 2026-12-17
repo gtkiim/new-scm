@@ -188,8 +188,22 @@ def _sequence(request):
         ql = q.lower()
         rows = [r for r in rows if ql in " ".join([str(r.doc_num), r.item_code, r.item_name, r.vendor_name, *r.kinds]).lower()]
     counts = {s: sum(1 for r in rows if r.state == s) for s, _ in assembly.STATES}
+    state = request.GET.get("state", "")
+    if state not in counts:
+        state = ""
+    shown = len(rows)
+    if state:
+        rows = [r for r in rows if r.state == state]
+
+    def link(s):
+        qs = request.GET.copy()
+        qs.pop("state", None)
+        if s and s != state:  # 고른 상태를 다시 누르면 풂
+            qs["state"] = s
+        return "?" + qs.urlencode() if qs else "?"
     return {
-        "rows": rows, "total": total, "q": q, "error": error, "states": [(s, label, counts[s]) for s, label in assembly.STATES],
+        "rows": rows, "total": total, "shown": shown, "q": q, "error": error, "state": state, "all_link": link(""),
+        "states": [{"key": s, "label": label, "count": counts[s], "on": s == state, "link": link(s)} for s, label in assembly.STATES],
         "due_labels": assembly.DUE_LABELS, "export_qs": request.GET.urlencode(),
     }
 
