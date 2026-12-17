@@ -269,3 +269,35 @@ def test_sequence_kind_filter(users, login):
     name = next(k for k, n in kinds.items() if n)
     rows = c.get(reverse("production:sequence"), {"kind": name}).context["rows"]
     assert len(rows) == kinds[name] and all(name in (r.kinds or ["품종 없음"]) for r in rows)
+
+
+def test_order_check_finds_mismatches_and_shows_alert(users, login):
+    from production import ordercheck
+    from production.models import OrderCheck
+
+    chk = ordercheck.run()
+    assert not chk.error, chk.error
+    assert chk.missing_in_mes and chk.done_in_mes and chk.extra_in_mes and chk.qty_diff
+    assert chk.mismatch and chk.mismatch_count == len(chk.missing_in_mes) + len(chk.done_in_mes) + len(chk.extra_in_mes)
+    assert chk.extra_in_mes[0]["sap_status"] in ("종료", "계획", "취소")
+    c = login(users["buyer"])
+    html = c.get(reverse("production:results")).content.decode()
+    assert "오더수량 불일치" in html and reverse("production:order_check") in html
+    page = c.get(reverse("production:order_check"))
+    assert page.status_code == 200 and "MES에 작업지시가 없음" in page.content.decode()
+    OrderCheck.objects.update(missing_in_mes=[], done_in_mes=[], extra_in_mes=[])
+    assert "오더수량 불일치" not in c.get(reverse("production:results")).content.decode()
+    assert c.post(reverse("production:order_check")).status_code == 302
+    assert OrderCheck.objects.count() == 2
+    assert login(users["sup1"]).get(reverse("production:order_check")).status_code == 403
+
+
+def test_order_check_error_is_recorded():
+    from production import ordercheck
+
+    class Broken:
+        def open_production_orders(self):
+            raise RuntimeError("down")
+
+    chk = ordercheck.run(source=Broken())
+    assert chk.error.startswith("RuntimeError") and not chk.mismatch

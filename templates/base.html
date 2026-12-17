@@ -22,6 +22,7 @@
       <a href="{{ g.url }}" class="tb-top">{{ g.label }}</a>
       <div class="tb-drop">{% for it in g.items %}<a href="{{ it.url }}" {% if it == MENU_ITEM %}aria-current="page"{% endif %}>{{ it.label }}</a>{% endfor %}</div>
     </div>
+    {% if g.label == "생산실적" and ORDER_MISMATCH %}<a href="{% url 'production:order_check' %}" class="tb-alert" title="ERP 릴리즈 생산오더와 MES 작업지시가 {{ ORDER_MISMATCH }}건 맞지 않습니다">오더수량 불일치</a>{% endif %}
     {% endfor %}
   </nav>
   <div class="tb-right">

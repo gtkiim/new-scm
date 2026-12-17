@@ -505,3 +505,13 @@ table.seq-short td, table.seq-short th { line-height: 1.4; white-space: nowrap; 
 .seq-table .seq-item small { display: block; color: var(--scm-muted); }
 .seq-table .seq-kind { white-space: normal; max-width: 180px; }
 .asm-ktag.asm-ktag-asm { background: #EDE7F6; color: #5B3FA0; }
+
+/* 위쪽 메뉴: 생산오더 불일치 */
+.tb-alert { align-self: center; flex: 0 0 auto; margin: 0 6px; padding: 5px 12px; border-radius: 6px; background: #E0352B; color: #fff !important; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.tb-alert:hover { background: #C42A21; }
+.oc-sum { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.oc-sum .card { min-width: 180px; }
+.oc-sum .bad .value { color: #E0352B; }
+.oc-table td.code { white-space: nowrap; }
+h2.oc-h { font-size: 16px; margin: 18px 0 8px; }
+h2.oc-h small { color: var(--scm-muted); font-weight: 400; font-size: 13px; }

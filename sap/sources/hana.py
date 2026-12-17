@@ -214,6 +214,11 @@ class HanaSource(SapSource):
         )
         return list(self._query(sql, ()))
 
+    def production_orders_by_entry(self, doc_entries):
+        sql = (f'SELECT "DocEntry","DocNum","ItemCode","ProdName","PlannedQty","Status" FROM {self.t("OWOR")} '
+               f'WHERE "DocEntry" IN ({{marks}})')
+        return self._ints(sql, doc_entries)
+
     def production_order_lines(self, doc_entries):
         # OITM과 이어지는 줄만 = 품목 줄 (자원 줄은 OITM에 없어서 빠짐)
         sql = (

@@ -49,7 +49,7 @@ def build(user):
             _item("asm_kinds", "품종 리스트", "mrp:asm_kinds", [("mrp", "asm_kinds")]),
         ]},
         {"label": "생산실적", "show": p or a, "items": [
-            _item("prod_results", "생산실적", "production:results", [("production", "results")]),
+            _item("prod_results", "생산실적", "production:results", [("production", "results"), ("production", "order_check")]),
             _item("prod_sequence", "가공생산순서", "production:sequence", [("production", "sequence")]),
         ]},
         {"label": "시스템관리", "show": a, "items": [
@@ -86,4 +86,13 @@ def context(request):
         return {}
     menu = build(user)
     group, item = current(menu, getattr(request, "resolver_match", None))
-    return {"MENU": menu, "MENU_GROUP": group, "MENU_ITEM": item}
+    ctx = {"MENU": menu, "MENU_GROUP": group, "MENU_ITEM": item}
+    if user.is_purchaser or user.is_scm_admin:  # 생산오더 불일치 (동기화 때 남긴 결과만 읽음)
+        from django.conf import settings
+
+        if settings.MES_ORDER_CHECK:
+            from production.ordercheck import latest
+
+            chk = latest()
+            ctx["ORDER_MISMATCH"] = chk.mismatch_count if chk and chk.mismatch else 0
+    return ctx

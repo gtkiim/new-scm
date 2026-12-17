@@ -186,6 +186,11 @@ class MockSource(SapSource):
         keys = ("DocEntry", "DocNum", "ItemCode", "ProdName", "PlannedQty", "CmpltQty", "DueDate", "Status", "U_Vendor")
         return [{k: r.get(k) for k in keys} for r in self._rows("OWOR") if r.get("Status") in ("P", "R")]
 
+    def production_orders_by_entry(self, doc_entries):
+        wanted = {int(n) for n in doc_entries}
+        keys = ("DocEntry", "DocNum", "ItemCode", "ProdName", "PlannedQty", "Status")
+        return [{k: r.get(k) for k in keys} for r in self._rows("OWOR") if r["DocEntry"] in wanted]
+
     def production_order_lines(self, doc_entries):
         wanted = {int(n) for n in doc_entries}
         return [r for r in self._rows("WOR1") if r["DocEntry"] in wanted and r.get("ItemType", 4) == 4]

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}생산오더 불일치{% endblock %}
+{% block content %}
+<h1 class="page-title">생산오더 불일치</h1>
+<p class="muted">ERP에서 <b>릴리즈</b>된 생산오더와 MES 작업지시(ERP 오더번호가 붙은 것)를 맞춰 봅니다. 조립 오더는 MES로 넘어가지 않으므로 뺍니다. ERP 동기화 때마다(약 5분) 다시 확인하고, 맞지 않으면 위쪽 메뉴 생산실적 옆에 붉은 <b>오더수량 불일치</b> 단추가 나옵니다.</p>
+{% if not enabled %}<div class="notice warn">MES 접속(MES_HOST)이 설정되지 않아 확인하지 않습니다.</div>
+{% elif not chk %}<div class="notice">아직 확인한 적이 없습니다. 아래 단추로 지금 확인하세요.</div>
+{% elif chk.error %}<div class="notice error">확인하지 못했습니다: {{ chk.error }}</div>{% endif %}
+{% if enabled %}
+<div class="result-bar">
+  <span class="muted">{% if chk %}마지막 확인 {{ chk.checked_at|date:"m/d H:i" }}{% endif %}</span>
+  <form method="post" class="actions">{% csrf_token %}<button type="submit" class="secondary outline">지금 다시 확인</button></form>
+</div>
+{% endif %}
+{% if chk and not chk.error %}
+<div class="cards oc-sum">
+  <div class="card"><span class="label">ERP 릴리즈 오더</span><span class="value">{{ chk.sap_released }}</span><span class="muted">조립 제외</span></div>
+  <div class="card"><span class="label">MES 진행 작업지시</span><span class="value">{{ chk.mes_open }}</span><span class="muted">완료({{ done_status }}) 제외</span></div>
+  <div class="card {% if chk.mismatch %}bad{% endif %}"><span class="label">맞지 않는 오더</span><span class="value">{{ chk.mismatch_count }}</span><span class="muted">{% if chk.mismatch %}아래 목록 확인{% else %}모두 맞음{% endif %}</span></div>
+</div>
+{% for title, note, items in sections %}
+<h2 class="oc-h">{{ title }} <small>{{ items|length }}건 · {{ note }}</small></h2>
+{% if items %}<div class="overflow"><table class="grid-table oc-table">
+  <thead><tr><th>ERP 오더번호</th><th>품목</th><th>ERP 상태</th><th class="num">ERP 계획수량</th><th>MES 작업지시</th><th>MES 상태</th><th class="num">MES 지시수량</th></tr></thead>
+  <tbody>{% for r in items %}<tr>
+    <td class="code">{{ r.doc_num|default:"-" }} <small class="muted">({{ r.doc_entry }})</small></td>
+    <td>{{ r.item_name }} <small class="code">{{ r.item_code }}</small></td>
+    <td>{{ r.sap_status }}</td>
+    <td class="num">{% if r.sap_qty is not None %}{{ r.sap_qty|floatformat:"-2g" }}{% else %}-{% endif %}</td>
+    <td class="code">{{ r.wo_no|default:"-" }}</td>
+    <td>{{ r.mes_status|default:"-" }}</td>
+    <td class="num">{% if r.mes_qty is not None %}{{ r.mes_qty|floatformat:"-2g" }}{% else %}-{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>{% else %}<p class="muted">없음</p>{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}

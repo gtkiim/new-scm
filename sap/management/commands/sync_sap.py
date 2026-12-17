@@ -21,6 +21,17 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS(f"[{run.started_at:%H:%M:%S}] 성공 ({counts})"))
             else:
                 self.stderr.write(f"[{run.started_at:%H:%M:%S}] 실패: {run.error}")
+            try:  # 생산오더 불일치 확인 (ERP·MES 읽기만)
+                from production import ordercheck
+
+                if ordercheck.enabled():
+                    chk = ordercheck.run()
+                    if chk.error:
+                        self.stderr.write(f"  오더 불일치 확인 오류: {chk.error}")
+                    elif chk.mismatch:
+                        self.stdout.write(f"  오더 불일치 {chk.mismatch_count}건 (ERP 릴리즈 {chk.sap_released}, MES 진행 {chk.mes_open})")
+            except Exception as exc:  # 확인 문제로 동기화가 멈추면 안 됨
+                self.stderr.write(f"  오더 불일치 확인 오류: {exc}")
             from notify.services import keepalive, send_pending
 
             try:
