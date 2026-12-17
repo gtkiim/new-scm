@@ -340,3 +340,53 @@ def test_kind_export_erp_error(users, login, monkeypatch):
     monkeypatch.setattr(assembly, "load_kinds", boom)
     res = login(users["buyer"]).get(reverse("mrp:asm_kinds_export"))
     assert res.status_code == 302 and res.url == reverse("mrp:asm_kinds")
+
+
+def test_excluded_material_skipped_only_in_that_order():
+    orders = [order(1, date(2027, 1, 10), 10), order(2, date(2027, 1, 20), 10)]
+    lines = [line(1, "A", 10), line(1, "B", 10), line(2, "A", 10), line(2, "B", 10)]
+    planning = [stock("A", 100), stock("B", 0)]
+    r = by_num(assembly.calculate(orders, lines, planning))
+    assert r[1].state == r[2].state == assembly.BLOCKED
+    r = by_num(assembly.calculate(orders, lines, planning, excluded={1: {"B"}}))
+    assert r[1].state == assembly.READY and r[1].shortages == [] and r[1].excluded == [("B", "B 이름")]
+    assert r[1].component_count == 1
+    assert r[2].state == assembly.BLOCKED and [s.item_code for s in r[2].shortages] == ["B"]  # 다른 오더는 그대로
+
+
+def test_excluded_material_does_not_use_stock():
+    orders = [order(1, date(2027, 1, 10), 10), order(2, date(2027, 1, 20), 10)]
+    lines = [line(1, "A", 10), line(2, "A", 10)]
+    r = by_num(assembly.calculate(orders, lines, [stock("A", 10)], excluded={1: {"A"}}))
+    assert r[1].state == assembly.READY and r[1].component_count == 0 and not r[1].no_lines
+    assert r[2].state == assembly.READY  # 1번이 A를 쓰지 않으니 2번이 재고를 모두 받음
+
+
+def test_exclude_and_undo_view(users, login):
+    from mrp.models import AssemblyExclusion
+
+    c = login(users["buyer"])
+    rows = [e["order"] for b in c.get(reverse("mrp:asm_list")).context["bands"] for e in b["entries"] if "order" in e]
+    target = next(r for r in rows if r.shortages)
+    codes = [s.item_code for s in target.shortages]
+    for code in codes:
+        res = c.post(reverse("mrp:asm_exclude"), {"doc_num": target.doc_num, "item_code": code, "next": "/mrp/assembly/?sort=doc"})
+        assert res.status_code == 302 and res["Location"] == "/mrp/assembly/?sort=doc"
+    assert AssemblyExclusion.objects.filter(doc_num=target.doc_num).count() == len(codes)
+    res = c.get(reverse("mrp:asm_list"))
+    rows = {e["order"].doc_num: e["order"] for b in res.context["bands"] for e in b["entries"] if "order" in e}
+    after = rows[target.doc_num]
+    assert not after.shortages and {c for c, _ in after.excluded} == set(codes)
+    assert after.state == assembly.READY  # 부족 자재가 모두 빠지면 바로 가능
+    assert "asm-undo" in res.content.decode()
+    c.post(reverse("mrp:asm_exclude"), {"doc_num": target.doc_num, "item_code": codes[0], "undo": "1"})
+    assert AssemblyExclusion.objects.filter(doc_num=target.doc_num).count() == len(codes) - 1
+    c.post(reverse("mrp:asm_exclude"), {"doc_num": "abc", "item_code": "X"})
+    assert AssemblyExclusion.objects.count() == len(codes) - 1
+
+
+def test_vendor_cannot_exclude(users, login):
+    from mrp.models import AssemblyExclusion
+
+    res = login(users["sup1"]).post(reverse("mrp:asm_exclude"), {"doc_num": 1, "item_code": "A"})
+    assert res.status_code == 403 and not AssemblyExclusion.objects.exists()

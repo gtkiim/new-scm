@@ -179,3 +179,18 @@ class AssemblyPriority(models.Model):
     class Meta:
         verbose_name = "조립가능 납기 우선순위"
         verbose_name_plural = "조립가능 납기 우선순위"
+
+
+class AssemblyExclusion(models.Model):
+    """조립가능에서 한 생산오더의 자재 하나를 계산에서 뺀 것 (필요 없는 자재). BOM·ERP 오더는 그대로 두고 SCM에만 저장.
+    그 오더에서만 빠지고, 빠진 자재는 재고를 쓰지 않음. 되돌리면 행을 지움."""
+
+    doc_num = models.IntegerField("생산오더번호", db_index=True)
+    item_code = models.CharField("자재 품목코드", max_length=50)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "조립가능 제외 자재"
+        verbose_name_plural = "조립가능 제외 자재"
+        constraints = [models.UniqueConstraint(fields=["doc_num", "item_code"], name="uniq_asm_exclusion")]
