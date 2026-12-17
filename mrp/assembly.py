@@ -6,6 +6,8 @@
 4. 오더마다 최대 생산 수량 = min(가용 재고 / 1개당 소요)를 내림, 남은 수량을 넘지 않음.
    만들 수 있는 만큼 쓴 자재는 가용 재고에서 빼고 다음 오더로 넘어감
 5. 상태: 남은 수량만큼 모두 가능 = 바로 가능, 0보다 많으면 일부 가능, 0이면 불가능
+6. 제외 자재: 구매담당이 오더별로 뺀 자재(AssemblyExclusion)는 그 오더 계산에서 빠지고 재고도 쓰지 않음.
+   BOM과 ERP 오더는 그대로. 부족 자재가 모두 빠지면 바로 가능으로 감
 
 재고는 품목 마스터 OnHand(전체 창고). 업체 = 생산오더 외주업체 코드, 없으면 완제품 품목 마스터의 기본 공급업체(SAP_ITEM_VENDOR_FIELD), 둘 다 없으면 사내. 부족 자재에는 SAP 품목 마스터의 재고·구매(미입고 발주)·약정·가용
 (= 재고 - 약정 + 구매)도 함께 보여 줌 (계산에는 재고만 씀). 업체는 생산오더의 외주업체 코드(작업지시와 같은 UDF), 없으면 사내.
@@ -20,7 +22,7 @@ from decimal import ROUND_FLOOR, Decimal
 from sap.models import BusinessPartner
 from sap.sources import get_source
 
-from .models import AssemblyPriority
+from .models import AssemblyExclusion, AssemblyPriority
 from .services import ZERO, dec, order_due, order_remaining
 
 READY, PARTIAL, BLOCKED = "ready", "partial", "blocked"
@@ -90,6 +92,7 @@ class OrderRow:
     component_count: int = 0
     shortages: list = field(default_factory=list)
     no_lines: bool = False
+    excluded: list = field(default_factory=list)  # 이 오더에서 뺀 자재: [(품목코드, 품목명)]
 
     @property
     def state(self):
@@ -152,9 +155,11 @@ def item_kinds(flags, properties):
     return {code: [names[n] for n in sorted(nums) if n in names] for code, nums in flags.items()}
 
 
-def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds=None, assembly_codes=()):
-    """orders: OWOR 행, lines: WOR1 행, planning: item_planning 행, priorities: {오더번호: 순위}. 배정 순서대로 OrderRow 목록."""
+def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds=None, assembly_codes=(), excluded=None):
+    """orders: OWOR 행, lines: WOR1 행, planning: item_planning 행, priorities: {오더번호: 순위},
+    excluded: {오더번호: {뺀 자재 품목코드}}. 배정 순서대로 OrderRow 목록."""
     priorities = priorities or {}
+    excluded = excluded or {}
     vendor_names = vendor_names or {}
     kinds = kinds or {}
     plan = {r["ItemCode"]: r for r in planning}
@@ -189,14 +194,23 @@ def calculate(orders, lines, planning, priorities=None, vendor_names=None, kinds
     out = []
     for seq, (o, row) in enumerate(sorted(rows, key=order_key), start=1):
         row.seq = seq
-        need = {}
+        need, skip = {}, excluded.get(row.doc_num, set())
         for ln in by_entry.get(int(o["DocEntry"]), []):
             rest = dec(ln.get("PlannedQty")) - dec(ln.get("IssuedQty"))
-            if rest > 0 and ln.get("ItemCode"):
-                need[ln["ItemCode"]] = need.get(ln["ItemCode"], ZERO) + rest
+            code = ln.get("ItemCode")
+            if rest > 0 and code:
+                if code in skip:
+                    if code not in {c for c, _ in row.excluded}:
+                        row.excluded.append((code, plan.get(code, {}).get("ItemName") or ""))
+                    continue
+                need[code] = need.get(code, ZERO) + rest
+        row.excluded.sort()
         row.component_count = len(need)
         if not need:
-            row.no_lines = True
+            if row.excluded:  # 남은 자재를 모두 뺐으면 자재 없이 다 만들 수 있음
+                row.max_qty = row.remaining
+            else:
+                row.no_lines = True
             out.append(row)
             continue
         per_unit = {c: q / row.remaining for c, q in need.items()}
@@ -250,7 +264,10 @@ def load(source=None):
         if own:
             source.close()
     priorities = dict(AssemblyPriority.objects.values_list("doc_num", "priority"))
-    rows = Rows(calculate(orders, lines, planning, priorities, names, kinds, asm_codes))
+    excluded = {}
+    for doc, code in AssemblyExclusion.objects.values_list("doc_num", "item_code"):
+        excluded.setdefault(doc, set()).add(code)
+    rows = Rows(calculate(orders, lines, planning, priorities, names, kinds, asm_codes, excluded))
     rows.kind_names = [name for _, name in sorted(property_names(properties).items())]
     return rows
 

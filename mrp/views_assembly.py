@@ -11,7 +11,7 @@ from accounts.permissions import role_required
 from accounts.utils import log_activity
 
 from . import assembly
-from .models import AssemblyPriority
+from .models import AssemblyExclusion, AssemblyPriority
 
 SORTS = [("kind", "품종별"), ("due", "납기순"), ("seq", "재고 배정 순서"), ("doc", "생산오더 번호순")]
 SORT_KEYS = {
@@ -134,6 +134,27 @@ def assembly_priority_clear(request):
     n, _ = AssemblyPriority.objects.all().delete()
     log_activity(request, "assembly_priority_clear", "", count=n)
     messages.success(request, "긴급·우선을 모두 보통으로 돌렸습니다. 이제 모든 오더가 납기순으로 재고를 받습니다.")
+    return _back(request)
+
+
+@require_POST
+@role_required(Role.PURCHASER, Role.ADMIN)
+def assembly_exclude(request):
+    """부족 자재 중 필요 없는 자재를 이 생산오더에서만 뺌(undo=1이면 되돌림). BOM·ERP는 건드리지 않음."""
+    doc = request.POST.get("doc_num", "").strip()
+    code = request.POST.get("item_code", "").strip()
+    if not doc.isdigit() or not code or len(code) > 50:
+        messages.error(request, "생산오더번호나 자재 품목코드가 올바르지 않습니다.")
+        return _back(request)
+    doc_num = int(doc)
+    if request.POST.get("undo") == "1":
+        AssemblyExclusion.objects.filter(doc_num=doc_num, item_code=code).delete()
+        log_activity(request, "assembly_exclude_undo", doc_num, item_code=code)
+        messages.success(request, f"생산오더 {doc_num}에 자재 {code}를 다시 넣었습니다.")
+    else:
+        AssemblyExclusion.objects.get_or_create(doc_num=doc_num, item_code=code, defaults={"created_by": request.user})
+        log_activity(request, "assembly_exclude", doc_num, item_code=code)
+        messages.success(request, f"생산오더 {doc_num}에서 자재 {code}를 뺐습니다. BOM과 ERP 오더는 그대로입니다.")
     return _back(request)
 
 
