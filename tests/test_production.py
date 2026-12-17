@@ -301,3 +301,10 @@ def test_order_check_error_is_recorded():
 
     chk = ordercheck.run(source=Broken())
     assert chk.error.startswith("RuntimeError") and not chk.mismatch
+
+
+def test_period_yesterday():
+    from production.views import PRESETS, period
+
+    assert [k for k, _ in PRESETS][:3] == ["today", "yesterday", "this_week"]
+    assert period({"p": "yesterday"}, date(2026, 12, 17)) == (date(2026, 12, 16), date(2026, 12, 16), "yesterday")
