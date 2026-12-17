@@ -113,6 +113,11 @@ class SapSource(ABC):
         OINM(재고 거래)의 OutQty - InQty를 설정의 SAP_USAGE_TRANS_TYPES 거래 유형만 더함."""
         return []
 
+    def production_orders_by_entry(self, doc_entries) -> Iterable[dict]:
+        """생산오더 DocEntry로 읽기 (상태 무관). 생산 › 오더 불일치 확인용.
+        열: DocEntry, DocNum, ItemCode, ProdName, PlannedQty, Status"""
+        return []
+
     def production_receipts(self, date_from: date, date_to: date) -> Iterable[dict]:
         """생산입고 (OIGN/IGN1 중 생산오더를 기준으로 한 줄, 취소 문서 제외). 생산 › 생산실적용.
         열: DocDate, ItemCode, Dscription, Quantity, unitMsr"""

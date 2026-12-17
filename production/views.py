@@ -295,3 +295,29 @@ def sequence_export(request):
     resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     resp["Content-Disposition"] = f'attachment; filename="production_sequence_{today:%Y%m%d}.xlsx"'
     return resp
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def order_check(request):
+    """ERP 릴리즈 생산오더와 MES 작업지시 비교 결과. '지금 다시 확인'은 바로 다시 읽음."""
+    from django.conf import settings
+    from django.shortcuts import redirect
+
+    from . import ordercheck
+
+    if request.method == "POST":
+        if ordercheck.enabled():
+            ordercheck.run()
+        return redirect("production:order_check")
+    chk = ordercheck.latest() if ordercheck.enabled() else None
+    sections = []
+    if chk and not chk.error:
+        sections = [
+            ("ERP는 릴리즈인데 MES에 작업지시가 없음", "MES로 넘어가지 않았거나 MES에서 지운 오더", chk.missing_in_mes),
+            ("ERP는 릴리즈인데 MES는 완료", f"MES 작업지시 상태가 완료({settings.MES_WO_DONE_STATUS})인데 ERP 오더는 아직 릴리즈", chk.done_in_mes),
+            ("MES는 진행 중인데 ERP는 릴리즈가 아님", "ERP에서 종료·취소했거나 계획으로 되돌린 오더", chk.extra_in_mes),
+            ("수량이 다름 (참고)", "ERP 계획수량과 MES 지시수량이 다른 오더. 불일치 표시에는 넣지 않음", chk.qty_diff),
+        ]
+    return render(request, "production/order_check.html", {
+        "chk": chk, "enabled": ordercheck.enabled(), "sections": sections, "done_status": settings.MES_WO_DONE_STATUS,
+    })

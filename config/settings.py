@@ -231,6 +231,10 @@ MES_EXTRA = {k: env(f"MES_EXTRA_{k}", "") for k in
 MES["EXTRA"] = [MES_EXTRA] if MES_EXTRA["RESULT_TABLE"] else []
 MES_SOURCE = (env("MES_SOURCE") or "").strip() or (
     "mock" if SAP_SOURCE == "mock" else "mssql" if MES["HOST"] and MES["RESULT_TABLE"] else "sap")
+# 생산오더 불일치: ERP 릴리즈 생산오더와 MES 작업지시(DOCENTRY = ERP DocEntry)를 동기화 때마다 맞춰 봄
+MES_WO_TABLE = env("MES_WO_TABLE", "dbo.P_WO")
+MES_WO_DONE_STATUS = env("MES_WO_DONE_STATUS", "060")  # MES 작업지시 완료 상태 (쉼표로 여러 개)
+MES_ORDER_CHECK = env_bool("MES_ORDER_CHECK", bool(MES["HOST"]) or SAP_SOURCE == "mock")
 SAP_SYNC_ALERT_FAILURES = 3
 HANA = {
     "HOST": env("HANA_HOST", ""),
