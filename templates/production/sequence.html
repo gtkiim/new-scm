@@ -14,6 +14,7 @@
 <div class="result-bar">
   <span class="muted">생산오더 <strong>{{ rows|length }}</strong>건{% if q %} (전체 {{ total }}건){% endif %} ·
     {% for s, label, n in states %}<span class="seq-st {{ s }}">{{ label }} {{ n }}</span> {% endfor %}</span>
+  {% if rows %}<span class="actions"><a href="{% url 'production:sequence_export' %}?{{ export_qs }}" role="button" class="secondary outline" title="지금 보이는 순서와 부족 자재를 엑셀로 받기">엑셀 다운로드</a></span>{% endif %}
 </div>
 <div class="overflow"><table class="grid-table seq-table">
   <thead><tr>
