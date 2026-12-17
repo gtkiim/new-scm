@@ -11,7 +11,7 @@ from analysis.services import preset_period
 
 from . import services
 
-PRESETS = [("today", "오늘"), ("this_week", "이번 주"), ("this_month", "이번 달"), ("last_month", "지난 달"),
+PRESETS = [("today", "오늘"), ("yesterday", "어제"), ("this_week", "이번 주"), ("this_month", "이번 달"), ("last_month", "지난 달"),
            ("last3", "최근 3개월"), ("this_year", "올해")]
 MAX_DAYS = 366 * 2
 
@@ -28,6 +28,9 @@ def period(g, today):
     p = g.get("p", "")
     if p == "today":
         return today, today, p
+    if p == "yesterday":
+        y = today - timedelta(days=1)
+        return y, y, p
     if p == "this_week":
         return today - timedelta(days=today.weekday()), today, p
     if p in dict(PRESETS):
