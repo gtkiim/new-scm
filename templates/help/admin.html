@@ -75,6 +75,7 @@
 </ul>
 
 <h2>MES 생산실적 연결</h2>
+<p class="notice">회사 서버는 <code>MES_SOURCE=sap</code>으로 ERP 생산입고(생산오더 기준 입고, OIGN)를 읽습니다. MES 생산입고 표에는 MES 자체 오더(PA 품목)와 ERP에서 바로 입고한 생산오더가 없어 ERP 숫자보다 작게 나왔기 때문입니다. 아래 MES 설정은 MES에서 직접 읽어야 할 때를 위해 남겨 둡니다.</p>
 <p><b>생산실적 › 생산실적</b>은 MES DB(MS-SQL)를 읽기 전용으로 읽습니다. 서버 <code>.env</code>에 <code>MES_HOST</code>, <code>MES_DB</code>, <code>MES_USER</code>, <code>MES_PASSWORD</code>를 넣은 뒤 아래 명령으로 생산실적 테이블과 열을 찾고, <code>MES_RESULT_TABLE</code>, <code>MES_COL_DATE</code>(일자), <code>MES_COL_ITEM</code>(품목코드), <code>MES_COL_QTY</code>(양품 수량), <code>MES_COL_NAME</code>(품목명, 선택)를 채웁니다. 일자 열이 글자(예: 20261216)이면 <code>MES_DATE_FORMAT=%Y%m%d</code>도 넣습니다. 취소 줄처럼 뺄 줄은 <code>MES_FILTER=CANCYN=N</code>처럼 열=값으로 고릅니다. 회사 MES는 생산입고 테이블 <code>dbo.IFR_MES_WOIGN</code>(일자 DOCDT, 품목 ITEMCD, 수량 QTY, 취소 CANCYN)을 읽고, 품목명과 단위는 ERP 품목 마스터에서 가져옵니다. MES 설정이 없으면 ERP 생산입고(생산오더 기준 입고)를 읽습니다.</p>
 <p>생산입고 표에는 ERP로 넘어가는 작업지시(유형 P)만 들어갑니다. MES에서 직접 만든 작업지시(유형 M)는 <code>MES_EXTRA_*</code>로 작업지시 표 <code>dbo.P_WO</code>를 하나 더 읽어, 완료일(CLS_DT)에 완료 수량(WRK_QTY)으로 더합니다 (<code>MES_EXTRA_FILTER=ORD_TYPE=M</code>). 열 쓰는 법은 <code>MES_*</code>와 같습니다.</p>
 <p>실적 테이블에 품목코드가 없으면(예: 공정실적 <code>dbo.P_WO_OPER_RSLT</code>) 작업지시 테이블을 붙입니다. <code>MES_JOIN_TABLE=dbo.P_WO</code>, <code>MES_JOIN_KEY=WO_NO</code>로 두고, 붙인 테이블의 열은 <code>MES_COL_ITEM=w.ITEM_CD</code>처럼 앞에 <code>w.</code>를 붙여 적습니다. <code>MES_FILTER=OP_CD=PACK,w.ORD_TYPE=P</code>처럼 붙인 테이블 열로도 거를 수 있습니다.</p>
