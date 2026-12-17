@@ -6,12 +6,14 @@
 {% if error %}<div class="notice error">{{ error }}</div>{% endif %}
 <form method="get" class="search-panel">
   {% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+  {% include "production/_kind_pick.html" %}
   <label class="sp-field"><span>찾기</span><input name="q" value="{{ q }}" placeholder="오더번호·품목·품종·업체"></label>
   <div class="sp-actions">
     <button type="submit" class="btn-search">Search</button>
     <a href="{% url 'production:sequence' %}" role="button" class="btn-reset">Reset</a>
   </div>
 </form>
+{% if chosen %}<p class="pr-chips">품종 {% for c in chosen %}<a href="{{ c.remove }}" class="pr-chip" title="이 품종 빼기">{{ c.name }} ✕</a>{% endfor %} <small class="muted">고른 품종 중 하나라도 켜진 오더</small></p>{% endif %}
 <div class="result-bar">
   <span class="muted seq-filter">생산오더 <strong>{{ rows|length }}</strong>건{% if state or q %} (전체 {{ total }}건){% endif %} ·
     <a href="{{ all_link }}" class="seq-st all{% if not state %} on{% endif %}" title="모두 보기">전체 {{ shown }}</a>
@@ -56,4 +58,5 @@
   </tbody>
 </table></div>
 <p class="asm-legend muted"><span><i class="asm-sig green"></i>{{ due_labels.green }}</span><span><i class="asm-sig yellow"></i>{{ due_labels.yellow }}</span><span><i class="asm-sig red"></i>{{ due_labels.red }}</span><span>생산 가능 수량과 자재 상태는 조립가능과 같은 계산(이 순서대로 재고 배정)입니다. 일부 가능·불가능 오더는 아래에 부족 자재가 나옵니다. 위의 바로 가능·일부 가능·불가능을 누르면 그 오더만 봅니다.</span></p>
+{% include "production/_kind_pick_js.html" %}
 {% endblock %}

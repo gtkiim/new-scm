@@ -465,7 +465,7 @@ button.asm-x:hover { border-color: #E0352B !important; color: #E0352B !important
 .pr-kind-pick > summary::after { content: ""; position: absolute; right: 12px; top: 13px; width: 7px; height: 7px; border-right: 1.5px solid #555; border-bottom: 1.5px solid #555; transform: rotate(45deg); background: none; float: none; margin: 0; }
 .pr-kind-pick[open] > summary { border-color: var(--scm-blue); }
 .pr-kind-box { position: absolute; z-index: 25; top: 42px; left: 0; width: 280px; background: #fff; border: 1px solid var(--scm-blue); border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 8px; }
-.pr-kind-box .pr-kind-q { width: 100% !important; height: 32px; margin: 0 0 6px !important; font-size: 13px; padding: 4px 8px !important; }
+.pr-kind-box .pr-kind-q { width: 100% !important; height: 32px; margin: 0 0 6px !important; font-size: 13px; padding: 4px 8px 4px 32px !important; background-position: 10px center !important; }
 .pr-kind-list { max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
 .pr-kind-list label { display: flex; align-items: center; gap: 8px; padding: 6px 6px; margin: 0; font-size: 13px; border-radius: 4px; cursor: pointer; }
 .pr-kind-list label:hover { background: var(--scm-blue-soft); }
