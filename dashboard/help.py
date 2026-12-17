@@ -19,7 +19,7 @@ def _visible(user):
         return ["vendor"]
     if user.is_scm_admin:
         return ["vendor", "buyer", "admin"]
-    if user.is_purchaser:
+    if user.is_purchaser or user.is_production:  # 생산관리자는 구매관리자와 같은 화면을 조회만
         return ["buyer", "vendor"]
     return ["vendor"]
 

@@ -106,12 +106,12 @@ def _results(request):
     }
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def results(request):
     return render(request, "production/results.html", _results(request))
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def results_export(request):
     """지금 화면(기간·품종·나눠 보기·정렬·품목 검색)과 같은 표를 엑셀로."""
     from io import BytesIO
@@ -228,7 +228,7 @@ def _sequence(request):
     }
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def sequence(request):
     return render(request, "production/sequence.html", _sequence(request))
 
@@ -236,7 +236,7 @@ def sequence(request):
 STATE_LABELS = {"ready": "바로 가능", "partial": "일부 가능"}
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def sequence_export(request):
     """가공생산순서 엑셀: 순서 시트 + 오더별 부족 자재 시트 (찾기 반영)."""
     from io import BytesIO
@@ -297,7 +297,7 @@ def sequence_export(request):
     return resp
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def order_check(request):
     """ERP 릴리즈 생산오더와 MES 작업지시 비교 결과. '지금 다시 확인'은 바로 다시 읽음."""
     from django.conf import settings

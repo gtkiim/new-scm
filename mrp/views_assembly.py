@@ -49,7 +49,7 @@ def _bands(rows, sort, today, kind=""):
     return bands
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def assembly_list(request):
     sort = request.GET.get("sort", "kind")
     if sort not in dict(SORTS):
@@ -185,7 +185,7 @@ def _search(items, q):
     return [i for i in items if ql in f"{i.item_code} {i.item_name}".lower()]
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def kind_list(request):
     """품종 리스트 (/mrp/assembly/kinds/): 품종(품목 등록정보)별로 등록된 품목."""
     kinds, current, items, q, error = _kind_selection(request)
@@ -203,7 +203,7 @@ def _kind_row(i, kind_name):
             "" if i.active else "사용 안 함", ", ".join(n for n in i.kinds if n != kind_name)]
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def kind_export(request):
     """품종 리스트 엑셀. all=1이면 모든 품종(요약 + 품종별 품목), 아니면 고른 품종(검색어 반영)만."""
     from io import BytesIO

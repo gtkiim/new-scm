@@ -29,7 +29,7 @@
   <div><span class="muted">불량 유형</span><strong>{{ ncr.get_defect_type_display }}</strong></div>
   <div><span class="muted">발견일</span><strong>{{ ncr.found_date|date:"Y-m-d" }}</strong></div>
   <div><span class="muted">회신 기한</span><strong>{{ ncr.reply_due|date:"Y-m-d" }}{% if ncr.status == "issued" and ncr.reply_due < today %} <span class="badge bad">지남</span>{% endif %}</strong></div>
-  <div><span class="muted">발행</span><strong>{{ ncr.created_by.get_name }} · {{ ncr.created_at|date:"m-d H:i" }}</strong>{% if user.is_purchaser %}<small class="muted">{% if ncr.first_viewed_at %}업체 확인 {{ ncr.first_viewed_at|date:"m-d H:i" }}{% else %}업체 아직 안 봄{% endif %}</small>{% endif %}</div>
+  <div><span class="muted">발행</span><strong>{{ ncr.created_by.get_name }} · {{ ncr.created_at|date:"m-d H:i" }}</strong>{% if user.sees_all_partners %}<small class="muted">{% if ncr.first_viewed_at %}업체 확인 {{ ncr.first_viewed_at|date:"m-d H:i" }}{% else %}업체 아직 안 봄{% endif %}</small>{% endif %}</div>
 </section>
 
 <section class="panel">

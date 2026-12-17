@@ -74,3 +74,27 @@ class VendorMenuLimitMiddleware:
         if not vendor_may_open(request.resolver_match):
             raise PermissionDenied
         return None
+
+
+class ReadOnlyRoleMiddleware:
+    """생산관리자는 조회만: 저장·처리(POST 등)는 로그아웃·비밀번호 변경 말고 403. 화면에 버튼이 없어도 주소로 보내는 것까지 막음."""
+
+    SAFE = {"GET", "HEAD", "OPTIONS"}
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated or not user.is_production or request.method in self.SAFE:
+            return None
+        from django.core.exceptions import PermissionDenied
+
+        from .permissions import read_only_may_post
+
+        if not read_only_may_post(request.resolver_match):
+            raise PermissionDenied
+        return None

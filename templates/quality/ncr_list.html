@@ -6,26 +6,26 @@
   <h1 class="page-title">시정조치(NCR)</h1>
   {% if user.is_purchaser %}<a href="{% url 'quality:ncr_create' %}" role="button">+ NCR 발행</a>{% endif %}
 </div>
-<p class="muted">{% if user.is_purchaser %}불량이 나오면 NCR을 발행하고, 처리 방식(반품·대체품 요청, 반품·대금 차감, 특채, 폐기)을 고릅니다. 반품 보냄 → ERP 반품 연결 → 대체품 입고(또는 대금 차감) → 종결까지 구매담당이 이 화면에서 기록합니다.{% else %}구매팀이 보낸 시정조치 요청입니다. 번호를 눌러 발생 원인과 재발 방지 대책을 회신해 주세요.{% endif %}</p>
+<p class="muted">{% if user.sees_all_partners %}불량이 나오면 NCR을 발행하고, 처리 방식(반품·대체품 요청, 반품·대금 차감, 특채, 폐기)을 고릅니다. 반품 보냄 → ERP 반품 연결 → 대체품 입고(또는 대금 차감) → 종결까지 구매담당이 이 화면에서 기록합니다.{% else %}구매팀이 보낸 시정조치 요청입니다. 번호를 눌러 발생 원인과 재발 방지 대책을 회신해 주세요.{% endif %}</p>
 <nav class="tabs" aria-label="상태">
   {% for k, label in tabs %}<a href="?tab={{ k }}" {% if tab == k %}aria-current="page"{% endif %}>{{ label }}{% if k == "waiting" and counts.waiting %} <span class="badge warn">{{ counts.waiting }}</span>{% elif k == "overdue" and counts.overdue %} <span class="badge bad">{{ counts.overdue }}</span>{% elif k == "replied" and counts.replied and user.is_purchaser %} <span class="badge ok">{{ counts.replied }}</span>{% elif k == "returning" and counts.returning %} <span class="badge warn">{{ counts.returning }}</span>{% endif %}</a>{% endfor %}
 </nav>
 <form method="get" class="filters">
   <input type="hidden" name="tab" value="{{ tab }}">
-  {% if user.is_purchaser %}<label>업체 <select name="partner"><option value="">전체</option>{% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>{% endif %}
+  {% if user.sees_all_partners %}<label>업체 <select name="partner"><option value="">전체</option>{% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>{% endif %}
   <label>번호·품목·LOT·발주·반품번호 <input name="q" value="{{ q }}"></label>
   <button type="submit" class="secondary">찾기</button>
 </form>
 <p class="muted">{{ page.paginator.count }}건</p>
 <div class="overflow"><table class="striped">
-  <thead><tr><th>NCR 번호</th><th>발견일</th>{% if user.is_purchaser %}<th>업체</th>{% endif %}<th>품목</th><th class="num">불량 수량</th>
+  <thead><tr><th>NCR 번호</th><th>발견일</th>{% if user.sees_all_partners %}<th>업체</th>{% endif %}<th>품목</th><th class="num">불량 수량</th>
     <th>처리 방식</th><th>반품 진행</th><th>회신 기한</th><th>상태</th></tr></thead>
   <tbody>
   {% for ncr in page %}
   <tr>
     <td><a href="{% url 'quality:ncr_detail' ncr.pk %}">{{ ncr.number }}</a></td>
     <td>{{ ncr.found_date|date:"Y-m-d" }}</td>
-    {% if user.is_purchaser %}<td>{{ ncr.partner.card_name }}</td>{% endif %}
+    {% if user.sees_all_partners %}<td>{{ ncr.partner.card_name }}</td>{% endif %}
     <td>{{ ncr.item_name|truncatechars:30 }}{% if ncr.item_code %}<br><small class="muted">{{ ncr.item_code }}</small>{% endif %}</td>
     <td class="num">{{ ncr.defect_qty|floatformat:-2|intcomma }} {{ ncr.unit }}</td>
     <td>{{ ncr.get_disposition_display }}</td>

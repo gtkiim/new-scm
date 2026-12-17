@@ -28,3 +28,14 @@ def vendor_may_open(match):
     """외주업체가 이 주소(resolver match)를 열어도 되는지. 이름공간이 없는 주소(도움말, healthz)는 허용."""
     ns = match.namespaces[0] if match.namespaces else ""
     return ns == "" or ns in VENDOR_ALLOWED_NAMESPACES
+
+
+# 생산관리자는 조회만 한다. 화면을 여는 GET은 각 화면의 role_required에 Role.PRODUCTION을 넣어 허용하고,
+# 저장·처리 버튼(POST)은 로그아웃·비밀번호 변경 말고는 모두 막는다 (ReadOnlyRoleMiddleware).
+READ_ONLY_ALLOWED_POST = {"accounts:login", "accounts:logout", "accounts:password_change"}
+
+
+def read_only_may_post(match):
+    if match is None:
+        return False
+    return match.view_name in READ_ONLY_ALLOWED_POST

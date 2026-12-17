@@ -34,7 +34,7 @@ def _save_files(ncr, files, user, kind):
         NcrFile.objects.create(ncr=ncr, kind=kind, file=f, original_name=f.name[:255], size=f.size, uploaded_by=user)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def ncr_list(request):
     user = request.user
     tab = request.GET.get("tab", "open")
@@ -48,13 +48,13 @@ def ncr_list(request):
         if q.isdigit():
             cond |= Q(po_doc_num=int(q)) | Q(sap_return_num=int(q))
         qs = qs.filter(cond)
-    if partner and user.is_purchaser:
+    if partner and user.sees_all_partners:
         qs = qs.filter(partner_id=partner)
     page = Paginator(qs.order_by("-created_at"), 30).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
     partners = (BusinessPartner.objects.filter(ncrs__isnull=False).distinct().order_by("card_name")
-                if user.is_purchaser else [])
+                if user.sees_all_partners else [])
     tabs = [(k, label) for k, label in TABS if not (user.is_vendor and k == "canceled")]
     return render(request, "quality/ncr_list.html", {
         "page": page, "tab": tab, "tabs": tabs, "q": q, "partner": partner, "partners": partners,
@@ -132,7 +132,7 @@ def _detail_ctx(request, ncr, reply_form=None, process_form=None):
     return ctx
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def ncr_detail(request, pk):
     ncr = _get(request, pk)
     if request.user.is_vendor and ncr.first_viewed_at is None:
@@ -276,7 +276,7 @@ def ncr_add_files(request, pk):
     return redirect("quality:ncr_detail", pk=ncr.pk)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def ncr_file(request, pk, inline=False):
     f = get_object_or_404(NcrFile, pk=pk)
     _get(request, f.ncr_id)  # 권한 확인

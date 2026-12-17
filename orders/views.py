@@ -112,7 +112,7 @@ def row_state(po):
     return "마감", "muted"
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def po_list(request):
     form, qs = filtered_orders(request)
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
@@ -151,7 +151,7 @@ def po_list(request):
 STATUS_LABEL = dict(services.PoConfirmation.Status.choices)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def po_export(request):
     from openpyxl import Workbook
     from openpyxl.styles import Font
@@ -196,7 +196,7 @@ def _get_po(request, doc_entry):
         raise Http404
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def po_detail(request, doc_entry):
     po = _get_po(request, doc_entry)
     po.urgency_level = services.urgency_of(po)
@@ -293,7 +293,7 @@ def po_reject(request, doc_entry):
     return redirect("orders:po_detail", doc_entry=po.doc_entry)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def po_print(request, doc_entry):
     po = _get_po(request, doc_entry)
     lines = list(po.lines.order_by("line_num"))
@@ -340,7 +340,7 @@ def po_cancel(request, doc_entry):
     return redirect("orders:po_detail", doc_entry=po.doc_entry)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def wo_list(request):
     qs = WorkOrder.objects.select_related("partner")
     if request.user.is_vendor:
@@ -390,7 +390,7 @@ def drawing_upload(request, doc_entry):
     return redirect(f"{reverse('orders:po_detail', args=[po.doc_entry])}#drawings")
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def drawing_download(request, pk):
     drawing = Drawing.objects.filter(pk=pk).first()
     if drawing is None or not services.can_view_item_drawings(request.user, drawing.item_code):

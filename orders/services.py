@@ -19,7 +19,7 @@ UNCONFIRMED = "unconfirmed"
 def scoped_orders(user):
     """역할에 맞는 발주만. 외주업체는 서버에서부터 자기 회사 발주만 꺼냄."""
     qs = PurchaseOrder.objects.select_related("partner")
-    if user.role == Role.PURCHASER:
+    if user.sees_all_partners:
         return qs
     if user.role == Role.VENDOR:
         return qs.filter(partner_id__in=user.partner_codes)
@@ -275,7 +275,7 @@ def snapshots_differ(old, new):
 
 
 def can_view_item_drawings(user, item_code):
-    if user.role == Role.PURCHASER:
+    if user.sees_all_partners:
         return True
     if user.role == Role.VENDOR:
         return PurchaseOrderLine.objects.filter(item_code=item_code, po__partner_id__in=user.partner_codes).exists()

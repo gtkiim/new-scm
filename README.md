@@ -92,7 +92,7 @@ python manage.py seed_demo           # 역할별 데모 계정 (비밀번호 Dem
 python manage.py runserver
 ```
 
-데모 계정: `admin`(시스템관리자), `buyer`(구매관리자), `vendor1`(외주업체, 발주와 작업지시를 둘 다 받는 곳)
+데모 계정: `admin`(시스템관리자), `buyer`(구매관리자), `planner`(생산관리자, 조회만), `vendor1`(외주업체, 발주와 작업지시를 둘 다 받는 곳)
 
 SAP에서 발주가 바뀐 상황 흉내: `python manage.py mock_sap simulate` 후 `python manage.py sync_sap`
 

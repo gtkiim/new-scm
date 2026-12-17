@@ -69,6 +69,7 @@ MIDDLEWARE = [
     "accounts.middleware.PasswordChangeRequiredMiddleware",
     "accounts.middleware.PostOnlyRedirectMiddleware",
     "accounts.middleware.VendorMenuLimitMiddleware",
+    "accounts.middleware.ReadOnlyRoleMiddleware",
     # axes는 반드시 마지막
     "axes.middleware.AxesMiddleware",
 ]

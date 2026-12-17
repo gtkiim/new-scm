@@ -8,7 +8,8 @@
   {% if plan.request_note and plan.status != "draft" %}<p class="muted" style="margin:.4rem 0">요청 메모: {{ plan.request_note }}</p>{% endif %}
   {% if plan.decision_note and not plan.returned and plan.status != "draft" %}<p class="muted" style="margin:.4rem 0">승인 메모: {{ plan.decision_note }}</p>{% endif %}
 
-  {% if plan.status == "draft" %}
+  {% if READ_ONLY %}
+  {% elif plan.status == "draft" %}
   <form method="post" action="{% url P|add:'request' plan.pk %}" class="inline-form">{% csrf_token %}
     <input name="note" maxlength="300" placeholder="요청 메모 (선택, 예: 1월 생산 시작 전 필요)" aria-label="요청 메모">
     <button type="submit">승인 요청</button></form>

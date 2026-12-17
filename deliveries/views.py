@@ -100,7 +100,7 @@ def delivery_create(request):
 DONE_CHOICES = [("", "전체"), ("N", "N (입고 전)"), ("Y", "Y (입고 완료)"), ("C", "취소")]
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def delivery_list(request):
     """납품서 조회/출력: 납품서 품목 한 줄씩."""
     user = request.user
@@ -109,7 +109,7 @@ def delivery_list(request):
     if not done and g.get("status") == "submitted":  # 대시보드 카드 링크
         done = "N"
     q, item = g.get("q", "").strip(), g.get("item", "").strip()
-    partner = g.get("partner", "") if user.is_purchaser else ""
+    partner = g.get("partner", "") if user.sees_all_partners else ""
     scoped = services.scoped_deliveries(user).values("pk")
     order = DeliveryLine.objects.filter(
         po_doc_entry=OuterRef("po_doc_entry"), po_line_num=OuterRef("po_line_num"),
@@ -157,7 +157,7 @@ def delivery_list(request):
         "page": page, "done": done, "done_choices": DONE_CHOICES, "q": q, "item": item, "partner": partner,
         "totals": totals, "querystring": urlencode(params), "today": timezone.localdate(),
         "partners": BusinessPartner.objects.filter(deliveries__isnull=False).distinct().order_by("card_name")
-        if user.is_purchaser else [],
+        if user.sees_all_partners else [],
         "own_partners": BusinessPartner.objects.filter(pk__in=user.partner_codes) if user.is_vendor else [],
     })
 
@@ -194,7 +194,7 @@ def _render_print(request, ds):
         "printed_at": timezone.localtime()})
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def delivery_print_many(request):
     """조회 화면에서 고른 줄들의 납품서를 한 번에 출력 (한 장에 납품서 하나)."""
     ds = _picked_deliveries(request)
@@ -233,7 +233,7 @@ def delivery_bulk(request):
     return redirect(_back(request))
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def delivery_detail(request, pk):
     d = _get(request, pk)
     lines = list(d.lines.all())
@@ -246,7 +246,7 @@ def delivery_detail(request, pk):
     })
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def delivery_print(request, pk):
     d = _get(request, pk)
     return _render_print(request, [d])
@@ -290,7 +290,7 @@ def _parse_date(value, default):
         return default
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.PRODUCTION)
 def return_list(request):
     """반품확인: SAP B1에서 구매 반품(ORPD) 처리된 문서 목록 (반품번호, 반품일, 업체명). 읽기만 함."""
     from sap.models import GoodsReturn
@@ -321,7 +321,7 @@ def return_list(request):
     })
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.PRODUCTION)
 def return_detail(request, doc_entry):
     """반품 한 건의 세부 내역 (품목 줄, 원본 입고·발주, 비고)."""
     from quality.services import ncrs_for_return

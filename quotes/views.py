@@ -44,7 +44,7 @@ def _save_lines(rfq, formset):
         )
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def rfq_list(request):
     user = request.user
     qs = services.with_counts(services.scoped_rfqs(user))
@@ -128,19 +128,20 @@ def rfq_edit(request, pk):
     })
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def rfq_detail(request, pk):
     rfq = _get_rfq(request, pk)
     user = request.user
     ctx = {"rfq": rfq, "lines": rfq.lines.all(), "files": rfq.files.all(), "today": timezone.localdate()}
-    if user.is_purchaser:
+    if user.sees_all_partners:
         ctx["vendors"] = rfq.vendors.select_related("partner", "replied_by", "selected_by").prefetch_related("files", "line_prices")
         ctx["compare"] = services.compare(rfq)
+    if user.is_purchaser:
         ctx["select_form"] = SelectForm()
         if not rfq.is_locked:
             ctx["add_files_form"] = AddFilesForm()
             ctx["complete_form"] = CompleteForm()
-    else:
+    elif user.is_vendor:
         rows = services.my_vendor_rows(user, rfq)
         for v in rows:
             if v.first_viewed_at is None:
@@ -183,7 +184,7 @@ def rfq_file_delete(request, pk):
     return redirect("quotes:rfq_detail", pk=rfq.pk)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def rfq_file_download(request, pk):
     f = get_object_or_404(RfqFile, pk=pk)
     _get_rfq(request, f.rfq_id)  # 권한 확인
@@ -191,7 +192,7 @@ def rfq_file_download(request, pk):
     return download(f.file, f.original_name)
 
 
-@role_required(Role.PURCHASER, Role.VENDOR)
+@role_required(Role.PURCHASER, Role.VENDOR, Role.PRODUCTION)
 def reply_file_download(request, pk):
     f = get_object_or_404(RfqReplyFile.objects.select_related("vendor__rfq"), pk=pk)
     if request.user.is_vendor and f.vendor.partner_id not in request.user.partner_codes:

@@ -467,8 +467,8 @@ def create_daily_auto(today=None, source=None):
 def approval_required():
     from accounts.models import Role, User
 
-    return User.objects.filter(is_active=True, can_approve=True).exclude(role=Role.VENDOR).exists()
+    return User.objects.filter(is_active=True, can_approve=True).exclude(role__in=[Role.VENDOR, Role.PRODUCTION]).exists()
 
 
 def can_decide(user, plan):
-    return plan.status == MrpPlan.Status.REQUESTED and user.can_approve and not user.is_vendor
+    return plan.status == MrpPlan.Status.REQUESTED and user.can_approve and not user.is_vendor and not user.is_production

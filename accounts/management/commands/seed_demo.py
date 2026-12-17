@@ -28,6 +28,7 @@ class Command(BaseCommand):
         specs = [
             ("admin", "시스템관리자", Role.ADMIN, None),
             ("buyer", "김구매", Role.PURCHASER, None),
+            ("planner", "박생산", Role.PRODUCTION, None),
             ("vendor1", f"{supplier.card_name} 담당", Role.VENDOR, supplier),
         ]
         for username, name, role, partner in specs:

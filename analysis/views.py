@@ -77,7 +77,7 @@ def _sort_headers(request, cols, sort, default):
     return out
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.PRODUCTION)
 def spend(request):
     ctx = _spend_context(request)
     ctx["headers"] = _sort_headers(request, [
@@ -115,7 +115,7 @@ def _pct(v):
     return round(v, 1) if v is not None else None
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.PRODUCTION)
 def spend_export(request):
     c = _spend_context(request)
     period = f"{c['date_from']:%Y-%m-%d}~{c['date_to']:%Y-%m-%d}"
@@ -144,7 +144,7 @@ def _price_context(request):
     }
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.PRODUCTION)
 def prices(request):
     from django.core.paginator import Paginator
 
@@ -159,7 +159,7 @@ def prices(request):
     return render(request, "analysis/prices.html", ctx)
 
 
-@role_required(Role.PURCHASER)
+@role_required(Role.PURCHASER, Role.PRODUCTION)
 def prices_export(request):
     c = _price_context(request)
     rows = [[x.new_date, x.partner_code, x.partner_name, x.item_code, x.item_name, x.unit, x.currency,

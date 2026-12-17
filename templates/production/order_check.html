@@ -9,7 +9,7 @@
 {% if enabled %}
 <div class="result-bar">
   <span class="muted">{% if chk %}마지막 확인 {{ chk.checked_at|date:"m/d H:i" }}{% endif %}</span>
-  <form method="post" class="actions">{% csrf_token %}<button type="submit" class="secondary outline">지금 다시 확인</button></form>
+  {% if not READ_ONLY %}<form method="post" class="actions">{% csrf_token %}<button type="submit" class="secondary outline">지금 다시 확인</button></form>{% endif %}
 </div>
 {% endif %}
 {% if chk and not chk.error %}

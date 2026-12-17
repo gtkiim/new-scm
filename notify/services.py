@@ -147,7 +147,7 @@ def purchaser_users():
 
 
 def approver_users():
-    return list(User.objects.filter(is_active=True, can_approve=True).exclude(role=Role.VENDOR))
+    return list(User.objects.filter(is_active=True, can_approve=True).exclude(role__in=[Role.VENDOR, Role.PRODUCTION]))
 
 
 def _send_kakao(m):

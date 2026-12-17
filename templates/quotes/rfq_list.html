@@ -21,14 +21,14 @@
 <p class="muted">{{ page.paginator.count }}건</p>
 <div class="overflow"><table class="striped">
   <thead><tr><th class="c">No</th><th>번호</th><th>제목</th>
-    {% if user.is_purchaser %}<th>회신</th>{% endif %}
+    {% if user.sees_all_partners %}<th>회신</th>{% endif %}
     <th>회신 기한</th>{% if user.is_vendor %}<th>내 회신</th>{% endif %}<th>도면</th><th>상태</th></tr></thead>
   <tbody>
   {% for r in page %}
   <tr><td class="c muted">{{ page.start_index|add:forloop.counter0 }}</td>
     <td><a href="{% url 'quotes:rfq_detail' r.pk %}">{{ r.number }}</a></td>
     <td>{{ r.title|truncatechars:40 }}</td>
-    {% if user.is_purchaser %}<td>{{ r.vendor_replied }} / {{ r.vendor_total }}곳</td>{% endif %}
+    {% if user.sees_all_partners %}<td>{{ r.vendor_replied }} / {{ r.vendor_total }}곳</td>{% endif %}
     <td>{{ r.reply_due|date:"Y-m-d" }}{% if r.status == "open" and r.reply_due < today and r.vendor_waiting %} <span class="badge bad">기한 지남</span>{% endif %}</td>
     {% if user.is_vendor %}<td>
       {% if r.mine.status == "replied" %}<span class="badge ok">회신함</span>
