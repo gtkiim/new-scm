@@ -7,4 +7,5 @@ urlpatterns = [
     path("results/", views.results, name="results"),
     path("results/excel/", views.results_export, name="results_export"),
     path("sequence/", views.sequence, name="sequence"),
+    path("sequence/excel/", views.sequence_export, name="sequence_export"),
 ]

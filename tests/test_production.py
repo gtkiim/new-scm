@@ -226,3 +226,21 @@ def test_results_excel_matches_screen(users, login):
 def test_results_excel_vendor_forbidden(users, login):
     c = login(users["sup1"])
     assert c.get(reverse("production:results_export")).status_code == 403
+
+
+def test_sequence_excel(users, login):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    c = login(users["buyer"])
+    page = c.get(reverse("production:sequence"))
+    assert "엑셀 다운로드" in page.content.decode()
+    resp = c.get(reverse("production:sequence_export"))
+    assert resp.status_code == 200
+    wb = load_workbook(BytesIO(resp.content))
+    assert wb.sheetnames == ["가공생산순서", "부족 자재"]
+    ws = wb["가공생산순서"]
+    assert ws.max_row - 1 == len(page.context["rows"])
+    assert [ws.cell(row=n, column=3).value for n in range(2, ws.max_row + 1)] == [r.doc_num for r in page.context["rows"]]
+    assert login(users["sup1"]).get(reverse("production:sequence_export")).status_code == 403

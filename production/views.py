@@ -167,8 +167,7 @@ def is_assembly(order) -> bool:
     return order.is_assembly
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
-def sequence(request):
+def _sequence(request):
     """미결 생산오더(조립 제외)를 조립가능과 같은 재고 배정 순서(긴급 → 우선 → 보통, 같은 단계는 납기순)로."""
     from mrp import assembly
 
@@ -189,7 +188,76 @@ def sequence(request):
         ql = q.lower()
         rows = [r for r in rows if ql in " ".join([str(r.doc_num), r.item_code, r.item_name, r.vendor_name, *r.kinds]).lower()]
     counts = {s: sum(1 for r in rows if r.state == s) for s, _ in assembly.STATES}
-    return render(request, "production/sequence.html", {
+    return {
         "rows": rows, "total": total, "q": q, "error": error, "states": [(s, label, counts[s]) for s, label in assembly.STATES],
-        "due_labels": assembly.DUE_LABELS,
-    })
+        "due_labels": assembly.DUE_LABELS, "export_qs": request.GET.urlencode(),
+    }
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def sequence(request):
+    return render(request, "production/sequence.html", _sequence(request))
+
+
+STATE_LABELS = {"ready": "바로 가능", "partial": "일부 가능"}
+
+
+@role_required(Role.PURCHASER, Role.ADMIN)
+def sequence_export(request):
+    """가공생산순서 엑셀: 순서 시트 + 오더별 부족 자재 시트 (찾기 반영)."""
+    from io import BytesIO
+
+    from django.contrib import messages
+    from django.http import HttpResponse
+    from django.shortcuts import redirect
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    from accounts.utils import log_activity
+
+    ctx = _sequence(request)
+    if ctx["error"]:
+        messages.error(request, ctx["error"])
+        return redirect("production:sequence")
+    rows = ctx["rows"]
+    bold, head_fill = Font(bold=True), PatternFill("solid", fgColor="F4F6F9")
+    fills = {1: PatternFill("solid", fgColor="FDECEC"), 2: PatternFill("solid", fgColor="FFF6E0")}
+
+    def sheet(ws, head, widths):
+        ws.append(head)
+        for c in ws[1]:
+            c.font, c.fill = bold, head_fill
+        for n, w in enumerate(widths, start=1):
+            ws.column_dimensions[ws.cell(row=1, column=n).column_letter].width = w
+        ws.freeze_panes = "A2"
+
+    def num(v):
+        return float(v) if v is not None else None
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "가공생산순서"
+    sheet(ws, ["순서", "우선순위", "생산오더", "품목코드", "품목명", "품종", "업체", "납기", "남은 날", "남은 수량",
+               "지금 재고로 생산 가능", "자재", "부족 자재 수"], [7, 9, 11, 14, 36, 18, 20, 11, 9, 11, 12, 10, 10])
+    today = timezone.localdate()
+    for r in rows:
+        ws.append([r.no, r.priority_label, r.doc_num, r.item_code, r.item_name, ", ".join(r.kinds), r.vendor_name, r.due,
+                   r.days_left, num(r.remaining), num(r.max_qty), STATE_LABELS.get(r.state, "불가능"), len(r.shortages)])
+        ws.cell(row=ws.max_row, column=8).number_format = "yyyy-mm-dd"
+        if r.priority in fills:
+            for c in ws[ws.max_row]:
+                c.fill = fills[r.priority]
+    ws2 = wb.create_sheet("부족 자재")
+    sheet(ws2, ["순서", "생산오더", "품목코드", "자재코드", "자재명", "조달", "단위", "개당 소요", "필요", "배정 가능", "부족",
+                "재고", "약정", "발주"], [7, 11, 14, 14, 36, 7, 7, 10, 10, 10, 10, 10, 10, 10])
+    for r in rows:
+        for m in r.shortages:
+            ws2.append([r.no, r.doc_num, r.item_code, m.item_code, m.item_name, "생산" if m.make else "구매", m.unit,
+                        num(m.per_unit), num(m.need), num(m.available), num(m.short), num(m.on_hand), num(m.committed),
+                        num(m.on_order)])
+    buf = BytesIO()
+    wb.save(buf)
+    log_activity(request, "production_sequence_export", ctx["q"], rows=len(rows))
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="production_sequence_{today:%Y%m%d}.xlsx"'
+    return resp
