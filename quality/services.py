@@ -14,7 +14,7 @@ OPEN = (Ncr.Status.ISSUED, Ncr.Status.REPLIED)
 
 def scoped_ncrs(user):
     qs = Ncr.objects.select_related("partner", "created_by")
-    if user.role == Role.PURCHASER:
+    if user.sees_all_partners:
         return qs
     if user.role == Role.VENDOR:
         return qs.filter(partner_id__in=user.partner_codes)

@@ -68,10 +68,10 @@ def home(request):
     today = timezone.localdate()
     ctx = {"last_login": _last_login_info(user), "today": today}
 
-    if user.role in (Role.VENDOR, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER, Role.PRODUCTION):
         qs = services.scoped_orders(user)
-        ctx["po_cards"] = _po_cards(qs, today, purchaser=user.is_purchaser)
-        if user.is_purchaser:
+        ctx["po_cards"] = _po_cards(qs, today, purchaser=user.sees_all_partners)
+        if user.sees_all_partners:
             todo = services.confirm_state_filter(qs, "todo")
             ctx["by_partner"] = (
                 todo.values("partner_id", "partner__card_name").annotate(n=Count("doc_entry")).order_by("-n")[:15]
@@ -80,12 +80,12 @@ def home(request):
             recent = services.with_urgency(services.with_confirm_state(services.confirm_state_filter(qs, "todo")))
             ctx["recent"] = [mark_urgency(po) for po in recent.order_by(F("urgency_level").asc(nulls_last=True), "doc_due_date")[:8]]
 
-    if user.role in (Role.VENDOR, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER, Role.PRODUCTION):
         wo = WorkOrder.objects.all()
         if user.is_vendor:
             wo = wo.filter(partner_id__in=user.partner_codes)
         # 외주업체 중 작업지시를 받은 적이 없는 곳은 작업지시 카드를 숨김
-        ctx["show_wo"] = user.is_purchaser or wo.exists()
+        ctx["show_wo"] = user.sees_all_partners or wo.exists()
         active = wo.filter(status__in=[WorkOrder.Status.PLANNED, WorkOrder.Status.RELEASED])
         start, end = services.week_range(today)
         ctx["wo_cards"] = [
@@ -94,12 +94,12 @@ def home(request):
             {"label": "납기 지난 작업지시", "value": active.filter(due_date__lt=today).count(), "f": "overdue", "tone": "bad"},
         ]
 
-    if user.role in (Role.VENDOR, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER, Role.PRODUCTION):
         from deliveries.models import Delivery
         from deliveries.services import scoped_deliveries
 
         pending = scoped_deliveries(user).filter(status=Delivery.Status.SUBMITTED)
-        if user.is_purchaser or scoped_deliveries(user).exists():
+        if user.sees_all_partners or scoped_deliveries(user).exists():
             yday = (today - timedelta(days=1)).isoformat()
             ctx["dn_cards"] = [
                 {"label": "오늘 입고 예정 납품서", "value": pending.filter(arrival_date=today).count(),
@@ -109,11 +109,11 @@ def home(request):
                 {"label": "납품 예정 전체", "value": pending.count(), "url": "?status=submitted"},
             ]
 
-    if user.role in (Role.VENDOR, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER, Role.PRODUCTION):
         from quotes import services as qs_
         from quotes.models import Rfq, RfqVendor
 
-        if user.is_purchaser:
+        if user.sees_all_partners:
             open_rfqs = Rfq.objects.filter(status=Rfq.Status.OPEN)
             ctx["rfq_cards"] = [
                 {"label": "회신 기다리는 견적문의", "value": open_rfqs.filter(qs_.waiting_vendor_exists()).count(),
@@ -133,13 +133,13 @@ def home(request):
                      "url": "?status=open&f=overdue", "tone": "bad"},
                 ]
 
-    if user.role in (Role.VENDOR, Role.PURCHASER):
+    if user.role in (Role.VENDOR, Role.PURCHASER, Role.PRODUCTION):
         from quality import services as qsvc
 
         ncrs = qsvc.scoped_ncrs(user)
-        if user.is_purchaser or ncrs.exists():
+        if user.sees_all_partners or ncrs.exists():
             n = qsvc.counts(user)
-            if user.is_purchaser:
+            if user.sees_all_partners:
                 ctx["ncr_cards"] = [
                     {"label": "회신 받은 NCR (확인 필요)", "value": n["replied"], "url": "?tab=replied", "tone": "warn"},
                     {"label": "반품 처리 중 NCR", "value": n["returning"], "url": "?tab=returning", "tone": "warn"},

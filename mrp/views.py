@@ -129,7 +129,7 @@ def _calc(request, plan):
     log_activity(request, "mrp_calc", plan.number, ok=not plan.calc_error)
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def plan_list(request, kind=MrpPlan.Kind.PURCHASE):
     qs = MrpPlan.objects.filter(kind=kind).select_related("created_by").annotate(
         demand_count=Count("demands", distinct=True),
@@ -282,13 +282,14 @@ def plan_edit(request, pk, kind=MrpPlan.Kind.PURCHASE):
                                                       title=f"{plan.get_kind_display()} 수정: {plan.number}"))
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def plan_detail(request, pk, kind=MrpPlan.Kind.PURCHASE):
     plan = _get(kind, pk, MrpPlan.objects.select_related("created_by"))
     groups = services.draft_groups(plan)
     totals = plan.lines.filter(order_qty__gt=0).aggregate(n=Count("pk"))
     return render(request, "mrp/plan_detail.html", _ctx(kind, **{
-        "plan": plan, "demands": plan.demands.all(), "groups": groups, "warnings": services.warnings(plan),
+        # locked: 발주 완료 등으로 잠겼거나, 조회만 하는 생산관리자면 수량·업체 칸과 버튼을 글자로만
+        "plan": plan, "locked": plan.is_locked or request.user.is_production, "demands": plan.demands.all(), "groups": groups, "warnings": services.warnings(plan),
         # 생산 MRP는 조달방법이 생산인 품목만 보여 줌
         "lines": (plan.lines.filter(in_scope=True) if plan.is_production else plan.lines).select_related("vendor").order_by("item_code"), "today": timezone.localdate(),
         "order_count": totals["n"], "grand_total": sum((g["total"] for g in groups), Decimal("0")),
@@ -473,7 +474,7 @@ def _num(v):
     return float(v) if v is not None else None
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def plan_order_list(request, pk, kind=MrpPlan.Kind.PURCHASE):
     """구매 MRP: 구매할 품목만 업체명·품목코드·수량·납기 네 칸으로 (발주 입력용)."""
     from openpyxl import Workbook
@@ -531,7 +532,7 @@ def _production_list(request, plan):
     return resp
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def plan_export(request, pk, kind=MrpPlan.Kind.PURCHASE):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill

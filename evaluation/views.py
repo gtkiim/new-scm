@@ -30,7 +30,7 @@ def _ctx(request):
     }
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def vendor_list(request):
     ctx = _ctx(request)
     ctx["headers"] = _sort_headers(request, [
@@ -46,7 +46,7 @@ def _pct(v):
     return round(v, 1) if v is not None else None
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def vendor_export(request):
     c = _ctx(request)
     period = f"{c['date_from']:%Y-%m-%d}~{c['date_to']:%Y-%m-%d}"
@@ -59,7 +59,7 @@ def vendor_export(request):
                  "vendor_eval", "evaluation_export")
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def vendor_detail(request, code):
     partner = BusinessPartner.objects.filter(card_code=code).first()
     if partner is None:

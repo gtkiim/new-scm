@@ -51,7 +51,7 @@
 
 {% if vendors %}
 <div class="toolbar"><h3>외주업체 회신</h3>
-  {% if not rfq.is_locked %}<form method="post" action="{% url 'quotes:rfq_remind' rfq.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn-remind">미회신 업체 모두 독촉하기</button></form>{% endif %}
+  {% if not rfq.is_locked and not READ_ONLY %}<form method="post" action="{% url 'quotes:rfq_remind' rfq.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn-remind">미회신 업체 모두 독촉하기</button></form>{% endif %}
 </div>
 <div class="overflow"><table class="striped">
   <thead><tr><th>업체</th><th>상태</th><th class="num">견적 금액(원)</th><th>납기</th><th>유효기간</th><th>회신 내용</th><th>독촉</th><th></th></tr></thead>
@@ -67,7 +67,7 @@
     <td style="white-space:normal;min-width:12rem">{{ v.reply_note|linebreaksbr }}
       {% for f in v.files.all %}<br><a href="{% url 'quotes:reply_file_download' f.pk %}">{{ f.original_name }}</a>{% endfor %}</td>
     <td>{% if v.reminder_count %}{{ v.reminder_count }}회<br><small class="muted">{{ v.last_reminded_at|date:"m-d H:i" }}</small>{% else %}-{% endif %}</td>
-    <td>{% if not rfq.is_locked and v.status == "waiting" %}
+    <td>{% if not rfq.is_locked and v.status == "waiting" and not READ_ONLY %}
       <form method="post" action="{% url 'quotes:rfq_remind' rfq.pk %}" style="margin:0">{% csrf_token %}<input type="hidden" name="vendor" value="{{ v.pk }}"><button type="submit" class="small btn-remind">독촉하기</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
@@ -91,11 +91,11 @@
       {% for v in compare.vendors %}<td class="num{% if v.is_best %} best{% endif %}"><strong>{{ v.amount|default_if_none:"-"|intcomma }}</strong>{% if v.gap %}<br><small class="muted">최저 +{{ v.gap|floatformat:1 }}%</small>{% elif v.is_best and compare.vendors|length > 1 %}<br><small>최저가</small>{% endif %}</td>{% endfor %}</tr>
     <tr><th>납기</th><td></td>{% for v in compare.vendors %}<td class="num{% if v.fastest and compare.vendors|length > 1 %} best{% endif %}">{% if v.lead_days %}발주 후 {{ v.lead_days }}일{% else %}-{% endif %}</td>{% endfor %}</tr>
     <tr><th>유효기간</th><td></td>{% for v in compare.vendors %}<td class="num">{{ v.valid_until|date:"Y-m-d"|default:"-" }}{% if v.valid_until and v.valid_until < today %} <span class="badge bad">지남</span>{% endif %}</td>{% endfor %}</tr>
-    <tr><th></th><td></td>{% for v in compare.vendors %}<td class="num">
+    {% if select_form %}<tr><th></th><td></td>{% for v in compare.vendors %}<td class="num">
       <form method="post" action="{% url 'quotes:rfq_select' rfq.pk v.pk %}" class="select-form">{% csrf_token %}
         {% if v.selected %}<button type="submit" class="small secondary outline">선정 취소</button>
         {% else %}<input name="reason" maxlength="300" placeholder="선정 사유" aria-label="선정 사유"><button type="submit" class="small">이 업체로 선정</button>{% endif %}
-      </form></td>{% endfor %}</tr>
+      </form></td>{% endfor %}</tr>{% endif %}
     </tbody>
   </table></div>
   <small class="muted">초록 칸이 품목별 최저 단가, 가장 짧은 납기입니다. 품목별 단가는 업체가 넣은 경우에만 보입니다.</small>

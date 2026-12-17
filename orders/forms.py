@@ -51,7 +51,7 @@ class PoFilterForm(forms.Form):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fixed_partner = None
-        if user is not None and user.is_purchaser:
+        if user is not None and user.sees_all_partners:
             self.fields["partner"].queryset = (
                 BusinessPartner.objects.filter(purchase_orders__isnull=False).distinct().order_by("card_name")
             )

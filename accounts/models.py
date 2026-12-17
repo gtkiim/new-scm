@@ -6,6 +6,7 @@ from django.utils import timezone
 
 class Role(models.TextChoices):
     PURCHASER = "purchaser", "구매관리자"
+    PRODUCTION = "production", "생산관리자"
     VENDOR = "vendor", "외주업체"
     ADMIN = "admin", "시스템관리자"
 
@@ -49,6 +50,16 @@ class User(AbstractUser):
     def is_vendor(self):
         """외주업체: 발주(공급)와 작업지시(생산)를 모두 받는 협력사"""
         return self.role == Role.VENDOR
+
+    @property
+    def is_production(self):
+        """생산관리자: 구매관리자와 같은 화면을 보지만 조회만 한다 (발주·등록·수정·처리 버튼 없음)."""
+        return self.role == Role.PRODUCTION
+
+    @property
+    def sees_all_partners(self):
+        """모든 업체의 발주·납품·NCR·견적을 보는 내부 사용자 (구매관리자, 생산관리자)."""
+        return self.role in (Role.PURCHASER, Role.PRODUCTION)
 
     @property
     def is_scm_admin(self):

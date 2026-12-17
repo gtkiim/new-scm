@@ -29,7 +29,7 @@ def _last_po_price(qs):
 
 
 # 외주업체는 단가 계약을 보지 않음
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def contract_list(request):
     user = request.user
     today = timezone.localdate()
@@ -158,7 +158,7 @@ def contract_end(request, pk):
     return redirect("contracts:list")
 
 
-@role_required(Role.PURCHASER, Role.ADMIN)
+@role_required(Role.PURCHASER, Role.ADMIN, Role.PRODUCTION)
 def contract_check(request):
     """계약 단가와 다른 단가로 넣은 발주 줄."""
     today = timezone.localdate()

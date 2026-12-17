@@ -60,8 +60,8 @@ def locked_usernames():
 
 @role_required(Role.ADMIN)
 def user_list(request):
-    # 시스템관리자 → 구매관리자 → 외주업체, 같은 역할 안에서는 아이디 순
-    role_order = Case(When(role=Role.ADMIN, then=0), When(role=Role.PURCHASER, then=1), default=2,
+    # 시스템관리자 → 구매관리자 → 생산관리자 → 외주업체, 같은 역할 안에서는 아이디 순
+    role_order = Case(When(role=Role.ADMIN, then=0), When(role=Role.PURCHASER, then=1), When(role=Role.PRODUCTION, then=2), default=3,
                       output_field=IntegerField())
     qs = User.objects.prefetch_related("partners").order_by(role_order, "username")
     q = request.GET.get("q", "").strip()

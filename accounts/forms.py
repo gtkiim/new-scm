@@ -53,10 +53,12 @@ class UserForm(forms.ModelForm):
         partners = data.get("partners")
         if role == Role.VENDOR and not partners:
             self.add_error("partners", "외주업체 계정은 거래처를 하나 이상 연결해야 합니다.")
-        if role in (Role.PURCHASER, Role.ADMIN) and partners:
+        if role in (Role.PURCHASER, Role.ADMIN, Role.PRODUCTION) and partners:
             self.add_error("partners", "내부 사용자는 거래처를 연결하지 않습니다.")
         if data.get("can_approve") and role == Role.VENDOR:
             self.add_error("can_approve", "외주업체 계정은 승인권자가 될 수 없습니다.")
+        if data.get("can_approve") and role == Role.PRODUCTION:
+            self.add_error("can_approve", "생산관리자는 조회만 하므로 승인권자가 될 수 없습니다.")
         if data.get("notify_kakao") and not (data.get("phone") or "").strip():
             self.add_error("phone", "알림톡을 받으려면 휴대폰 번호를 넣어 주세요.")
         username = data.get("username", "")

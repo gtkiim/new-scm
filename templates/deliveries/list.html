@@ -4,7 +4,7 @@
 {% block content %}
 <h1 class="page-title">납품서 조회/출력</h1>
 <form method="get" class="search-panel">
-  {% if user.is_purchaser %}<label class="sp-field"><span>업체</span><select name="partner"><option value="">전체</option>
+  {% if user.sees_all_partners %}<label class="sp-field"><span>업체</span><select name="partner"><option value="">전체</option>
     {% for p in partners %}<option value="{{ p.pk }}" {% if p.pk == partner %}selected{% endif %}>{{ p.card_name }}</option>{% endfor %}</select></label>
   {% else %}<label class="sp-field"><span>업체</span><input value="{% for p in own_partners %}{{ p.card_code }} {{ p.card_name }}{% if not forloop.last %}, {% endif %}{% endfor %}" readonly></label>{% endif %}
   <label class="sp-field"><span>발주번호</span><input name="q" value="{{ q }}" placeholder="발주번호 또는 납품서번호"></label>
@@ -21,12 +21,12 @@
       {% if user.is_vendor %}<a href="{% url 'deliveries:create' %}" role="button" class="btn-outline">+ 납품서 생성</a>{% endif %}
       <button type="button" class="btn-outline" data-op="print">납품서</button>
       {% if user.is_purchaser %}<button type="button" class="btn-accept" data-op="receive">입고 확인</button>{% endif %}
-      <button type="button" class="btn-danger" data-op="cancel">납품서 취소</button>
+      {% if not READ_ONLY %}<button type="button" class="btn-danger" data-op="cancel">납품서 취소</button>{% endif %}
     </div>
   </div>
   <div class="overflow"><table class="grid-table">
     <thead><tr><th class="c"><input type="checkbox" id="check-all" aria-label="모두 고르기"></th><th class="c">No</th><th class="c">납품서번호</th>
-      {% if user.is_purchaser %}<th class="c">업체명</th>{% endif %}
+      {% if user.sees_all_partners %}<th class="c">업체명</th>{% endif %}
       <th class="c">발주번호</th><th class="c">품목코드</th><th>자재명</th><th class="num">단가</th><th class="c">차수</th>
       <th class="c">출하일</th><th class="c">납기일</th><th class="num">납품수량</th><th class="num">포장수량</th><th class="num">금액</th>
       <th class="c">입고완료여부</th><th class="c">입고일</th></tr></thead>
@@ -36,7 +36,7 @@
       <td class="c"><input type="checkbox" name="ids" value="{{ l.pk }}" aria-label="{{ l.delivery.number }} {{ l.item_code }} 고르기"></td>
       <td class="c muted">{{ l.no }}</td>
       <td class="c"><a href="{% url 'deliveries:detail' l.delivery_id %}">{{ l.delivery.number }}</a></td>
-      {% if user.is_purchaser %}<td class="c">{{ l.delivery.partner.card_name }}</td>{% endif %}
+      {% if user.sees_all_partners %}<td class="c">{{ l.delivery.partner.card_name }}</td>{% endif %}
       <td class="c"><a href="{% url 'orders:po_detail' l.po_doc_entry %}">{{ l.po_doc_num }}</a></td>
       <td class="c">{{ l.item_code }}</td><td>{{ l.description }}</td>
       <td class="num">{{ l.price|floatformat:-2|intcomma|default:"-" }}</td>
@@ -51,7 +51,7 @@
     </tr>
     {% empty %}<tr><td colspan="16" class="muted c">납품서가 없습니다.</td></tr>{% endfor %}
     </tbody>
-    {% if page.paginator.count %}<tfoot><tr><th></th><th class="c">합계</th><th colspan="{% if user.is_purchaser %}9{% else %}8{% endif %}"></th>
+    {% if page.paginator.count %}<tfoot><tr><th></th><th class="c">합계</th><th colspan="{% if user.sees_all_partners %}9{% else %}8{% endif %}"></th>
       <th class="num">{{ totals.qty|floatformat:-2|intcomma }}</th><th class="num">{{ totals.pkg|default:0|intcomma }}</th><th class="num">{{ totals.amt|floatformat:0|intcomma }}</th><th colspan="2"></th></tr></tfoot>{% endif %}
   </table></div>
 </form>

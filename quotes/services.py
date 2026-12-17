@@ -9,7 +9,7 @@ from .models import Rfq, RfqVendor
 
 def scoped_rfqs(user):
     qs = Rfq.objects.all()
-    if user.role == Role.PURCHASER:
+    if user.sees_all_partners:
         return qs
     if user.role == Role.VENDOR:
         return qs.filter(vendors__partner_id__in=user.partner_codes).distinct()

@@ -12,13 +12,14 @@
     {% include "mrp/_status.html" %}
     {% if not production %}<a href="{% url P|add:'order_list' plan.pk %}" role="button" class="secondary outline" title="업체명, 품목코드, 수량, 납기">구매 목록 엑셀</a>{% endif %}
     <a href="{% url P|add:'export' plan.pk %}" role="button" class="secondary outline">{% if production %}생산 목록 엑셀{% else %}전체 엑셀{% endif %}</a>
-    {% if not plan.is_locked %}
+    {% if not locked %}
     <a href="{% url P|add:'edit' plan.pk %}" role="button" class="secondary outline">{% if auto %}조건 수정{% elif order_mode %}생산오더 수정{% else %}상위품목 수정{% endif %}</a>
     <form method="post" action="{% url P|add:'recalc' plan.pk %}" style="margin:0"
       {% if edited_count %}onsubmit="return confirm('직접 고친 수량·업체 {{ edited_count }}건이 계산값으로 돌아갑니다. 다시 계산할까요?')"{% endif %}>
       {% csrf_token %}<button type="submit" class="secondary">최신값으로 다시 계산</button></form>
     {% endif %}
-    {% if plan.status == "requested" %}
+    {% if READ_ONLY %}
+    {% elif plan.status == "requested" %}
     <form method="post" action="{% url P|add:'withdraw' plan.pk %}" style="margin:0">{% csrf_token %}
       <button type="submit" class="secondary outline">승인 요청 거두기</button></form>
     {% elif plan.status == "draft" and approval_required %}
@@ -101,16 +102,16 @@
         <td class="num">{% if ln.lead_days is None %}<span class="muted">-</span>{% else %}{{ ln.lead_days }}일{% endif %}</td>
         <td>{% if ln.late %}<strong class="text-bad" style="color:#B42318">{{ ln.order_by|date:"Y-m-d" }}</strong>{% else %}{{ ln.order_by|date:"Y-m-d" }}{% endif %}</td>
         <td class="num muted">{{ ln.suggested_qty|floatformat:-2|intcomma }}</td>
-        <td>{% if plan.is_locked %}{{ ln.order_qty|floatformat:-2|intcomma }}{% else %}<input name="qty_{{ ln.pk }}" value="{{ ln.order_qty|floatformat:-4 }}" inputmode="decimal" style="width:7rem;min-width:0">{% endif %}</td>
+        <td>{% if locked %}{{ ln.order_qty|floatformat:-2|intcomma }}{% else %}<input name="qty_{{ ln.pk }}" value="{{ ln.order_qty|floatformat:-4 }}" inputmode="decimal" style="width:7rem;min-width:0">{% endif %}</td>
         <td>{{ ln.unit }}</td>
         {% if not production %}<td class="num">{{ ln.price|floatformat:-2|intcomma }}</td>
         <td class="num">{{ ln.amount|floatformat:0|intcomma }}</td>{% endif %}
-        {% if not production %}<td>{% if plan.is_locked %}{{ ln.vendor_id|default:"-" }}{% else %}<input name="vendor_{{ ln.pk }}" value="{{ ln.vendor_id|default:'' }}" list="mrp-vendors" autocomplete="off" style="width:7rem;min-width:0">{% endif %}</td>{% endif %}
+        {% if not production %}<td>{% if locked %}{{ ln.vendor_id|default:"-" }}{% else %}<input name="vendor_{{ ln.pk }}" value="{{ ln.vendor_id|default:'' }}" list="mrp-vendors" autocomplete="off" style="width:7rem;min-width:0">{% endif %}</td>{% endif %}
       </tr>{% endfor %}</tbody>
     </table></div>
   </section>
   {% endfor %}
-  {% if not plan.is_locked %}<p><button type="submit">고친 수량{% if not production %}·업체{% endif %} 저장</button>
+  {% if not locked %}<p><button type="submit">고친 수량{% if not production %}·업체{% endif %} 저장</button>
     <small class="muted">수량을 0으로 하면 초안에서 빠집니다.{% if not production %} 업체코드를 바꾸면 그 업체 묶음으로 옮겨집니다.{% endif %}</small></p>{% endif %}
 </form>
 {% elif plan.calculated_at %}
@@ -155,7 +156,7 @@
 })();
 </script>
 
-{% if not plan.is_locked %}
+{% if not locked %}
 <form method="post" action="{% url P|add:'delete' plan.pk %}" onsubmit="return confirm('이 {{ kind_label }}를 지울까요?')" style="margin-top:1rem">
   {% csrf_token %}<button type="submit" class="small btn-danger">이 {{ kind_label }} 지우기</button></form>
 {% endif %}

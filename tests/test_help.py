@@ -23,6 +23,7 @@ def test_vendor_manual_is_public_and_others_need_login(client):
 @pytest.mark.parametrize("role,ok,blocked", [
     (Role.VENDOR, ["vendor"], ["buyer", "admin"]),
     (Role.PURCHASER, ["buyer", "vendor"], ["admin"]),
+    (Role.PRODUCTION, ["buyer", "vendor"], ["admin"]),
     (Role.ADMIN, ["vendor", "buyer", "admin"], []),
 ])
 def test_manual_by_role(client, role, ok, blocked):
