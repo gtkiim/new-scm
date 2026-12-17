@@ -244,3 +244,18 @@ def test_sequence_excel(users, login):
     assert ws.max_row - 1 == len(page.context["rows"])
     assert [ws.cell(row=n, column=3).value for n in range(2, ws.max_row + 1)] == [r.doc_num for r in page.context["rows"]]
     assert login(users["sup1"]).get(reverse("production:sequence_export")).status_code == 403
+
+
+def test_sequence_state_filter_and_shortages(users, login):
+    c = login(users["buyer"])
+    rows = c.get(reverse("production:sequence")).context["rows"]
+    blocked = [r for r in rows if r.state == "blocked"]
+    resp = c.get(reverse("production:sequence"), {"state": "blocked"})
+    assert [r.doc_num for r in resp.context["rows"]] == [r.doc_num for r in blocked]
+    st = {x["key"]: x for x in resp.context["states"]}
+    assert st["blocked"]["on"] and "state" not in st["blocked"]["link"]  # 다시 누르면 풂
+    assert "state=ready" in st["ready"]["link"]
+    html = resp.content.decode()
+    if any(r.shortages for r in blocked):
+        assert "seq-short" in html and "부족 자재" in html
+    assert c.get(reverse("production:sequence"), {"state": "nope"}).context["state"] == ""
