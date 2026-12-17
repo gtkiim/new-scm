@@ -5,5 +5,6 @@ from . import views
 app_name = "production"
 urlpatterns = [
     path("results/", views.results, name="results"),
+    path("results/excel/", views.results_export, name="results_export"),
     path("sequence/", views.sequence, name="sequence"),
 ]

@@ -3,6 +3,7 @@
   python manage.py check_mes                 # 접속 확인 + 생산실적처럼 보이는 테이블 후보와 열
   python manage.py check_mes --table 스키마.테이블   # 그 테이블의 열과 최근 몇 줄
   python manage.py check_mes --test          # .env의 MES_RESULT_TABLE·MES_COL_* 설정으로 최근 7일 실적 읽어 보기
+  python manage.py check_mes --vs-sap --from 2026-12-01 --to 2026-12-16   # ERP 생산입고와 품목별 수량 비교
   python manage.py check_mes --compare       # 회사 MES에서 생산실적이 될 만한 곳들의 최근 7일 수량을 나란히 비교
 """
 
@@ -40,14 +41,19 @@ class Command(BaseCommand):
         parser.add_argument("--table", help="이 테이블의 열과 최근 행 몇 줄 보기 (예: dbo.TB_PROD_RESULT)")
         parser.add_argument("--test", action="store_true", help=".env 설정으로 최근 7일 실적 읽어 보기")
         parser.add_argument("--top", type=int, default=15, help="후보 테이블 개수 (기본 15)")
+        parser.add_argument("--vs-sap", action="store_true", help="같은 기간 ERP 생산입고(OIGN, 생산오더 기준)와 품목별 수량 비교")
+        parser.add_argument("--from", dest="date_from", help="--vs-sap 시작일 YYYY-MM-DD (기본: 이달 1일)")
+        parser.add_argument("--to", dest="date_to", help="--vs-sap 끝일 YYYY-MM-DD (기본: 오늘)")
         parser.add_argument("--compare", action="store_true", help="생산실적 후보들의 최근 일별 수량 비교")
         parser.add_argument("--days", type=int, default=7, help="--compare 기간 (기본 7일)")
 
-    def handle(self, table=None, test=False, top=15, compare=False, days=7, **opts):
+    def handle(self, table=None, test=False, top=15, compare=False, days=7, vs_sap=False, date_from=None, date_to=None, **opts):
         c = settings.MES
         self.stdout.write(f"접속: {c['HOST']}:{c['PORT']} DB={c['DB']} 사용자={c['USER']}")
         if test:
             return self.test()
+        if vs_sap:
+            return self.vs_sap(date_from, date_to)
         conn = connect()
         try:
             ver = rows(conn, "SELECT @@VERSION AS v")[0]["v"].splitlines()[0]
@@ -233,3 +239,52 @@ class Command(BaseCommand):
         return (f"ERP 품목 마스터에 있는 품목 {len(found)}/{len(codes)}, 품종 붙은 품목 {len(kinded)}개(수량의 {share:.0f}%)"
                 + (" · 품종: " + ", ".join(f"{k} {v:g}" for k, v in top) if top else "")
                 + (" · 마스터에 없음: " + ", ".join(missing) if missing else ""))
+
+    def vs_sap(self, date_from, date_to):
+        """SCM 생산실적(지금 .env 설정)과 ERP 생산입고를 품목·일자별로 맞춰 봄."""
+        from datetime import date
+
+        from production import mes
+        from production.mes.sap import SapReceipts
+
+        today = timezone.localdate()
+        lo = date.fromisoformat(date_from) if date_from else today.replace(day=1)
+        hi = date.fromisoformat(date_to) if date_to else today
+        src = mes.get_source()
+        try:
+            ours = list(src.results(lo, hi))
+        finally:
+            src.close()
+        sap = SapReceipts()
+        try:
+            theirs = sap.results(lo, hi)
+        finally:
+            sap.close()
+
+        def by(rows, key):
+            out = {}
+            for r in rows:
+                k = key(r)
+                out[k] = out.get(k, 0) + r["qty"]
+            return out
+
+        def day(r):
+            d = r["work_date"]
+            return d.date() if hasattr(d, "date") else d
+
+        a_item, b_item = by(ours, lambda r: r["item_code"]), by(theirs, lambda r: r["item_code"])
+        a_day, b_day = by(ours, day), by(theirs, day)
+        self.stdout.write(f"기간 {lo} ~ {hi} · SCM({mes.LABELS.get(src.name, src.name)}) {sum(a_item.values()):g}개, "
+                          f"ERP 생산입고 {sum(b_item.values()):g}개\n")
+        self.stdout.write("일자별 (SCM / ERP), 다른 날만")
+        for d in sorted(set(a_day) | set(b_day)):
+            x, y = a_day.get(d, 0), b_day.get(d, 0)
+            if x != y:
+                self.stdout.write(f"  {d} {x:g} / {y:g}  차이 {x - y:+g}")
+        diffs = sorted(((a_item.get(c, 0) - b_item.get(c, 0), c) for c in set(a_item) | set(b_item)),
+                       key=lambda t: (-abs(t[0]), t[1]))
+        diffs = [t for t in diffs if t[0]]
+        self.stdout.write(f"\n품목별 (SCM / ERP), 다른 품목 {len(diffs)}개")
+        for d, c in diffs[:40]:
+            note = " (SCM에만)" if c not in b_item else " (ERP에만)" if c not in a_item else ""
+            self.stdout.write(f"  {c} {a_item.get(c, 0):g} / {b_item.get(c, 0):g}  차이 {d:+g}{note}")
